@@ -28,6 +28,32 @@ public sealed class AuthenticationService
     }
 
     public Task<AuthenticatedUser> LoginAsync(string username, string password, CancellationToken ct = default)
+        => AuthenticateCoreAsync(username, password, isAdminSession: false, ct);
+
+    /// <summary>
+    /// 后台管理二次身份验证：建立独立管理员会话，不影响收银台原有收银员会话（UI-003 / UI-014）。
+    /// </summary>
+    public Task<AuthenticatedUser> AuthenticateAdminAsync(string username, string password, CancellationToken ct = default)
+        => AuthenticateCoreAsync(username, password, isAdminSession: true, ct);
+
+    /// <summary>查询可用于登录界面选择的启用账号列表（仅返回账号与展示名，不含密码哈希）。</summary>
+    public async Task<IReadOnlyList<LoginAccountOption>> ListLoginAccountsAsync(CancellationToken ct = default)
+    {
+        await using var session = await _sessionFactory.CreateSessionAsync(ct);
+        var users = await session.ListUsersAsync(ct);
+        return users
+            .Where(x => x.Enabled)
+            .OrderByDescending(x => string.Equals(x.Username, "admin", StringComparison.OrdinalIgnoreCase))
+            .ThenBy(x => x.Username, StringComparer.OrdinalIgnoreCase)
+            .Select(x => new LoginAccountOption(x.Username, x.DisplayName))
+            .ToList();
+    }
+
+    private Task<AuthenticatedUser> AuthenticateCoreAsync(
+        string username,
+        string password,
+        bool isAdminSession,
+        CancellationToken ct)
     {
         var normalizedUsername = ValidateUsername(username);
         if (string.IsNullOrWhiteSpace(password))
@@ -76,8 +102,17 @@ public sealed class AuthenticationService
                     permissions.IsAdmin,
                     user.MustChangePassword,
                     permissions.Codes);
-                _currentUser.SignIn(authenticated);
-                _logger.LogInformation("用户登录成功。UserId={UserId}, Username={Username}", user.Id, user.Username);
+                if (isAdminSession)
+                {
+                    _currentUser.SignInAdmin(authenticated);
+                    _logger.LogInformation("后台独立管理员登录成功。UserId={UserId}, Username={Username}", user.Id, user.Username);
+                }
+                else
+                {
+                    _currentUser.SignIn(authenticated);
+                    _logger.LogInformation("用户登录成功。UserId={UserId}, Username={Username}", user.Id, user.Username);
+                }
+
                 return authenticated;
             }
             catch
@@ -140,11 +175,21 @@ public sealed class AuthenticationService
 
     public void Logout()
     {
-        var user = _currentUser.Current;
+        var user = _currentUser.CashierUser;
         _currentUser.SignOut();
         if (user is not null)
         {
             _logger.LogInformation("用户退出登录。UserId={UserId}, Username={Username}", user.Id, user.Username);
+        }
+    }
+
+    public void LogoutAdmin()
+    {
+        var admin = _currentUser.AdminUser;
+        _currentUser.SignOutAdmin();
+        if (admin is not null)
+        {
+            _logger.LogInformation("后台管理员会话已释放。UserId={UserId}, Username={Username}", admin.Id, admin.Username);
         }
     }
 
@@ -191,3 +236,5 @@ public sealed class AuthenticationService
         return (false, codes);
     }
 }
+
+public sealed record LoginAccountOption(string Username, string DisplayName);

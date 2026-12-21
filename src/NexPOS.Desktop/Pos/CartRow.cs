@@ -10,6 +10,8 @@ public sealed class CartRow : INotifyPropertyChanged
 {
     private decimal _quantity;
     private int _rowIndex;
+    private decimal _salePrice;
+    private decimal _stock;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -34,10 +36,38 @@ public sealed class CartRow : INotifyPropertyChanged
         }
     }
 
-    public decimal SalePrice { get; init; }
+    public decimal SalePrice
+    {
+        get => _salePrice;
+        set
+        {
+            if (_salePrice == value)
+            {
+                return;
+            }
+
+            _salePrice = value;
+            OnPropertyChanged();
+        }
+    }
+
     public decimal MemberPrice { get; init; }
     public decimal CouponAmount { get; init; }
-    public decimal Stock { get; init; }
+
+    public decimal Stock
+    {
+        get => _stock;
+        set
+        {
+            if (_stock == value)
+            {
+                return;
+            }
+
+            _stock = value;
+            OnPropertyChanged();
+        }
+    }
     public bool IsDiscountParticipable { get; init; }
     public bool IsCombo { get; init; }
     public long? CategoryId { get; init; }

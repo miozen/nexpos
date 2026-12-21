@@ -1,0 +1,18 @@
+<UserControl x:Class="NexPOS.Desktop.Controls.FeedbackBanner"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Visibility="Collapsed">
+    <Border x:Name="RootBorder" CornerRadius="6" Padding="12,8" BorderThickness="1">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="TagText" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <TextBlock x:Name="MessageText" Grid.Column="1" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <Button Grid.Column="2" Content="关闭" Background="Transparent" BorderThickness="0"
+                    Padding="8,2" Cursor="Hand" Click="OnCloseClick" Foreground="{StaticResource TextSecondaryBrush}" />
+        </Grid>
+    </Border>
+</UserControl>

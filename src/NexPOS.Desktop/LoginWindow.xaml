@@ -2,48 +2,96 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="NexPOS — 登录"
-        Width="430"
-        SizeToContent="Height"
+        Width="960"
+        Height="620"
+        MinWidth="680"
         MinHeight="500"
-        MaxHeight="720"
-        ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
-        Background="#F6F8FB"
+        Background="{StaticResource BrandGradientBrush}"
         FontFamily="{StaticResource DefaultFont}">
-    <Border Margin="28" Padding="24" Background="White" CornerRadius="10" BorderBrush="#E2E8F0" BorderThickness="1">
-        <StackPanel>
-            <TextBlock Text="NexPOS" FontSize="24" FontWeight="SemiBold" Foreground="#0F172A" />
-            <TextBlock Text="请使用员工账号登录" Margin="0,6,0,24" Foreground="#64748B" />
+    <Grid>
+        <Border Width="384"
+                VerticalAlignment="Center"
+                HorizontalAlignment="Center"
+                Background="{StaticResource SurfaceBrush}"
+                CornerRadius="12"
+                Padding="34,32,34,28">
+            <Border.Effect>
+                <DropShadowEffect Color="#1E1B4B" BlurRadius="28" ShadowDepth="8" Opacity="0.22" />
+            </Border.Effect>
+            <StackPanel>
+                <TextBlock Text="NexPOS"
+                           FontSize="28"
+                           FontWeight="Bold"
+                           Foreground="#5B6AD0"
+                           HorizontalAlignment="Center" />
+                <Border Width="44"
+                        Height="3"
+                        CornerRadius="2"
+                        Background="{StaticResource BrandButtonGradientBrush}"
+                        Margin="0,8,0,6" />
+                <TextBlock Text="收银员登录 · 登录后直接进入收银台"
+                           FontSize="12"
+                           Foreground="{StaticResource TextMutedBrush}"
+                           HorizontalAlignment="Center"
+                           Margin="0,0,0,24" />
 
-            <TextBlock Text="登录账号" Foreground="#475569" Margin="0,0,0,6" />
-            <TextBox x:Name="UsernameBox" Height="36" Padding="8" VerticalContentAlignment="Center" />
+                <TextBlock Text="登录账号" Style="{StaticResource FieldLabelText}" Margin="0,0,0,6" />
+                <ComboBox x:Name="UsernameBox"
+                          IsEditable="True"
+                          Height="40"
+                          FontSize="14"
+                          Padding="10,0"
+                          VerticalContentAlignment="Center"
+                          BorderBrush="{StaticResource BorderLightBrush}"
+                          Background="White" />
 
-            <TextBlock Text="密码" Foreground="#475569" Margin="0,16,0,6" />
-            <PasswordBox x:Name="PasswordBox" Height="36" Padding="8" VerticalContentAlignment="Center" />
+                <TextBlock Text="登录密码" Style="{StaticResource FieldLabelText}" Margin="0,16,0,6" />
+                <PasswordBox x:Name="PasswordBox"
+                             Height="40"
+                             FontSize="14"
+                             Padding="10,0"
+                             VerticalContentAlignment="Center"
+                             BorderBrush="{StaticResource BorderLightBrush}"
+                             Background="White" />
 
-            <TextBlock x:Name="ErrorText"
-                       Margin="0,14,0,0"
-                       Foreground="#DC2626"
-                       TextWrapping="Wrap"
-                       MinHeight="36" />
+                <ProgressBar x:Name="LoadingBar"
+                             Height="4"
+                             IsIndeterminate="True"
+                             Foreground="{StaticResource BrandPrimaryBrush}"
+                             Visibility="Collapsed"
+                             Margin="0,12,0,0" />
 
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
-                <Button Content="退出" Width="86" Height="36" Margin="0,0,10,0" IsCancel="True" Click="OnExitClick" />
+                <TextBlock x:Name="ErrorText"
+                           Margin="0,10,0,0"
+                           Foreground="{StaticResource DangerBrush}"
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           MinHeight="28" />
+
                 <Button x:Name="LoginButton"
                         Content="登录"
-                        Width="110"
-                        Height="36"
+                        Style="{StaticResource GradientPrimaryButton}"
                         IsDefault="True"
-                        Background="#2563EB"
-                        Foreground="White"
-                        BorderThickness="0"
+                        Margin="0,8,0,0"
                         Click="OnLoginClick" />
-            </StackPanel>
 
-            <TextBlock Text="初始管理员首次登录后必须修改密码。密码不会以明文保存或写入日志。"
-                       Margin="0,26,0,0"
-                       Foreground="#94A3B8"
-                       TextWrapping="Wrap" />
-        </StackPanel>
-    </Border>
+                <DockPanel Margin="0,14,0,0">
+                    <TextBlock Text="首次登录初始管理员须修改密码"
+                               FontSize="11"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               VerticalAlignment="Center" />
+                    <Button Content="退出程序"
+                            HorizontalAlignment="Right"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="{StaticResource TextSecondaryBrush}"
+                            FontSize="12"
+                            Cursor="Hand"
+                            IsCancel="True"
+                            Click="OnExitClick" />
+                </DockPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
 </Window>

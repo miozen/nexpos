@@ -1,0 +1,23 @@
+<UserControl x:Class="NexPOS.Desktop.Admin.Pages.UnmigratedModulePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border Style="{StaticResource SurfaceCard}" Padding="28">
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520">
+            <Border Background="#EEF0FD" BorderBrush="#D5D9FA" BorderThickness="1" CornerRadius="16"
+                    HorizontalAlignment="Center" Padding="12,4" Margin="0,0,0,14">
+                <TextBlock x:Name="StageBadgeText" Text="计划阶段：R3.x" Foreground="{StaticResource BrandPrimaryBrush}"
+                           FontWeight="SemiBold" FontSize="12" />
+            </Border>
+            <TextBlock x:Name="TitleText" Text="模块标题" Style="{StaticResource PageTitleText}"
+                       HorizontalAlignment="Center" Margin="0,0,0,10" />
+            <TextBlock x:Name="DescriptionText" Text="" Style="{StaticResource MutedText}"
+                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,20" />
+            <Button x:Name="OpenLegacyWindowButton"
+                    Content="打开已有迁移窗口"
+                    Style="{StaticResource PrimaryButton}"
+                    HorizontalAlignment="Center"
+                    Visibility="Collapsed"
+                    Click="OnOpenLegacyClick" />
+        </StackPanel>
+    </Border>
+</UserControl>

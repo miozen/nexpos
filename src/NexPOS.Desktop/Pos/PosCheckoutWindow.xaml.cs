@@ -42,6 +42,8 @@ public partial class PosCheckoutWindow : Window
     private readonly OrderQueryService _orderQueryService;
     private readonly OrderRefundService _orderRefundService;
     private readonly CurrentUserSession _currentUser;
+    private readonly Action? _onOpenAdminWorkbench;
+    private readonly Action? _onSwitchCashier;
     private readonly ScannerInputCoordinator _scanner;
     private readonly ObservableCollection<CartRow> _cart = [];
     private readonly DispatcherTimer _clockTimer;
@@ -55,6 +57,8 @@ public partial class PosCheckoutWindow : Window
     private int _trialGeneration;
     private int _suggestionGeneration;
     private bool _stockNoticeDismissed;
+    private bool _isCheckoutInProgress;
+    private bool _isModalOrAdminOpen;
     private string _displayOrderNo = string.Empty;
 
     public PosCheckoutWindow(
@@ -66,7 +70,9 @@ public partial class PosCheckoutWindow : Window
         ReceiptPrintCoordinator receiptPrint,
         OrderQueryService orderQueryService,
         OrderRefundService orderRefundService,
-        CurrentUserSession currentUser)
+        CurrentUserSession currentUser,
+        Action? onOpenAdminWorkbench = null,
+        Action? onSwitchCashier = null)
     {
         InitializeComponent();
 
@@ -79,6 +85,8 @@ public partial class PosCheckoutWindow : Window
         _orderQueryService = orderQueryService;
         _orderRefundService = orderRefundService;
         _currentUser = currentUser;
+        _onOpenAdminWorkbench = onOpenAdminWorkbench;
+        _onSwitchCashier = onSwitchCashier;
 
         _scanner = new ScannerInputCoordinator();
         _scanner.ScanReceived += OnScanReceived;
@@ -140,16 +148,95 @@ public partial class PosCheckoutWindow : Window
     {
         try
         {
+            _isModalOrAdminOpen = true;
             new OrderManagementWindow(_orderQueryService, _orderRefundService, _receiptPrint)
             {
                 Owner = this
             }.ShowDialog();
             _displayState.ShowStandby();
-            ScanBox.Focus();
         }
         catch (BusinessException ex)
         {
             MessageBox.Show(ex.Message, "销售单", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _isModalOrAdminOpen = false;
+            RestoreScanFocus();
+        }
+    }
+
+    private void OnNavAdmin(object sender, RoutedEventArgs e)
+    {
+        if (_onOpenAdminWorkbench is null)
+        {
+            MessageBox.Show("后台管理入口尚未配置。", "收银台", MessageBoxButton.OK, MessageBoxImage.Information);
+            RestoreScanFocus();
+            return;
+        }
+
+        _isModalOrAdminOpen = true;
+        _onOpenAdminWorkbench();
+    }
+
+    /// <summary>
+    /// 后台管理工作台关闭并返回收银台时调用：保护购物车并刷新商品最新价格/库存，恢复扫码焦点。
+    /// </summary>
+    public async Task OnReturnedFromAdminAsync()
+    {
+        _isModalOrAdminOpen = false;
+        await RefreshGoodsAsync();
+
+        if (_cart.Count > 0)
+        {
+            var latestMap = _goodsList.ToDictionary(
+                x => x.Id,
+                x => (x.SalePrice, x.Stock, true));
+            var report = PosShortcutPolicy.ReconcileCartWithCatalog(_cart, latestMap);
+            RefreshCart();
+            ScheduleTrial();
+
+            if (report.HasAnyChange)
+            {
+                var parts = new List<string>();
+                if (report.PriceChangedCount > 0) parts.Add($"{report.PriceChangedCount} 项价格已更新");
+                if (report.StockChangedCount > 0) parts.Add($"{report.StockChangedCount} 项库存已刷新");
+                if (report.OffShelfGoodsNames.Count > 0) parts.Add($"已下架：{string.Join("、", report.OffShelfGoodsNames)}");
+                StockNoticeText.Text = $"后台数据变更已同步：{string.Join("；", parts)}，请核对后再结算。";
+                StockNoticeBar.Visibility = Visibility.Visible;
+            }
+        }
+
+        Activate();
+        RestoreScanFocus();
+    }
+
+    private void OnSwitchCashier(object sender, RoutedEventArgs e)
+    {
+        if (_cart.Count > 0)
+        {
+            var confirm = MessageBox.Show(
+                "当前购物车还有未结算商品，切换收银员将返回登录页，确定继续吗？",
+                "切换收银员",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+            if (confirm != MessageBoxResult.Yes)
+            {
+                RestoreScanFocus();
+                return;
+            }
+        }
+
+        _onSwitchCashier?.Invoke();
+    }
+
+    public void RestoreScanFocus()
+    {
+        var focused = Keyboard.FocusedElement;
+        var isEditingQuantity = focused is TextBox tb && !ReferenceEquals(tb, ScanBox);
+        if (PosShortcutPolicy.ShouldRestoreScanFocus(IsActive, _isModalOrAdminOpen, isEditingQuantity))
+        {
+            ScanBox.Focus();
         }
     }
 
@@ -482,6 +569,17 @@ public partial class PosCheckoutWindow : Window
 
         if (e.Key == Key.Space)
         {
+            var focused = Keyboard.FocusedElement;
+            var isOtherInput = (focused is TextBox tb && !ReferenceEquals(tb, ScanBox))
+                               || focused is PasswordBox
+                               || focused is ComboBox;
+            if (!PosShortcutPolicy.CanTriggerSpaceCheckout(
+                    IsActive, _isModalOrAdminOpen, _isCheckoutInProgress,
+                    ReferenceEquals(focused, ScanBox), isOtherInput, ScanBox.Text))
+            {
+                return;
+            }
+
             if (_cart.Count == 0)
             {
                 MessageBox.Show("购物车是空的，请先扫码商品。", "收银台", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -666,28 +764,54 @@ public partial class PosCheckoutWindow : Window
 
     private async void OnCheckout(object sender, RoutedEventArgs e)
     {
+        if (_isCheckoutInProgress)
+        {
+            return;
+        }
+
         if (_cart.Count == 0)
         {
             MessageBox.Show("购物车为空，无法结算。", "收银台", MessageBoxButton.OK, MessageBoxImage.Information);
-            ScanBox.Focus();
+            RestoreScanFocus();
             return;
         }
 
-        _trialTimer.Stop();
-        var trial = await CalculateTrialAsync();
-        if (trial is null)
+        _isCheckoutInProgress = true;
+        CheckoutButton.IsEnabled = false;
+        try
         {
-            return;
-        }
+            _trialTimer.Stop();
+            var trial = await CalculateTrialAsync();
+            if (trial is null)
+            {
+                return;
+            }
 
-        var dialog = new CheckoutDialog(trial.FinalPayAmount, _member?.Id ?? 0L) { Owner = this };
-        if (dialog.ShowDialog() != true || dialog.Result is null)
+            _isModalOrAdminOpen = true;
+            CheckoutDialogResult? dialogResult;
+            try
+            {
+                var dialog = new CheckoutDialog(trial.FinalPayAmount, _member?.Id ?? 0L) { Owner = this };
+                if (dialog.ShowDialog() != true || dialog.Result is null)
+                {
+                    return;
+                }
+
+                dialogResult = dialog.Result;
+            }
+            finally
+            {
+                _isModalOrAdminOpen = false;
+            }
+
+            await CheckoutAsync(dialogResult);
+        }
+        finally
         {
-            ScanBox.Focus();
-            return;
+            _isCheckoutInProgress = false;
+            CheckoutButton.IsEnabled = true;
+            RestoreScanFocus();
         }
-
-        await CheckoutAsync(dialog.Result);
     }
 
     private async Task CheckoutAsync(CheckoutDialogResult dialogResult)

@@ -2,12 +2,12 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2026-12-21（NexPOS R0/R1 完成，等待用户手动更名本地目录并审阅 R0/R1 报告）
-**当前阶段**：R0（项目更名与基线冻结）+ R1（轻量级资产盘点与决策文档）— 代码、验证与文档已完成；待用户关闭工作区手动将本地目录 `wanxiang-pos` 更名为 `nexpos` 并确认下一步
-**当前分支与提交**：`feature/ui-first-migration`；原 `dev` 基线冻结提交 `81d2797`（标签 `baseline/wanxiang-pos-pre-rename`）；R0 更名独立提交 `41c569c`；R1 文档提交待本轮收尾形成（均仅在本地，未推送）
-**远端状态**：`origin` 已更新为 `ssh://git@ssh.github.com/miozen/nexpos.git`（SSH over 443）并验证连通
-**R0-D 验证**：`dotnet restore NexPOS.sln` 通过；Release 编译 0 警告 0 错误；全量测试 **167/167 通过**（Domain 72 / Desktop 47 / Integration 48）；`win-x64` 自包含发布生成 `NexPOS.exe`；隔离目录冒烟通过（首次初始化退出码 0、单实例互斥拦截退出码 2、二次启动幂等退出码 0）
-**下一候选任务**：用户审阅 `docs/NexPOS-MIGRATION-DECISIONS.md` 与 `docs/R0_R1_REPORT.md`、完成本地目录更名并重新打开 `D:\20_Projects\wanxiang-pos\nexpos`，确认是否推送及 R2 模块迁移顺序后进入 R2
+**快照时间**：2026-12-21（R0/R1 收口与基线推送完成；R2 正式决策与规划文档落地；R3.0 全局 UI 框架实施与技术验证完成，等待用户人工 UI 验收）
+**当前阶段**：`R2_COMPLETED / R3_0_READY_FOR_USER_ACCEPTANCE` — R2 规划已收口，R3.0 全局 UI 框架已构建、测试、发布并完成实机截图与基线采集；等待用户实际操作验收，未经确认不进入 R3.1
+**当前分支与提交**：`feature/ui-first-migration`；R0/R1 既有成果（`dev@81d2797`、标签 `baseline/wanxiang-pos-pre-rename`、`feature/ui-first-migration@a671d23`）已正常推送至 `origin`；本轮新增本地提交（R2 文档 `1be0d58` + R3.0 实施提交）仅保留在本地，暂不推送
+**远端状态**：`origin` 为 `ssh://git@ssh.github.com/miozen/nexpos.git`（SSH over 443）
+**R3.0 验证**：Release 编译 0 警告 0 错误；全量测试 **174/174 通过**（Domain 72 / Desktop 53 / Integration 49，`Category!=RealBackup`）；`win-x64` 自包含发布至 `D:\30_Data\WanxiangPOS-Dev\test\r30-nexpos-publish\NexPOS.exe`；隔离冒烟退出码 0；实测冷启动至登录 2386ms、登录至收银台 532ms、后台切页 120ms、WorkingSet 173.5MB，登录/收银/后台会员档案 3 张实际截图已生成
+**下一候选任务**：用户按 `docs/R3_0_UI_FRAMEWORK_REPORT.md` 第 8 节 15 项清单进行 R3.0 人工 UI 验收并反馈调整意见；验收通过并获授权后再推送 R2/R3.0 提交并进入 R3.1
 
 ---
 

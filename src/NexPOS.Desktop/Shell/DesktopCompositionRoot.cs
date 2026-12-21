@@ -12,6 +12,7 @@ public sealed record DesktopLaunchOptions(
     string? ExplicitDataDirectory,
     string? SmokeReportPath,
     int SmokeHoldMs,
+    string? CaptureR30Directory,
     string MutexName,
     int HeartbeatIntervalSeconds,
     WanxiangStorageOptions Storage,
@@ -40,6 +41,7 @@ public static class DesktopCompositionRoot
         var smokeOut = ReadArgValue(args, "--smoke-exit");
         var smokeHoldRaw = ReadArgValue(args, "--smoke-hold-ms");
         var smokeHoldMs = int.TryParse(smokeHoldRaw, out var parsedHold) && parsedHold > 0 ? parsedHold : 0;
+        var captureR30Dir = ReadArgValue(args, "--capture-r30");
 
         var configEnv = config["WanxiangPOS:Environment"];
         var envName = FirstNonEmpty(
@@ -82,6 +84,7 @@ public static class DesktopCompositionRoot
             ExplicitDataDirectory: explicitDataDir,
             SmokeReportPath: smokeOut,
             SmokeHoldMs: smokeHoldMs,
+            CaptureR30Directory: captureR30Dir,
             MutexName: mutexName,
             HeartbeatIntervalSeconds: heartbeatSeconds,
             Storage: storage,

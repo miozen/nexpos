@@ -1,0 +1,154 @@
+<Window x:Class="NexPOS.Desktop.Admin.AdminWorkbenchWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:admin="clr-namespace:NexPOS.Desktop.Admin"
+        Title="NexPOS — 后台管理工作台"
+        Width="1366"
+        Height="768"
+        MinWidth="1120"
+        MinHeight="680"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource AdminBackgroundBrush}"
+        FontFamily="{StaticResource DefaultFont}">
+    <Window.Resources>
+        <HierarchicalDataTemplate DataType="{x:Type admin:AdminMenuNode}" ItemsSource="{Binding Children}">
+            <Grid Margin="0,1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="3" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border x:Name="ActiveBar" Width="3" CornerRadius="2" Margin="0,4,0,4" Background="Transparent" />
+                <TextBlock Grid.Column="1" Text="{Binding IconGlyph}" FontSize="13" Margin="8,0,8,0"
+                           VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
+                <TextBlock x:Name="NodeTitle" Grid.Column="2" Text="{Binding Title}" FontSize="13"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           Foreground="{StaticResource TextPrimaryBrush}" />
+            </Grid>
+            <HierarchicalDataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter TargetName="ActiveBar" Property="Background" Value="{StaticResource BrandPrimaryBrush}" />
+                    <Setter TargetName="NodeTitle" Property="Foreground" Value="{StaticResource BrandPrimaryBrush}" />
+                    <Setter TargetName="NodeTitle" Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsGroup}" Value="True">
+                    <Setter TargetName="NodeTitle" Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </HierarchicalDataTemplate.Triggers>
+        </HierarchicalDataTemplate>
+
+        <Style x:Key="AdminNavTreeItemStyle" TargetType="TreeViewItem">
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+            <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+            <Setter Property="Padding" Value="2,6" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="Transparent" />
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{StaticResource NavSelectedBrush}" />
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource NavHoverBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="SidebarColumn" Width="220" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- ===== 左侧多级树形导航（UI-008 / R2-001） ===== -->
+        <Border Grid.Column="0" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,0,1,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="56" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- 品牌区 -->
+                <Border BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,0,0,1" Padding="14,0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Width="28" Height="28" CornerRadius="6" Background="{StaticResource BrandGradientBrush}" Margin="0,0,10,0">
+                            <TextBlock Text="N" Foreground="White" FontWeight="Bold" FontSize="15"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel x:Name="BrandTextPanel" VerticalAlignment="Center">
+                            <TextBlock Text="NexPOS" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" />
+                            <TextBlock Text="后台管理工作台" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- 多级树形导航 -->
+                <TreeView x:Name="NavTree"
+                          Grid.Row="1"
+                          BorderThickness="0"
+                          Background="White"
+                          Padding="6,8"
+                          ItemContainerStyle="{StaticResource AdminNavTreeItemStyle}"
+                          SelectedItemChanged="OnNavSelectedItemChanged"
+                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+
+                <!-- 底部版本与会话提示 -->
+                <Border x:Name="SidebarFooter" Grid.Row="2" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,1,0,0" Padding="12,8">
+                    <TextBlock Text="独立管理员会话 · 退出即释放" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- ===== 右侧主区域：顶部公共栏 + 单一主工作区 ===== -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="56" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- 顶部公共操作区 -->
+            <Border Grid.Row="0" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,0,0,1" Padding="16,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Button x:Name="ToggleSidebarButton"
+                            Content="☰"
+                            Style="{StaticResource OutlineButton}"
+                            Width="34"
+                            Height="32"
+                            Padding="0"
+                            ToolTip="展开 / 折叠左侧导航栏"
+                            Click="OnToggleSidebarClick" />
+
+                    <TextBlock x:Name="BreadcrumbText"
+                               Grid.Column="1"
+                               Text="首页 / 会员管理 / 会员档案"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimaryBrush}"
+                               VerticalAlignment="Center"
+                               Margin="14,0,0,0" />
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Background="#EEF0FD" BorderBrush="#D5D9FA" BorderThickness="1" CornerRadius="14" Padding="10,4" Margin="0,0,10,0">
+                            <TextBlock x:Name="AdminUserBadgeText" Text="管理员：—" FontSize="12" FontWeight="SemiBold" Foreground="#4338CA" />
+                        </Border>
+                        <Button x:Name="ExitAdminButton"
+                                Content="退出后台并返回收银台"
+                                Style="{StaticResource PrimaryButton}"
+                                Height="32"
+                                Click="OnExitAdminClick" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 单一主工作区（按需加载页面） -->
+            <ContentControl x:Name="PageHost" Grid.Row="1" Margin="14" />
+        </Grid>
+    </Grid>
+</Window>

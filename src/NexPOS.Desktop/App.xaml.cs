@@ -1,7 +1,10 @@
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -9,6 +12,7 @@ using Microsoft.Win32;
 using NexPOS.Application.Abstractions;
 using NexPOS.Application.Members;
 using NexPOS.Application.System;
+using NexPOS.Desktop.Admin;
 using NexPOS.Desktop.Pos;
 using NexPOS.Desktop.Scheduling;
 using NexPOS.Desktop.Shell;
@@ -23,11 +27,14 @@ public partial class App : System.Windows.Application
     private ServiceProvider? _serviceProvider;
     private BackgroundSchedulerService? _scheduler;
     private MainWindow? _mainWindow;
+    private PosCheckoutWindow? _posWindow;
+    private AdminWorkbenchWindow? _adminWindow;
     private LoginWindow? _loginWindow;
     private CustomerDisplayWindow? _customerWindow;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
+        var startupWatch = Stopwatch.StartNew();
         base.OnStartup(e);
 
         DesktopLaunchOptions launchOptions;
@@ -102,6 +109,14 @@ public partial class App : System.Windows.Application
             _scheduler.Start();
 
             var smokeMode = !string.IsNullOrWhiteSpace(launchOptions.SmokeReportPath);
+            var captureMode = !string.IsNullOrWhiteSpace(launchOptions.CaptureR30Directory);
+            if (captureMode)
+            {
+                await RunR30CaptureAndPerfAsync(launchOptions.CaptureR30Directory!, startupWatch);
+                Shutdown(0);
+                return;
+            }
+
             if (smokeMode)
             {
                 _mainWindow = BuildMainWindow();
@@ -163,6 +178,11 @@ public partial class App : System.Windows.Application
             if (_scheduler is not null)
             {
                 _scheduler.StopAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            }
+
+            if (_adminWindow is not null && _adminWindow.IsLoaded)
+            {
+                _adminWindow.Close();
             }
 
             if (_customerWindow is not null && _customerWindow.IsLoaded)
@@ -323,28 +343,51 @@ public partial class App : System.Windows.Application
         }
 
         var previousMainWindow = _mainWindow;
+        var previousPosWindow = _posWindow;
+        var previousAdminWindow = _adminWindow;
+
+        _serviceProvider.GetRequiredService<AuthenticationService>().Logout();
 
         _loginWindow = new LoginWindow(
             _serviceProvider.GetRequiredService<AuthenticationService>(),
             _serviceProvider.GetRequiredService<CurrentUserSession>(),
-            ShowMainWindow);
+            ShowPosCheckoutWindow);
         MainWindow = _loginWindow;
         _loginWindow.Show();
 
+        previousAdminWindow?.Close();
+        previousPosWindow?.Close();
         previousMainWindow?.Close();
-        if (ReferenceEquals(_mainWindow, previousMainWindow))
-        {
-            _mainWindow = null;
-        }
+        if (ReferenceEquals(_adminWindow, previousAdminWindow)) _adminWindow = null;
+        if (ReferenceEquals(_posWindow, previousPosWindow)) _posWindow = null;
+        if (ReferenceEquals(_mainWindow, previousMainWindow)) _mainWindow = null;
     }
 
-    private void ShowMainWindow()
+    /// <summary>UI-002：登录成功后直接进入收银台主窗口。</summary>
+    private void ShowPosCheckoutWindow()
     {
+        if (_serviceProvider is null)
+        {
+            return;
+        }
+
         var previousLoginWindow = _loginWindow;
 
-        _mainWindow = BuildMainWindow();
-        MainWindow = _mainWindow;
-        _mainWindow.Show();
+        _posWindow = new PosCheckoutWindow(
+            _serviceProvider.GetRequiredService<NexPOS.Application.Pos.PosCashierService>(),
+            _serviceProvider.GetRequiredService<NexPOS.Application.Goods.GoodsManagementService>(),
+            _serviceProvider.GetRequiredService<MemberManagementService>(),
+            _serviceProvider.GetRequiredService<PosDisplayState>(),
+            _serviceProvider.GetRequiredService<SuspendedCartStore>(),
+            _serviceProvider.GetRequiredService<ReceiptPrintCoordinator>(),
+            _serviceProvider.GetRequiredService<NexPOS.Application.Pos.OrderQueryService>(),
+            _serviceProvider.GetRequiredService<NexPOS.Application.Pos.OrderRefundService>(),
+            _serviceProvider.GetRequiredService<CurrentUserSession>(),
+            onOpenAdminWorkbench: OpenAdminWorkbenchWithAuth,
+            onSwitchCashier: ShowLoginWindow);
+
+        MainWindow = _posWindow;
+        _posWindow.Show();
         RefreshCustomerDisplayWindow();
 
         previousLoginWindow?.Close();
@@ -352,6 +395,58 @@ public partial class App : System.Windows.Application
         {
             _loginWindow = null;
         }
+    }
+
+    /// <summary>UI-003 / UI-014：从收银台进入后台必须进行独立管理员二次认证，退出后台立即释放管理员会话。</summary>
+    private void OpenAdminWorkbenchWithAuth()
+    {
+        if (_serviceProvider is null || _posWindow is null)
+        {
+            return;
+        }
+
+        if (_adminWindow is not null && _adminWindow.IsLoaded)
+        {
+            _adminWindow.Activate();
+            return;
+        }
+
+        var authService = _serviceProvider.GetRequiredService<AuthenticationService>();
+        var session = _serviceProvider.GetRequiredService<CurrentUserSession>();
+
+        var authDialog = new AdminAuthDialog(authService, session)
+        {
+            Owner = _posWindow
+        };
+        if (authDialog.ShowDialog() != true)
+        {
+            _ = _posWindow.OnReturnedFromAdminAsync();
+            return;
+        }
+
+        _adminWindow = new AdminWorkbenchWindow(
+            authService,
+            session,
+            _serviceProvider.GetRequiredService<MemberManagementService>(),
+            _serviceProvider.GetRequiredService<NexPOS.Application.Goods.GoodsManagementService>(),
+            _serviceProvider.GetRequiredService<NexPOS.Application.Inventory.InventoryManagementService>(),
+            _serviceProvider.GetRequiredService<NexPOS.Application.Pos.OrderQueryService>(),
+            _serviceProvider.GetRequiredService<NexPOS.Application.Pos.OrderRefundService>(),
+            _serviceProvider.GetRequiredService<ReceiptPrintCoordinator>(),
+            _serviceProvider.GetRequiredService<UserManagementService>(),
+            _serviceProvider.GetRequiredService<RoleManagementService>(),
+            _serviceProvider.GetRequiredService<StoreConfigService>(),
+            _serviceProvider.GetRequiredService<CustomerDisplayConfigService>(),
+            _serviceProvider.GetRequiredService<BackupOperationService>(),
+            onExited: () =>
+            {
+                _adminWindow = null;
+                if (_posWindow is not null && _posWindow.IsLoaded)
+                {
+                    _ = _posWindow.OnReturnedFromAdminAsync();
+                }
+            });
+        _adminWindow.Show();
     }
 
     private void ShowFatalErrorAndExit(string title, string message, string? smokeReportPath, int exitCode)
@@ -385,6 +480,114 @@ public partial class App : System.Windows.Application
         }
 
         Shutdown(exitCode);
+    }
+
+    private async Task RunR30CaptureAndPerfAsync(string outputDir, Stopwatch startupWatch)
+    {
+        if (_serviceProvider is null)
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(outputDir);
+        var authService = _serviceProvider.GetRequiredService<AuthenticationService>();
+        var session = _serviceProvider.GetRequiredService<CurrentUserSession>();
+        var memberService = _serviceProvider.GetRequiredService<MemberManagementService>();
+
+        // 1. Login window cold start & capture
+        ShowLoginWindow();
+        await WaitForUiIdleAsync();
+        var coldStartToLoginMs = startupWatch.ElapsedMilliseconds;
+        CaptureWindowPng(_loginWindow!, Path.Combine(outputDir, "01-login.png"));
+
+        // 2. Login -> POS Checkout window
+        var loginWatch = Stopwatch.StartNew();
+        await authService.LoginAsync("admin", "Admin@12345");
+        ShowPosCheckoutWindow();
+        await WaitForUiIdleAsync();
+        var loginToPosMs = loginWatch.ElapsedMilliseconds;
+        CaptureWindowPng(_posWindow!, Path.Combine(outputDir, "02-pos-checkout.png"));
+
+        // 3. Independent Admin Auth -> Seed sample members -> Admin Workbench capture
+        await authService.AuthenticateAdminAsync("admin", "Admin@12345");
+        using (session.BeginAdminScope())
+        {
+            var existing = await memberService.ListMembersAsync(new MemberQuery(null, null, null, null, 1, 5));
+            if (existing.Total == 0)
+            {
+                await memberService.UpsertAsync(new MemberUpsertRequest(null, "林清韵", "MEMBER", "13800138001", "", "", "", "", 0m, "常客 · 偏好护肤品类", new Dictionary<string, string>()));
+                await memberService.UpsertAsync(new MemberUpsertRequest(null, "周明轩", "MEMBER", "13900139002", "", "", "", "", 0m, "绿叶会员", new Dictionary<string, string>()));
+                await memberService.UpsertAsync(new MemberUpsertRequest(null, "陈思瑶", "MEMBER", "13700137003", "", "", "", "", 0m, "周末消费活跃", new Dictionary<string, string>()));
+            }
+        }
+
+        _adminWindow = new AdminWorkbenchWindow(
+            authService,
+            session,
+            memberService,
+            _serviceProvider.GetRequiredService<NexPOS.Application.Goods.GoodsManagementService>(),
+            _serviceProvider.GetRequiredService<NexPOS.Application.Inventory.InventoryManagementService>(),
+            _serviceProvider.GetRequiredService<NexPOS.Application.Pos.OrderQueryService>(),
+            _serviceProvider.GetRequiredService<NexPOS.Application.Pos.OrderRefundService>(),
+            _serviceProvider.GetRequiredService<ReceiptPrintCoordinator>(),
+            _serviceProvider.GetRequiredService<UserManagementService>(),
+            _serviceProvider.GetRequiredService<RoleManagementService>(),
+            _serviceProvider.GetRequiredService<StoreConfigService>(),
+            _serviceProvider.GetRequiredService<CustomerDisplayConfigService>(),
+            _serviceProvider.GetRequiredService<BackupOperationService>(),
+            onExited: () => { _adminWindow = null; });
+        _adminWindow.Show();
+        await WaitForUiIdleAsync(450);
+        CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "03-admin-member-profile.png"));
+
+        // 4. Measure page switch time
+        var switchWatch = Stopwatch.StartNew();
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeyGoodsList);
+        await WaitForUiIdleAsync(100);
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeyMemberProfile);
+        await WaitForUiIdleAsync(100);
+        var pageSwitchMs = switchWatch.ElapsedMilliseconds / 2;
+
+        // 5. Verify admin logout releases admin session while cashier remains intact
+        _adminWindow.Close();
+        await WaitForUiIdleAsync(150);
+        var adminClearedAfterExit = !session.IsAdminSessionActive;
+        var cashierStillIntact = session.CashierUser is not null && session.CashierUser.Username == "admin";
+
+        var workingSetMb = Math.Round(Process.GetCurrentProcess().WorkingSet64 / (1024.0 * 1024.0), 1);
+        var dpi = VisualTreeHelper.GetDpi(_posWindow!);
+        WriteSmokeReport(Path.Combine(outputDir, "r30-perf-report.json"), new
+        {
+            CapturedAt = DateTimeOffset.Now.ToString("O"),
+            ColdStartToLoginMs = coldStartToLoginMs,
+            LoginToPosMs = loginToPosMs,
+            AdminPageSwitchMs = pageSwitchMs,
+            WorkingSetMb = workingSetMb,
+            DpiScaleX = dpi.DpiScaleX,
+            DpiScaleY = dpi.DpiScaleY,
+            AdminClearedAfterExit = adminClearedAfterExit,
+            CashierStillIntact = cashierStillIntact
+        });
+    }
+
+    private static async Task WaitForUiIdleAsync(int delayMs = 250)
+    {
+        await Task.Delay(delayMs);
+        await Current.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+    }
+
+    private static void CaptureWindowPng(Window window, string filePath)
+    {
+        window.UpdateLayout();
+        var dpi = VisualTreeHelper.GetDpi(window);
+        var width = Math.Max(1, (int)Math.Round(window.ActualWidth * dpi.DpiScaleX));
+        var height = Math.Max(1, (int)Math.Round(window.ActualHeight * dpi.DpiScaleY));
+        var rtb = new RenderTargetBitmap(width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        rtb.Render(window);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(rtb));
+        using var fs = File.Create(filePath);
+        encoder.Save(fs);
     }
 
     private static void WriteSmokeReport(string reportPath, object payload)

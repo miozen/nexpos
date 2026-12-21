@@ -1,0 +1,363 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using NexPOS.Application.Goods;
+using NexPOS.Application.Inventory;
+using NexPOS.Application.Members;
+using NexPOS.Application.Pos;
+using NexPOS.Application.System;
+using NexPOS.Desktop.Admin.Pages;
+using NexPOS.Desktop.Inventory;
+using NexPOS.Desktop.Members;
+using NexPOS.Desktop.Pos;
+
+namespace NexPOS.Desktop.Admin;
+
+/// <summary>
+/// 独立后台管理工作台（UI-001 / UI-006 / UI-008 / UI-009 / UI-014 / UI-015）：
+/// 左侧多级树形导航 + 顶部路径与管理员信息 + 中央按需加载单一工作区；
+/// 退出时立即释放独立管理员会话并清空后台状态存储。
+/// </summary>
+public partial class AdminWorkbenchWindow : Window
+{
+    private readonly AuthenticationService _authService;
+    private readonly CurrentUserSession _session;
+    private readonly MemberManagementService _memberService;
+    private readonly GoodsManagementService _goodsService;
+    private readonly InventoryManagementService _inventoryService;
+    private readonly OrderQueryService _orderQueryService;
+    private readonly OrderRefundService _orderRefundService;
+    private readonly ReceiptPrintCoordinator _receiptPrint;
+    private readonly UserManagementService _userService;
+    private readonly RoleManagementService _roleService;
+    private readonly StoreConfigService _storeConfigService;
+    private readonly CustomerDisplayConfigService _displayConfigService;
+    private readonly BackupOperationService _backupService;
+    private readonly Action _onExited;
+    private readonly AdminWorkspaceStateStore _stateStore = new();
+    private readonly ObservableCollection<AdminMenuNode> _menuTree;
+
+    private IAdminPage? _currentPage;
+    private AdminMenuNode? _currentNode;
+    private bool _isSidebarCollapsed;
+    private bool _suppressNavChange;
+
+    public AdminWorkbenchWindow(
+        AuthenticationService authService,
+        CurrentUserSession session,
+        MemberManagementService memberService,
+        GoodsManagementService goodsService,
+        InventoryManagementService inventoryService,
+        OrderQueryService orderQueryService,
+        OrderRefundService orderRefundService,
+        ReceiptPrintCoordinator receiptPrint,
+        UserManagementService userService,
+        RoleManagementService roleService,
+        StoreConfigService storeConfigService,
+        CustomerDisplayConfigService displayConfigService,
+        BackupOperationService backupService,
+        Action onExited)
+    {
+        InitializeComponent();
+        _authService = authService;
+        _session = session;
+        _memberService = memberService;
+        _goodsService = goodsService;
+        _inventoryService = inventoryService;
+        _orderQueryService = orderQueryService;
+        _orderRefundService = orderRefundService;
+        _receiptPrint = receiptPrint;
+        _userService = userService;
+        _roleService = roleService;
+        _storeConfigService = storeConfigService;
+        _displayConfigService = displayConfigService;
+        _backupService = backupService;
+        _onExited = onExited;
+
+        var admin = _session.AdminUser;
+        AdminUserBadgeText.Text = admin is null
+            ? "管理员：未认证"
+            : $"管理员：{admin.DisplayName}（{admin.Username}）";
+
+        _menuTree = AdminMenuTreeBuilder.Build(_session);
+        NavTree.ItemsSource = _menuTree;
+
+        Closing += OnWorkbenchClosing;
+        Closed += OnWorkbenchClosed;
+        Loaded += OnWorkbenchLoaded;
+    }
+
+    public string? CurrentPageKey => _currentPage?.PageKey;
+
+    private void OnWorkbenchLoaded(object sender, RoutedEventArgs e)
+    {
+        var defaultNode = AdminMenuTreeBuilder.FindByKey(_menuTree, AdminMenuTreeBuilder.KeyMemberProfile)
+                          ?? FindFirstLeaf(_menuTree);
+        if (defaultNode is not null)
+        {
+            NavigateToNode(defaultNode);
+        }
+    }
+
+    public bool NavigateToKey(string key)
+    {
+        var node = AdminMenuTreeBuilder.FindByKey(_menuTree, key);
+        if (node is null)
+        {
+            return false;
+        }
+
+        return NavigateToNode(node);
+    }
+
+    private void OnNavSelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+    {
+        if (_suppressNavChange || e.NewValue is not AdminMenuNode node)
+        {
+            return;
+        }
+
+        if (node.IsGroup)
+        {
+            node.IsExpanded = !node.IsExpanded;
+            return;
+        }
+
+        if (string.Equals(node.Key, AdminMenuTreeBuilder.KeyPosReturn, StringComparison.Ordinal))
+        {
+            Close();
+            return;
+        }
+
+        if (_currentNode is not null && string.Equals(_currentNode.Key, node.Key, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (!NavigateToNode(node))
+        {
+            RestorePreviousNavSelection();
+        }
+    }
+
+    private bool NavigateToNode(AdminMenuNode target)
+    {
+        if (_currentPage is not null)
+        {
+            if (_currentPage.HasUnsavedChanges)
+            {
+                var confirm = MessageBox.Show(
+                    _currentPage.UnsavedChangesMessage,
+                    "未保存修改确认",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+                if (confirm != MessageBoxResult.Yes)
+                {
+                    return false;
+                }
+            }
+
+            _currentPage.SaveState(_stateStore);
+            _currentPage.DisposePage();
+        }
+
+        var nextPage = CreatePage(target);
+        _currentPage = nextPage;
+        _currentNode = target;
+        PageHost.Content = nextPage;
+        BreadcrumbText.Text = string.IsNullOrWhiteSpace(target.BreadcrumbPath) ? target.Title : target.BreadcrumbPath;
+
+        _suppressNavChange = true;
+        AdminMenuTreeBuilder.ClearSelection(_menuTree);
+        target.IsSelected = true;
+        _suppressNavChange = false;
+        return true;
+    }
+
+    private void RestorePreviousNavSelection()
+    {
+        if (_currentNode is null)
+        {
+            return;
+        }
+
+        _suppressNavChange = true;
+        AdminMenuTreeBuilder.ClearSelection(_menuTree);
+        _currentNode.IsSelected = true;
+        _suppressNavChange = false;
+    }
+
+    private IAdminPage CreatePage(AdminMenuNode node)
+    {
+        if (string.Equals(node.Key, AdminMenuTreeBuilder.KeyMemberProfile, StringComparison.Ordinal))
+        {
+            return new MemberProfileSamplePage(_memberService, _session, _stateStore);
+        }
+
+        return node.Key switch
+        {
+            AdminMenuTreeBuilder.KeyMemberRank or AdminMenuTreeBuilder.KeyMemberLog or AdminMenuTreeBuilder.KeyMemberStatus =>
+                new UnmigratedModulePage(
+                    node.Key,
+                    node.Title,
+                    node.PlannedStage,
+                    "该模块后端能力已在前期切片完成，将在 R3.3 按新后台工作区规范整合呈现。当前可通过下方按钮在独立管理员会话下打开已有窗口。",
+                    "打开会员管理窗口（管理员会话）",
+                    () => OpenScopedDialog(() => new MemberManagementWindow(_memberService, _session))),
+
+            AdminMenuTreeBuilder.KeyGoodsList or AdminMenuTreeBuilder.KeyGoodsBrand or AdminMenuTreeBuilder.KeyGoodsCombo =>
+                new UnmigratedModulePage(
+                    node.Key,
+                    node.Title,
+                    node.PlannedStage,
+                    "商品资料与品牌价格矩阵将在 R3.2 整合进后台工作区。当前可在独立管理员会话下打开已有商品资料窗口。",
+                    "打开商品资料窗口（管理员会话）",
+                    () => OpenScopedDialog(() => new GoodsManagementWindow(_goodsService, _session))),
+
+            AdminMenuTreeBuilder.KeySalesOrders =>
+                new UnmigratedModulePage(
+                    node.Key,
+                    node.Title,
+                    node.PlannedStage,
+                    "销售单据与退款管理将在 R3.5 复验并整合进后台工作区。当前可在独立管理员会话下打开已有订单窗口。",
+                    "打开销售单据窗口（管理员会话）",
+                    () => OpenScopedDialog(() => new OrderManagementWindow(_orderQueryService, _orderRefundService, _receiptPrint))),
+
+            AdminMenuTreeBuilder.KeyStockInbound or AdminMenuTreeBuilder.KeyStockCheck or AdminMenuTreeBuilder.KeyStockOutbound
+                or AdminMenuTreeBuilder.KeyStockLog or AdminMenuTreeBuilder.KeyStockAnalysis or AdminMenuTreeBuilder.KeyTurnoverWarning =>
+                new UnmigratedModulePage(
+                    node.Key,
+                    node.Title,
+                    node.PlannedStage,
+                    "库存、盘点、流水与周转预警将在 R3.4 整合进后台工作区。当前可在独立管理员会话下打开已有进销存窗口。",
+                    "打开进销存窗口（管理员会话）",
+                    () => OpenScopedDialog(() => new InventoryManagementWindow(_inventoryService, _session))),
+
+            AdminMenuTreeBuilder.KeySysUsers =>
+                new UnmigratedModulePage(
+                    node.Key,
+                    node.Title,
+                    node.PlannedStage,
+                    "员工账号管理将在 R3.1 复验并整合进后台工作区。当前可在独立管理员会话下打开已有用户管理窗口。",
+                    "打开用户管理窗口（管理员会话）",
+                    () => OpenScopedDialog(() => new UserManagementWindow(_userService, _session))),
+
+            AdminMenuTreeBuilder.KeySysRoles =>
+                new UnmigratedModulePage(
+                    node.Key,
+                    node.Title,
+                    node.PlannedStage,
+                    "角色权限管理将在 R3.1 复验并整合进后台工作区。当前可在独立管理员会话下打开已有角色管理窗口。",
+                    "打开角色管理窗口（管理员会话）",
+                    () => OpenScopedDialog(() => new RoleManagementWindow(_roleService, _session))),
+
+            AdminMenuTreeBuilder.KeySysCustomerDisplay or AdminMenuTreeBuilder.KeySysPrintConfig or AdminMenuTreeBuilder.KeySysStrategy =>
+                new UnmigratedModulePage(
+                    node.Key,
+                    node.Title,
+                    node.PlannedStage,
+                    "门店打印、客显与策略配置将在 R3.9 整合进后台工作区。当前可在独立管理员会话下打开已有门店配置窗口。",
+                    "打开门店配置窗口（管理员会话）",
+                    () => OpenScopedDialog(() => new StoreConfigWindow(_storeConfigService, _displayConfigService, _session))),
+
+            AdminMenuTreeBuilder.KeySysBackup =>
+                new UnmigratedModulePage(
+                    node.Key,
+                    node.Title,
+                    node.PlannedStage,
+                    "备份与恢复管理界面将在 R3.9 完整落地。当前可在独立管理员会话下立即创建一次在线热备快照。",
+                    "创建在线热备快照（管理员会话）",
+                    () => _ = RunBackupAsync()),
+
+            _ => new UnmigratedModulePage(
+                node.Key,
+                node.Title,
+                node.PlannedStage,
+                $"「{node.Title}」尚未进入迁移实施阶段（规划阶段：{node.PlannedStage}）。本页面仅展示规划状态，不会执行或伪造业务操作。")
+        };
+    }
+
+    private void OpenScopedDialog(Func<Window> factory)
+    {
+        using (_session.BeginAdminScope())
+        {
+            var window = factory();
+            window.Owner = this;
+            window.ShowDialog();
+        }
+    }
+
+    private async Task RunBackupAsync()
+    {
+        try
+        {
+            using (_session.BeginAdminScope())
+            {
+                var result = await _backupService.CreateManualBackupAsync();
+                MessageBox.Show($"热备创建成功：\n{result.ArchivePath}", "一键备份", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"热备失败：{ex.Message}", "一键备份", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OnToggleSidebarClick(object sender, RoutedEventArgs e)
+    {
+        _isSidebarCollapsed = !_isSidebarCollapsed;
+        SidebarColumn.Width = new GridLength(_isSidebarCollapsed ? 54 : 220);
+        BrandTextPanel.Visibility = _isSidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        SidebarFooter.Visibility = _isSidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void OnExitAdminClick(object sender, RoutedEventArgs e)
+    {
+        Close();
+    }
+
+    private void OnWorkbenchClosing(object? sender, CancelEventArgs e)
+    {
+        if (_currentPage is not null && _currentPage.HasUnsavedChanges)
+        {
+            var confirm = MessageBox.Show(
+                $"{_currentPage.UnsavedChangesMessage}\n\n退出后台后将立即释放当前管理员会话。",
+                "退出后台确认",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (confirm != MessageBoxResult.Yes)
+            {
+                e.Cancel = true;
+            }
+        }
+    }
+
+    private void OnWorkbenchClosed(object? sender, EventArgs e)
+    {
+        _currentPage?.DisposePage();
+        _currentPage = null;
+        _stateStore.Clear();
+        _authService.LogoutAdmin();
+        _onExited();
+    }
+
+    private static AdminMenuNode? FindFirstLeaf(IEnumerable<AdminMenuNode> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            if (node.Children.Count == 0 && !string.Equals(node.Key, AdminMenuTreeBuilder.KeyPosReturn, StringComparison.Ordinal))
+            {
+                return node;
+            }
+
+            var child = FindFirstLeaf(node.Children);
+            if (child is not null)
+            {
+                return child;
+            }
+        }
+
+        return null;
+    }
+}
