@@ -225,7 +225,7 @@ P3 架构红线（D-011/D-013/D-015）：构建 `PosCalculationEngine`、`Checko
 
 ## 6. 权限码映射
 
-【事实】旧版 P3 权限码：`PosController.java:56,63,70,104,113,175` → `pos:cashier`（商品列表另允 `memberBenefit:operate/manage`）；`:77-161` → `memberBenefit:operate`；`:140,168` → `memberBenefit:manage`；`OmsOrderController.java:74,81` → `oms:order:return`；`:95` → `oms:order:list`。
+【事实】旧版 P3 权限码：`PosController.java:56,63,70,104,113,175` → `pos:cashier`（商品列表另允 `memberBenefit:operate/manage`）；`:77-165` → `memberBenefit:operate`；`:140,168` → `memberBenefit:manage`；`OmsOrderController.java:74,81` → `oms:order:return`；`:95` → `oms:order:list`。
 
 【事实】新版 `PermissionCatalog` 已预留 `pos.cashier = "pos.cashier"`（"进入收银台"）。需在 P3 扩展 `oms.order.return`、`oms.order.list` 等码，并补入 `AllCodes` 白名单与显示名。所有 P3 业务入口在 Application 层做二次校验（界面仅控制可见性，D-018）。
 
@@ -258,11 +258,31 @@ P3 架构红线（D-011/D-013/D-015）：构建 `PosCalculationEngine`、`Checko
 
 ---
 
-## 9. 新版实现落点（D-027 已核准）
+## 9. 新版实现落点（D-027 已核准，2026-12-02 编码完成，165 项测试全绿）
 
 - 增量迁移：在 `sales_order`/`sales_order_item` 上扩展完整交易字段，新建 `oms_order_pay`/`oms_order_log`/`oms_refund_idempotent`/`trade_business_document_sequence` 对应表；去掉 `tenant_id`；定点整数 ×100；**新增退款原因字段**（D-027 #5）。
 - Domain：`PosCalculationEngine`（五步固定顺序 + D-02 修复）、`CheckoutOrchestrator`、`OrderRefundService`、支付归一/找零（D-01 修复）、完整状态机（含大小写不一致字典）、错误码扩展；预留 `MemberAssetFacade` 权益接入接口。
 - Application：试算/结算/退款（含退款原因）/订单查询用例，事务与写协调边界，权限校验；支付方式全集、客显配置四项、订单日志与库存/资金流水。
 - Desktop：收银台窗口、扫码/快捷键、客显副屏三态 + 3 秒回待机、小票/钱箱调用、挂单本地持久化、退款原因录入。
-- 测试：计价等价、幂等回放/防重、D-01/02/03 回归、定点精度边界、数据映射与迁移保留、退款原因字段与三态客显。
-- 不在 P3：延迟提货（纳入 P4，仅保留接入边界）；真机外设联调（继续延后）。
+- 测试：计价等价、幂等回放/防重、D-01/02/03 回归、定点精度边界、数据映射与迁移保留、退款原因字段与三态客显。**已落地 165 项自动化测试全绿**（Domain 72 / Desktop 47 / Integration 46）。
+- 客显配置：`customer_display_config` 表（welcomeText/promoThreshold/promoTemplate/paymentCodes 四项）由独立迁移 `20261202010113_CustomerDisplayConfig` 建立，门店配置窗口新增“客显配置”页。
+- 小票/钱箱：`ReceiptBuilder` + `WindowsRawPrinterService` + `ReceiptPrintCoordinator`，开钱箱修正为旧版 `1B 70 00 3C FF`（非 PoC3 的 `19 FA`）；结算后按 autoPrint/openCashDrawer+现金判定打印、重打不开箱、手动开箱三入口，失败降级不阻断结算。
+- 挂单：`SuspendedCartStore` 本地 JSON（`suspended-carts.json`）原子持久化替代旧版 localStorage，按 Id 精确取回。
+- 不在 P3：延迟提货（纳入 P4，仅保留接入边界）；真机外设联调（继续延后，见 `docs/P3_ACCEPTANCE_CHECKLIST.md`）。
+
+---
+
+## 10. 界面布局映射（D-028，2026-12-02 用户新增规则）
+
+| 旧版区域 / 文件 | 旧版结构事实 | 新版 WPF 落点 | 一致性说明 |
+| --- | --- | --- | --- |
+| 顶部导航 `HeaderBar.vue:1-49` | 64px 深色条；左 Logo/门店极速收银，中 6 项导航（销售单/交接班/新增会员/会员充值/权益办理/极速补货），右后台管理/收银员/切换/时间 | `PosCheckoutWindow.xaml` Row 0 深色导航条 + `App.xaml` 的 `NavButton` 样式 | 区域位置、顺序、信息密度贴近旧版；视觉样式按 WPF 统一；"后台管理"保留为占位入口 |
+| 库存告警 `index.vue:6-14` | 中部表格上方 `el-alert`，可关闭 | `StockNoticeBar`（Row 1） + `OnDismissStockNotice` | 同为表格上方可关闭告警；文案按购物车库存实时汇总 |
+| 购物车 `CartTable.vue:1-95` | 全宽表格；列：序号/条码/商品名称（含套餐/满减标签）/单价/会员价/会员券/数量/小计/库存/操作；行点击激活、数量可编辑 | `CartGrid`（Row 2） + `CartRow` 的 `RowIndex/SalePrice/Stock/Tags` | 列顺序与字段一致；行选择/数量编辑/删除按行操作；上下键与 +/- 快捷键沿用旧版盲操路径 |
+| 底部会员区 `BottomConsole.vue:4-64` | 宽 24%，未绑定显示上一单应收/实收/已扣券，绑定显示姓名/电话/身份/余额/券/满减券 + 退出 | 底部 Grid 第 1 列（24*）+ `MemberPanel`/`MemberBoundPanel` | 两态信息结构一致；会员绑定改由 `MemberPickerDialog` 候选选择 |
+| 底部扫码/金额区 `BottomConsole.vue:66-133` | 流水号与时间在上，扫码框在下，右侧件数/大号应收/满减总额/已省券扣 | 底部 Grid 第 2 列 + `ScanBox`/`ScanSuggestions`/`FinalPayText`/`PromoText`/`CouponText` | 位置与信息层级一致；自动补全浮层不占布局高度 |
+| 底部按钮区 `BottomConsole.vue:135-161` | 宽 22%，3 列×2 行；挂单/会员/收款（跨两行）/钱箱/清空 | 底部 Grid 第 3 列 + 5 个按钮 | 网格位置、跨行关系、顺序一致；挂单角标显示挂单数 |
+| 试算 `usePosStore.runTrial` | 旧版无独立试算按钮，购物车变更自动计价 | 取消 `OnTrial`/试算按钮；`ScheduleTrial` 300ms 防抖 + `CalculateTrialAsync` | 修复"新版多出试算按钮且报错"的差异；试算与结算共用 `PosCalculationEngine` |
+| 结算弹窗 `CheckoutModal.vue:127-141` | 组合支付明细下方有"整单优惠"输入 | `CheckoutDialog` 增加 `ManualDeductBox`，结果写回 `TrialRequest.ManualDeduct` | 操作路径回到弹窗内；上限为当前应收金额，避免 D-02 越界 |
+
+> 验收条目见 `docs/P3_ACCEPTANCE_CHECKLIST.md` 第 10 节；自动化测试通过 `P3PosUiTests.PosCheckout_Xaml_FollowsLegacyStructure_AndHasNoTrialButton` 锁定结构，防止回退。

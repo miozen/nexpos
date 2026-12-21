@@ -8,12 +8,17 @@ namespace WanxiangPOS.Desktop;
 public partial class StoreConfigWindow : Window
 {
     private readonly StoreConfigService _storeConfigService;
+    private readonly CustomerDisplayConfigService _displayConfigService;
     private readonly CurrentUserSession _currentUser;
 
-    public StoreConfigWindow(StoreConfigService storeConfigService, CurrentUserSession currentUser)
+    public StoreConfigWindow(
+        StoreConfigService storeConfigService,
+        CustomerDisplayConfigService displayConfigService,
+        CurrentUserSession currentUser)
     {
         InitializeComponent();
         _storeConfigService = storeConfigService;
+        _displayConfigService = displayConfigService;
         _currentUser = currentUser;
         Loaded += async (_, _) => await LoadAsync();
     }
@@ -24,6 +29,7 @@ public partial class StoreConfigWindow : Window
         var canEdit = _currentUser.HasPermission(PermissionCatalog.StoreEdit);
         SaveStoreButton.IsEnabled = canEdit;
         SavePrintButton.IsEnabled = canEdit;
+        SaveDisplayButton.IsEnabled = canEdit;
         SaveStrategyButton.IsEnabled = canEdit;
         AddBrandButton.IsEnabled = canEdit;
         UpdateBrandButton.IsEnabled = canEdit;
@@ -47,6 +53,13 @@ public partial class StoreConfigWindow : Window
             FooterTextBox.Text = settings.Print.FooterText ?? string.Empty;
             AutoPrintCheck.IsChecked = settings.Print.AutoPrint;
             OpenDrawerCheck.IsChecked = settings.Print.OpenCashDrawer;
+
+            // D-027 #6：客显配置四项
+            var display = await _displayConfigService.GetAsync();
+            DisplayWelcomeBox.Text = display.WelcomeText;
+            DisplayPromoThresholdBox.Text = display.PromoThreshold;
+            DisplayPromoTemplateBox.Text = display.PromoTemplate;
+            DisplayPaymentCodesBox.Text = display.PaymentCodes;
 
             LowStockCheck.IsChecked = settings.Strategy.LowStockAlertEnabled;
             BackupTimeBox.Text = settings.Strategy.DailyBackupTime;
@@ -103,6 +116,28 @@ public partial class StoreConfigWindow : Window
                 OpenDrawerCheck.IsChecked == true));
             await LoadAsync();
             StatusText.Text = "小票打印配置已保存。";
+        }
+        catch (BusinessException ex)
+        {
+            StatusText.Text = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"保存失败：{ex.Message}";
+        }
+    }
+
+    private async void OnSaveDisplayClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await _displayConfigService.UpdateAsync(new UpdateCustomerDisplayConfigRequest(
+                DisplayWelcomeBox.Text,
+                DisplayPromoThresholdBox.Text,
+                DisplayPromoTemplateBox.Text.Replace("\r", string.Empty).Replace("\n", "|"),
+                DisplayPaymentCodesBox.Text));
+            await LoadAsync();
+            StatusText.Text = "客显配置已保存。";
         }
         catch (BusinessException ex)
         {

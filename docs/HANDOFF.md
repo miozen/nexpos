@@ -2,11 +2,13 @@
 
 > 简明快照，不复制完整汇报。正式架构见 `docs/ARCHITECTURE.md`，正式迁移契约见 `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2026-12-02（P3 对比清单已裁决 D-027，待编码）
-**当前任务**：P3 普通收银交易闭环 — 对比清单已获用户逐项裁决（D-027），等待进入编码
-**下一候选任务**：P3 编码（增量迁移扩展销售订单、计价引擎、结算/退款、WPF 收银台与客显三态、全量测试）
+**快照时间**：2026-12-03（P3 1:1 对齐补齐完成，167 项自动化测试全绿，待人工验收）
+**当前任务**：P3 普通收银交易闭环 — 编码完成，等待人工验收
+**下一候选任务**：P3 人工验收（清单 `docs/P3_ACCEPTANCE_CHECKLIST.md`）；真机外设联调按 D-027 #9 延后至上线前；之后进入 P4
 **P2 收口**：2026-12-02 用户确认 P2 已完成并授权启动 P3；P2.4 快速定位搜索问题已确认解决
-**P3 对比清单**：`docs/P3_POS_CHECKOUT_MAPPING.md`（前后端两路只读核查完成）已获用户逐项裁决（D-027，9 项）并刷新为已确认；已写入 `MIGRATION_CONTRACT.md` 9.9 与 `DECISIONS.md` D-027。裁决要点：购物车/挂单确认技术适配；订单状态完整枚举+大小写不一致保留；D-02 按 P3 落地；支付方式全集全量纳入；退款原因新增字段（获许可的产品变更）；客显按旧版完整复制纳入 P3；订单日志与库存/资金流水纳入 P3；延迟提货纳入 P4（P3 仅留接入边界）；真机联调不启动。清单阶段未编码、未构建/测试、未改旧版项目。
+**P3 裁决**：`docs/P3_POS_CHECKOUT_MAPPING.md`（前后端两路只读核查完成）已获用户逐项裁决（D-027，9 项）并写入 `MIGRATION_CONTRACT.md` 9.9 与 `DECISIONS.md` D-027：购物车/挂单持久化确认技术适配；订单状态完整枚举+大小写不一致保留；D-02 按 P3 落地；支付方式全集全量纳入；退款原因新增字段（获许可的产品变更）；客显按旧版完整复制纳入 P3；订单日志与库存/资金流水纳入 P3；延迟提货纳入 P4（P3 仅留接入边界）；真机联调不启动。九项裁决已在 P3 编码中全部落实。
+**P3 编码与验证**：Release 编译 0 警告 0 错误；全量测试 167/167 通过（Domain 72 / Desktop 47 / Integration 48，`Category!=RealBackup`）。最新迁移 `20261203083000_P3MemberCouponOrderRef`（含 P3 `20261202002759_P3PosCheckout` 与 `20261202010113_CustomerDisplayConfig`）。2026-12-03 已对照旧版 `money-pos` 补齐组合商品扣库/回库、`XS-`/`TH` 库存单据与 `SALE`/`RETURN` 流水、会员资产/单品券/满减券 `order_no` 核销还原/`MemberLog` 及部分退与整单退资产回补差异（并修正 `SalesOrderItem.Coupon` 按行小计落库）。代码尚未提交。
+**D-028（用户 2026-12-02 新增规则，已落地）**：UI 风格按 WPF 统一，但**布局结构必须尽可能贴近旧版**；收银台已按旧版"顶部导航 + 全宽购物车 + 底部三区控制台"重构，取消独立试算按钮与空支付报错，新增会员候选弹窗、结算弹窗整单抹零、挂单会员快照。布局映射见 `P3_POS_CHECKOUT_MAPPING.md` 第 10 节，验收见 `P3_ACCEPTANCE_CHECKLIST.md` 第 10 节。
 
 ## 环境与仓库
 
@@ -232,3 +234,18 @@
 - **尚未迁移、按计划留待后续**：通用 `sys_dict/sys_dict_detail` 字典管理（会员等级专用维护页除外）、省市区数据、系统级操作日志查询界面、硬件/打印真机配置验收、云同步 Outbox 发布端（P5/P7）、客显业务状态机与小票/钱箱实机联调（P3）。
 - **明确不做**：多租户（旧版 `tenant_id` 已移除）；旧版 MariaDB 影子库恢复机制（备份方案已改为新版格式 + SHA-256）。
 - **D-026 约束**：除明确不做项外不得永久排除旧版功能；上述未迁移项需在 P3/P5 前形成对照清单并逐项迁移，不提前实现也不静默丢弃。
+
+---
+
+## P3 普通收银交易闭环 —— 实现与验证快照（2026-12-02）
+
+- **阶段**：P3 编码完成，165 项自动化测试全绿，待人工验收。用户确认“确认现在开始 p3 编码”后进入编码；九项裁决（D-027）全部落实。
+- **Domain**：新增 `PosCalculationEngine`（五步固定顺序 initContext→calculateBasePrices→dispatchSettlementTrack→calculateMarketingDeduct→formatScale；中间不舍入、仅最终 HALF_UP(2)；D-02 maxAllowedManual=max(0,member−voucher)）、`PaymentNormalizer`（D-01 找零与现金分摊单一原子步骤，杜绝旧版 preProcessPayments 清零）、`PaymentMethod`（CASH/BALANCE/AGGREGATE + 子标签 NONGXIN/WECHAT/ALIPAY/ABC/WEIDIAN + 名称三级兜底）、`SalesOrder`/`SalesOrderItem` 扩展为完整交易实体（保留 P2.4 五参数 Restore 兼容签名）、订单状态完整枚举（UNPAID/PAID/PARTIAL_REFUNDED/REFUNDED/CLOSED/RETURN）、退款原因字段、支付/日志/幂等/日序列/会员资金流水实体、`CustomerDisplayConfig`（客显配置四项）。
+- **Application**：`PosCashierService`（试算/结算共用计价引擎；`request_no` 幂等成功回放；`REQ+yyyyMMddHHmmss+4 位日序号`；扣库/扣余额/扣券/写 CONSUME 流水；SETTLE_SUCCESS 审计日志）、`OrderRefundService`（先插幂等键防重 `POS_REFUND_REPEAT`，不回放成功；部分退 4 位券额推演；D-03 升级整单退只改状态不清零优惠字段；退款原因落库）、`OrderQueryService`（列表/详情/`BuildReceiptAsync` 票面汇总）、`CustomerDisplayConfigService`（四项读写，GetForDisplayAsync 免权限供客显初始化）。
+- **Infrastructure**：两个增量迁移——`20261202002759_P3PosCheckout`（扩展 sales_order/item，建 sales_order_pay/order_log/refund_idempotent/document_sequence/member_transaction，新增 refund_reason，去 tenant_id）与 `20261202010113_CustomerDisplayConfig`（客显配置表）；金额 INTEGER×100、数量×1000、时间 TEXT； Designer/Snapshot 由仓库外临时 EF Design 工具生成，Up/Down 手写。
+- **Desktop**：`PosCheckoutWindow`（D-028 按旧版“顶部导航 + 全宽购物车 + 底部三区控制台”重写；扫码 50ms 防抖 + 商品候选浮层、数量/删除/快捷键、300ms 自动计价无独立试算按钮、会员绑定/退出、钱箱、挂单/取回、销售单入口、客显联动）、`MemberPickerDialog`（4 位以上数字/姓名候选、上下键与回车）、`CheckoutDialog`（组合支付找零 + 整单优惠抹零）、`RetrieveSuspendedDialog`、`OrderManagementWindow`（列表/详情/整单退/部分退/重打小票/开钱箱）、`RefundReasonDialog`、`PartialRefundDialog`、`SuspendedCartStore`（挂单 JSON 本地持久化 `suspended-carts.json`，原子写盘、按 Id 取回，含会员快照）、`ReceiptBuilder`+`WindowsRawPrinterService`+`ReceiptPrintCoordinator`（Windows RAW ESC/POS，开钱箱用旧版 `1B 70 00 3C FF`，结算后打印/重打不开箱/手动开箱三入口，失败降级不阻断结算）、客显三态（STANDBY/CASHIER/SUCCESS + 3 秒回待机）、门店配置新增“客显配置”页（四项）。DI 全 Singleton，MainWindow 手工构造注入，窗口 code-behind 事件驱动。
+- **验证**：`dotnet build WanxiangPOS.sln -c Release` 0 警告 0 错误；全量自动化测试 **165/165 通过**（Domain 72、Desktop 47、Integration 46，`Category!=RealBackup`）。新增 P3 专用测试覆盖计价五步与 D-02、D-01 找零分摊、结算幂等回放、退款防重与 D-03、退款原因落库、客显三态、扫码防抖、挂单持久化、小票 ESC/POS 字节与开箱指令、客显配置四项；D-028 另加收银台 XAML 结构、`NavButton` 资源与 `CartRow` 旧版列属性测试。
+- **发布冒烟**：`win-x64 --self-contained true` 发布到 `D:\30_Data\WanxiangPOS-Dev\test\p3-layout-publish` 成功；独立数据目录 `p3-layout-smoke` 首启退出码 0，最新迁移 `20261202010113_CustomerDisplayConfig`，管理员角色/用户初始化正常，WAL 正常，日志无 Error/Fatal。
+- **实战界面核验**：用临时预览宿主直接打开 `PosCheckoutWindow` 并截图（`D:\30_Data\WanxiangPOS-Dev\test\pos-preview-final4.png`），逐项核对顶部导航、全宽购物车列、底部三区与按钮位置。肉眼发现并修复两个真实缺陷：底部首列误写为 `Width="24"`（24 像素）导致会员区消失，改为 `24*/54*/22*`；“共/0/件”竖排改为同行“共 0 件”。两项均已加入 `P3PosUiTests` 回归断言。
+- **人工验收**：清单见 `docs/P3_ACCEPTANCE_CHECKLIST.md`（含第 10 节 D-028 布局核对）。真机外设（小票/钱箱/扫码枪/副屏）矩阵按 D-027 #9 延后至上线前，本轮只验软件路径与降级。
+- **Git 状态**：P3 代码与文档尚未提交；本阶段提交仅 D-027 决策文档 `4cfd7c35dfc8a1c9901c49400a951420d38436af`（已推送 dev）。下一步在用户确认后提交 P3 全部变更并推送 dev。

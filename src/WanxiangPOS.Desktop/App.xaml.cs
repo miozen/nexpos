@@ -90,6 +90,12 @@ public partial class App : System.Windows.Application
                 ? "已从上次中断恢复回退并就绪"
                 : "数据库与运行底座就绪";
 
+            // D-027 #6：客显配置四项在启动时载入（welcomeText 驱动 STANDBY 欢迎语）。
+            var displayConfig = await _serviceProvider
+                .GetRequiredService<CustomerDisplayConfigService>().GetForDisplayAsync();
+            displayState.WelcomeText = displayConfig.WelcomeText;
+            displayState.PromoThresholdText = displayConfig.PromoThreshold;
+
             SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
 
             _scheduler = _serviceProvider.GetRequiredService<BackgroundSchedulerService>();
@@ -294,9 +300,15 @@ public partial class App : System.Windows.Application
             _serviceProvider.GetRequiredService<WanxiangPOS.Application.Goods.GoodsManagementService>(),
             _serviceProvider.GetRequiredService<WanxiangPOS.Application.Inventory.InventoryManagementService>(),
             _serviceProvider.GetRequiredService<MemberManagementService>(),
+            _serviceProvider.GetRequiredService<WanxiangPOS.Application.Pos.PosCashierService>(),
+            _serviceProvider.GetRequiredService<SuspendedCartStore>(),
+            _serviceProvider.GetRequiredService<WanxiangPOS.Application.Pos.OrderQueryService>(),
+            _serviceProvider.GetRequiredService<WanxiangPOS.Application.Pos.OrderRefundService>(),
+            _serviceProvider.GetRequiredService<ReceiptPrintCoordinator>(),
             _serviceProvider.GetRequiredService<UserManagementService>(),
             _serviceProvider.GetRequiredService<RoleManagementService>(),
             _serviceProvider.GetRequiredService<StoreConfigService>(),
+            _serviceProvider.GetRequiredService<CustomerDisplayConfigService>(),
             _serviceProvider.GetRequiredService<CurrentUserSession>(),
             RefreshCustomerDisplayWindow,
             ToggleCustomerDisplayPreview,

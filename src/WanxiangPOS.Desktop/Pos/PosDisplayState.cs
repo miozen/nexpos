@@ -52,7 +52,63 @@ public sealed partial class PosDisplayState : ObservableObject
     [ObservableProperty]
     private string _statusBanner = "运行底座已就绪";
 
+    // ===== P3 客显副屏三态（D-027 #6：按旧版完整复制）=====
+    /// <summary>客显状态：STANDBY / CASHIER / SUCCESS。</summary>
+    [ObservableProperty]
+    private string _displayMode = "STANDBY";
+
+    /// <summary>购物车镜像文本（CASHIER 态展示）。</summary>
+    [ObservableProperty]
+    private string _cartMirrorText = string.Empty;
+
+    /// <summary>满减门槛提示。</summary>
+    [ObservableProperty]
+    private string _promoThresholdText = string.Empty;
+
+    /// <summary>支付面板主文案（按 change/aggregate/已付清/还差 优先级）。</summary>
+    [ObservableProperty]
+    private string _paymentPromptText = string.Empty;
+
+    /// <summary>支付面板金额。</summary>
+    [ObservableProperty]
+    private decimal _paymentPromptAmount;
+
+    /// <summary>支付成功金额（SUCCESS 态展示）。</summary>
+    [ObservableProperty]
+    private decimal _successAmount;
+
+    /// <summary>待机欢迎语（可由 customer_display 配置覆盖）。</summary>
+    [ObservableProperty]
+    private string _welcomeText = "欢迎光临";
+
     public string CustomerGreeting => $"欢迎光临 {StoreName}";
+
+    /// <summary>进入购物车镜像态（CASHIER）。</summary>
+    public void ShowCashier(string cartMirror, string promoThreshold, string paymentPrompt, decimal promptAmount)
+    {
+        DisplayMode = "CASHIER";
+        CartMirrorText = cartMirror;
+        PromoThresholdText = promoThreshold;
+        PaymentPromptText = paymentPrompt;
+        PaymentPromptAmount = promptAmount;
+    }
+
+    /// <summary>进入待机态（STANDBY）。</summary>
+    public void ShowStandby()
+    {
+        DisplayMode = "STANDBY";
+        CartMirrorText = string.Empty;
+        PromoThresholdText = string.Empty;
+        PaymentPromptText = string.Empty;
+        PaymentPromptAmount = 0m;
+    }
+
+    /// <summary>进入支付成功态（SUCCESS），由调用方安排 3 秒后回 STANDBY。</summary>
+    public void ShowPaySuccess(decimal amount)
+    {
+        DisplayMode = "SUCCESS";
+        SuccessAmount = amount;
+    }
 
     partial void OnStoreNameChanged(string value)
     {

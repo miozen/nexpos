@@ -94,6 +94,8 @@ public static class DesktopCompositionRoot
         services.AddSingleton(options);
         services.AddWanxiangInfrastructure(options.Storage, options.MinimumLogLevel);
         services.AddSingleton<PosDisplayState>();
+        services.AddSingleton<ReceiptPrintCoordinator>();
+        services.AddSingleton(new SuspendedCartStore(options.Storage.DataDirectory));
         services.AddSingleton(sp =>
         {
             var state = sp.GetRequiredService<PosDisplayState>();

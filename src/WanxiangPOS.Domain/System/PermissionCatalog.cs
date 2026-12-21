@@ -21,8 +21,10 @@ public static class PermissionCatalog
     public const string MemberEdit = "member.edit";
     public const string MemberDelete = "member.delete";
 
-    /// <summary>为 P3 收银台预留，本切片不建设对应界面或业务。</summary>
+    /// <summary>P3 收银台与订单退款权限。</summary>
     public const string PosCashier = "pos.cashier";
+    public const string OrderReturn = "oms.order.return";
+    public const string OrderList = "oms.order.list";
 
     public static readonly IReadOnlyList<string> AllCodes =
     [
@@ -40,7 +42,9 @@ public static class PermissionCatalog
         MemberAdd,
         MemberEdit,
         MemberDelete,
-        PosCashier
+        PosCashier,
+        OrderReturn,
+        OrderList
     ];
 
     public static bool IsKnown(string code) => !string.IsNullOrWhiteSpace(code) && AllCodes.Contains(code, StringComparer.Ordinal);
@@ -62,6 +66,8 @@ public static class PermissionCatalog
         MemberEdit => "编辑与合并会员",
         MemberDelete => "删除会员档案",
         PosCashier => "进入收银台",
+        OrderReturn => "订单退款",
+        OrderList => "查看销售订单",
         _ => code
     };
 }

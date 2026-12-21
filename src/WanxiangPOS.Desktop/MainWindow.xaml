@@ -54,6 +54,8 @@
                     <TextBlock x:Name="CurrentRoleText" Text="—" Margin="0,3,0,0" Foreground="#64748B" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="CashierButton" Content="收银台" Padding="12,7" Margin="0,0,8,0" Click="OnCashierClick" Background="#2563EB" Foreground="White" />
+                    <Button x:Name="OrderButton" Content="销售订单" Padding="12,7" Margin="0,0,8,0" Click="OnOrderClick" />
                     <Button x:Name="GoodsButton" Content="商品资料" Padding="12,7" Margin="0,0,8,0" Click="OnGoodsClick" />
                     <Button x:Name="InventoryButton" Content="进销存管理" Padding="12,7" Margin="0,0,8,0" Click="OnInventoryClick" />
                     <Button x:Name="MemberButton" Content="会员档案" Padding="12,7" Margin="0,0,8,0" Click="OnMemberClick" />

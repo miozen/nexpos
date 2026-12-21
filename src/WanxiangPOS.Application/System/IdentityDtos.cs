@@ -79,6 +79,19 @@ public sealed record BusinessStrategyView(
     int SnapshotRefreshMinutes,
     bool CloudSyncEnabled);
 
+/// <summary>客显配置四项（对应旧版 SYSTEM_SETTING/customer_display JSON）。</summary>
+public sealed record CustomerDisplayConfigView(
+    string WelcomeText,
+    string PromoThreshold,
+    string PromoTemplate,
+    string PaymentCodes);
+
+public sealed record UpdateCustomerDisplayConfigRequest(
+    string WelcomeText,
+    string PromoThreshold,
+    string PromoTemplate,
+    string PaymentCodes);
+
 public sealed record BrandConfigView(long Id, string BrandCode, string BrandName, bool CouponEnabled);
 
 public sealed record StoreSettingsView(

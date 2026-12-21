@@ -1,6 +1,7 @@
 using System.Windows;
 using WanxiangPOS.Application.Inventory;
 using WanxiangPOS.Application.Members;
+using WanxiangPOS.Application.Pos;
 using WanxiangPOS.Application.System;
 using WanxiangPOS.Desktop.Inventory;
 using WanxiangPOS.Desktop.Members;
@@ -19,9 +20,15 @@ public partial class MainWindow : Window
     private readonly WanxiangPOS.Application.Goods.GoodsManagementService _goodsService;
     private readonly InventoryManagementService _inventoryService;
     private readonly MemberManagementService _memberService;
+    private readonly PosCashierService _cashierService;
+    private readonly SuspendedCartStore _suspendedCartStore;
+    private readonly OrderQueryService _orderQueryService;
+    private readonly OrderRefundService _orderRefundService;
+    private readonly ReceiptPrintCoordinator _receiptPrint;
     private readonly UserManagementService _userService;
     private readonly RoleManagementService _roleService;
     private readonly StoreConfigService _storeConfigService;
+    private readonly CustomerDisplayConfigService _displayConfigService;
     private readonly CurrentUserSession _currentUser;
     private readonly Action _refreshDisplay;
     private readonly Action _toggleCustomerPreview;
@@ -34,9 +41,15 @@ public partial class MainWindow : Window
         WanxiangPOS.Application.Goods.GoodsManagementService goodsService,
         InventoryManagementService inventoryService,
         MemberManagementService memberService,
+        PosCashierService cashierService,
+        SuspendedCartStore suspendedCartStore,
+        OrderQueryService orderQueryService,
+        OrderRefundService orderRefundService,
+        ReceiptPrintCoordinator receiptPrint,
         UserManagementService userService,
         RoleManagementService roleService,
         StoreConfigService storeConfigService,
+        CustomerDisplayConfigService displayConfigService,
         CurrentUserSession currentUser,
         Action refreshDisplay,
         Action toggleCustomerPreview,
@@ -49,9 +62,15 @@ public partial class MainWindow : Window
         _goodsService = goodsService;
         _inventoryService = inventoryService;
         _memberService = memberService;
+        _cashierService = cashierService;
+        _suspendedCartStore = suspendedCartStore;
+        _orderQueryService = orderQueryService;
+        _orderRefundService = orderRefundService;
+        _receiptPrint = receiptPrint;
         _userService = userService;
         _roleService = roleService;
         _storeConfigService = storeConfigService;
+        _displayConfigService = displayConfigService;
         _currentUser = currentUser;
         _refreshDisplay = refreshDisplay;
         _toggleCustomerPreview = toggleCustomerPreview;
@@ -73,6 +92,12 @@ public partial class MainWindow : Window
                     : "角色：普通员工";
 
         var authenticated = user is not null;
+        CashierButton.Visibility = authenticated && MenuPermissionPolicy.CanCashier(_currentUser)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        OrderButton.Visibility = authenticated && MenuPermissionPolicy.CanManageOrders(_currentUser)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         GoodsButton.Visibility = authenticated && MenuPermissionPolicy.CanManageGoods(_currentUser)
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -103,6 +128,20 @@ public partial class MainWindow : Window
 
     private void OnToggleCustomerPreviewClick(object sender, RoutedEventArgs e)
         => _toggleCustomerPreview();
+
+    private void OnCashierClick(object sender, RoutedEventArgs e)
+    {
+        GuardAuthenticated();
+        new PosCheckoutWindow(
+            _cashierService, _goodsService, _memberService, _displayState, _suspendedCartStore,
+            _receiptPrint, _orderQueryService, _orderRefundService, _currentUser) { Owner = this }.ShowDialog();
+    }
+
+    private void OnOrderClick(object sender, RoutedEventArgs e)
+    {
+        GuardAuthenticated();
+        new OrderManagementWindow(_orderQueryService, _orderRefundService, _receiptPrint) { Owner = this }.ShowDialog();
+    }
 
     private void OnGoodsClick(object sender, RoutedEventArgs e)
     {
@@ -137,7 +176,7 @@ public partial class MainWindow : Window
     private void OnStoreClick(object sender, RoutedEventArgs e)
     {
         GuardAuthenticated();
-        new StoreConfigWindow(_storeConfigService, _currentUser) { Owner = this }.ShowDialog();
+        new StoreConfigWindow(_storeConfigService, _displayConfigService, _currentUser) { Owner = this }.ShowDialog();
     }
 
     private void OnChangePasswordClick(object sender, RoutedEventArgs e)

@@ -241,7 +241,7 @@ public sealed class P23InventoryTests : IDisposable
 
         await using var sp = BuildProvider(storage);
         var summary = await sp.GetRequiredService<StartupRuntimeService>().InitializeRuntimeAsync();
-        Assert.Equal("20261201111500_P24MemberProfile", summary.DatabaseInit.CurrentMigration);
+        Assert.Equal("20261203083000_P3MemberCouponOrderRef", summary.DatabaseInit.CurrentMigration);
         Assert.True(summary.DatabaseInit.WasExistingDatabaseMigrated);
         await LoginAdminAsync(sp);
         var goods = sp.GetRequiredService<GoodsManagementService>();

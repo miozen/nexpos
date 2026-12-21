@@ -39,4 +39,13 @@ public static class MenuPermissionPolicy
         session.HasPermission(PermissionCatalog.MemberAdd) ||
         session.HasPermission(PermissionCatalog.MemberEdit) ||
         session.HasPermission(PermissionCatalog.MemberDelete);
+
+    /// <summary>P3：收银台按 pos.cashier 权限联动。</summary>
+    public static bool CanCashier(CurrentUserSession session) =>
+        session.HasPermission(PermissionCatalog.PosCashier);
+
+    /// <summary>P3：销售订单菜单按订单列表/退款权限联动。</summary>
+    public static bool CanManageOrders(CurrentUserSession session) =>
+        session.HasPermission(PermissionCatalog.OrderList) ||
+        session.HasPermission(PermissionCatalog.OrderReturn);
 }

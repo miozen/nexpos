@@ -59,6 +59,22 @@
                 </ScrollViewer>
             </TabItem>
 
+            <TabItem Header="客显配置">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="18">
+                        <TextBlock Text="待机欢迎语（welcomeText）" Foreground="#475569" />
+                        <TextBox x:Name="DisplayWelcomeBox" Height="32" Padding="7" Margin="0,4,0,12" />
+                        <TextBlock Text="满减门槛提示（promoThreshold）" Foreground="#475569" />
+                        <TextBox x:Name="DisplayPromoThresholdBox" Height="32" Padding="7" Margin="0,4,0,12" />
+                        <TextBlock Text="促销轮播模板（promoTemplate，以 | 分隔多条）" Foreground="#475569" />
+                        <TextBox x:Name="DisplayPromoTemplateBox" Height="56" Padding="7" TextWrapping="Wrap" AcceptsReturn="True" Margin="0,4,0,12" />
+                        <TextBlock Text="支付面板展示方式（paymentCodes，逗号分隔 CASH,BALANCE,AGGREGATE）" Foreground="#475569" />
+                        <TextBox x:Name="DisplayPaymentCodesBox" Height="32" Padding="7" Margin="0,4,0,14" />
+                        <Button x:Name="SaveDisplayButton" Content="保存客显配置" Width="130" Height="32" HorizontalAlignment="Right" Background="#2563EB" Foreground="White" BorderThickness="0" Click="OnSaveDisplayClick" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
             <TabItem Header="经营策略">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="18">

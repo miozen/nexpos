@@ -4,6 +4,7 @@ using WanxiangPOS.Application.Abstractions;
 using WanxiangPOS.Domain.Goods;
 using WanxiangPOS.Domain.Inventory;
 using WanxiangPOS.Domain.Members;
+using WanxiangPOS.Domain.Pos;
 using WanxiangPOS.Domain.Shared;
 using WanxiangPOS.Domain.System;
 
@@ -164,6 +165,12 @@ internal sealed class EfPersistenceSession : IPersistenceSession
 
     public async Task AddBusinessStrategyAsync(BusinessStrategy strategy, CancellationToken ct = default)
         => await _dbContext.BusinessStrategies.AddAsync(strategy, ct);
+
+    public Task<CustomerDisplayConfig?> GetCustomerDisplayConfigAsync(CancellationToken ct = default)
+        => _dbContext.CustomerDisplayConfigs.FirstOrDefaultAsync(x => x.Id == CustomerDisplayConfig.SingletonId, ct);
+
+    public async Task AddCustomerDisplayConfigAsync(CustomerDisplayConfig config, CancellationToken ct = default)
+        => await _dbContext.CustomerDisplayConfigs.AddAsync(config, ct);
 
     public Task<List<BrandConfig>> ListBrandConfigsAsync(CancellationToken ct = default)
         => _dbContext.BrandConfigs.AsNoTracking().OrderBy(x => x.BrandCode).ToListAsync(ct);
@@ -413,6 +420,185 @@ internal sealed class EfPersistenceSession : IPersistenceSession
                 .SetProperty(x => x.Stock, x => x.Stock + scaled)
                 .SetProperty(x => x.UpdatedAtUtc, nowUtc), ct);
     }
+
+    // ===== P3 普通收银交易闭环 =====
+    public Task<SalesOrder?> FindSalesOrderByNoAsync(string orderNo, CancellationToken ct = default)
+        => _dbContext.SalesOrders.FirstOrDefaultAsync(x => x.OrderNo == orderNo, ct);
+
+    public Task<SalesOrder?> FindSalesOrderByRequestNoAsync(string requestNo, CancellationToken ct = default)
+        => _dbContext.SalesOrders.FirstOrDefaultAsync(x => x.RequestNo == requestNo, ct);
+
+    public Task<List<SalesOrderItem>> ListSalesOrderItemsByNoAsync(string orderNo, CancellationToken ct = default)
+        => _dbContext.SalesOrderItems.Where(x => x.OrderNo == orderNo).ToListAsync(ct);
+
+    public async Task AddSalesOrderAsync(SalesOrder order, CancellationToken ct = default)
+        => await _dbContext.SalesOrders.AddAsync(order, ct);
+
+    public async Task AddSalesOrderItemAsync(SalesOrderItem item, CancellationToken ct = default)
+        => await _dbContext.SalesOrderItems.AddAsync(item, ct);
+
+    public async Task AddSalesOrderPayAsync(SalesOrderPay pay, CancellationToken ct = default)
+        => await _dbContext.SalesOrderPays.AddAsync(pay, ct);
+
+    public Task<List<SalesOrderPay>> ListSalesOrderPaysByNoAsync(string orderNo, CancellationToken ct = default)
+        => _dbContext.SalesOrderPays.Where(x => x.OrderNo == orderNo).ToListAsync(ct);
+
+    public async Task AddOrderLogAsync(OrderLog log, CancellationToken ct = default)
+        => await _dbContext.OrderLogs.AddAsync(log, ct);
+
+    public async Task<int> NextDocumentSequenceAsync(string prefix, string businessDate, DateTime utcNow, CancellationToken ct = default)
+    {
+        // 先尝试原子递增已有序列（CAS：受影响行数 > 0 即成功）
+        var updated = await _dbContext.DocumentSequences
+            .Where(x => x.DocumentPrefix == prefix && x.BusinessDate == businessDate)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.SequenceValue, x => x.SequenceValue + 1)
+                .SetProperty(x => x.UpdateTime, utcNow), ct);
+        if (updated > 0)
+        {
+            return await _dbContext.DocumentSequences
+                .Where(x => x.DocumentPrefix == prefix && x.BusinessDate == businessDate)
+                .Select(x => x.SequenceValue)
+                .FirstAsync(ct);
+        }
+
+        // 序列不存在：尝试插入 1；并发冲突时由上层重试（唯一键兜底）
+        try
+        {
+            await _dbContext.DocumentSequences.AddAsync(DocumentSequence.Create(prefix, businessDate, 1, utcNow), ct);
+            await _dbContext.SaveChangesAsync(ct);
+            return 1;
+        }
+        catch (DbUpdateException)
+        {
+            var existing = await _dbContext.DocumentSequences
+                .Where(x => x.DocumentPrefix == prefix && x.BusinessDate == businessDate)
+                .Select(x => x.SequenceValue)
+                .FirstAsync(ct);
+            return existing;
+        }
+    }
+
+    public async Task<bool> TryInsertRefundIdempotentAsync(RefundIdempotent idem, CancellationToken ct = default)
+    {
+        try
+        {
+            await _dbContext.RefundIdempotents.AddAsync(idem, ct);
+            await _dbContext.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            // 主键冲突：同一请求重复退款，放弃本次操作。
+            _dbContext.Entry(idem).State = EntityState.Detached;
+            return false;
+        }
+    }
+
+    public async Task AddMemberTransactionAsync(MemberTransaction transaction, CancellationToken ct = default)
+        => await _dbContext.MemberTransactions.AddAsync(transaction, ct);
+
+    public Task<int> AdjustMemberBalanceAtomicallyAsync(long memberId, decimal delta, CancellationToken ct = default)
+    {
+        var scaled = PosMath.RoundHalfUp(delta, PosMath.MoneyScale);
+        return _dbContext.Members
+            .Where(x => x.Id == memberId && x.Balance + scaled >= 0m)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Balance, x => x.Balance + scaled), ct);
+    }
+
+    public Task<decimal> GetMemberBalanceAsync(long memberId, CancellationToken ct = default)
+        => _dbContext.Members.Where(x => x.Id == memberId).Select(x => x.Balance).FirstOrDefaultAsync(ct);
+
+    public Task<int> ConsumeMemberAssetAtomicallyAsync(long memberId, decimal consumeAmount, decimal couponDeduct, DateTime utcNow, CancellationToken ct = default)
+    {
+        var safeAmount = PosMath.RoundHalfUp(consumeAmount, PosMath.MoneyScale);
+        var safeCoupon = PosMath.RoundHalfUp(couponDeduct, PosMath.MoneyScale);
+        var query = _dbContext.Members.Where(x => x.Id == memberId && !x.Deleted);
+        if (safeCoupon > 0m)
+        {
+            query = query.Where(x => x.Coupon >= safeCoupon);
+        }
+
+        return query.ExecuteUpdateAsync(setters => setters
+            .SetProperty(x => x.ConsumeAmount, x => x.ConsumeAmount + safeAmount)
+            .SetProperty(x => x.ConsumeTimes, x => x.ConsumeTimes + 1)
+            .SetProperty(x => x.Coupon, x => x.Coupon - safeCoupon)
+            .SetProperty(x => x.ConsumeCoupon, x => x.ConsumeCoupon + safeCoupon)
+            .SetProperty(x => x.LastVisitTime, utcNow)
+            .SetProperty(x => x.UpdateTime, utcNow), ct);
+    }
+
+    public Task<int> RestoreMemberAssetAtomicallyAsync(long memberId, decimal refundSales, decimal refundCoupon, bool increaseCancelTimes, DateTime utcNow, CancellationToken ct = default)
+    {
+        var safeAmount = PosMath.RoundHalfUp(refundSales, PosMath.MoneyScale);
+        var safeCoupon = PosMath.RoundHalfUp(refundCoupon, PosMath.MoneyScale);
+        var cancelDelta = increaseCancelTimes ? 1 : 0;
+
+        return _dbContext.Members
+            .Where(x => x.Id == memberId)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.ConsumeAmount, x => x.ConsumeAmount - safeAmount)
+                .SetProperty(x => x.Coupon, x => x.Coupon + safeCoupon)
+                .SetProperty(x => x.ConsumeCoupon, x => x.ConsumeCoupon - safeCoupon)
+                .SetProperty(x => x.CancelTimes, x => x.CancelTimes + cancelDelta)
+                .SetProperty(x => x.UpdateTime, utcNow), ct);
+    }
+
+    public async Task<int> ConsumeMemberCouponsAsync(long memberId, string orderNo, int count, DateTime utcNow, CancellationToken ct = default)
+    {
+        if (count <= 0)
+        {
+            return 0;
+        }
+
+        // 按 get_time 顺序核销未使用券（旧版 SQL LIMIT count 语义，限定 ruleId=1 满减券，并写 order_no/use_time）
+        var ids = await _dbContext.MemberCoupons
+            .Where(x => x.MemberId == memberId && x.Status == "UNUSED" && x.RuleId == 1)
+            .OrderBy(x => x.GetTime).ThenBy(x => x.Id)
+            .Take(count)
+            .Select(x => x.Id)
+            .ToListAsync(ct);
+        if (ids.Count < count)
+        {
+            return 0;
+        }
+
+        return await _dbContext.MemberCoupons
+            .Where(x => ids.Contains(x.Id) && x.Status == "UNUSED")
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.Status, "USED")
+                .SetProperty(x => x.OrderNo, orderNo)
+                .SetProperty(x => x.UseTime, utcNow), ct);
+    }
+
+    public async Task<int> RestoreMemberCouponsForOrderAsync(long memberId, string orderNo, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(orderNo))
+        {
+            return 0;
+        }
+
+        // 整单退款精确还原该订单核销的满减券（对应旧版 MemberRefundCommandService.restoreVouchers）
+        return await _dbContext.MemberCoupons
+            .Where(x => x.MemberId == memberId && x.OrderNo == orderNo)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.Status, "UNUSED")
+                .SetProperty(x => x.OrderNo, (string?)null)
+                .SetProperty(x => x.UseTime, (DateTime?)null), ct);
+    }
+
+    public Task<int> CountUnusedMemberCouponsAsync(long memberId, CancellationToken ct = default)
+        => _dbContext.MemberCoupons.CountAsync(x => x.MemberId == memberId && x.Status == "UNUSED", ct);
+
+    public Task<List<ProductCombo>> ListCombosByGoodsIdsAsync(IReadOnlyCollection<long> comboGoodsIds, CancellationToken ct = default)
+        => comboGoodsIds.Count == 0
+            ? Task.FromResult(new List<ProductCombo>())
+            : _dbContext.ProductCombos.Where(x => comboGoodsIds.Contains(x.ComboGoodsId)).ToListAsync(ct);
+
+    public Task<List<Product>> FindProductsByIdsAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
+        => ids.Count == 0
+            ? Task.FromResult(new List<Product>())
+            : _dbContext.Products.AsNoTracking().Where(x => ids.Contains(x.Id)).ToListAsync(ct);
 
     public async ValueTask DisposeAsync()
     {

@@ -1,6 +1,7 @@
 using WanxiangPOS.Domain.Goods;
 using WanxiangPOS.Domain.Inventory;
 using WanxiangPOS.Domain.Members;
+using WanxiangPOS.Domain.Pos;
 using WanxiangPOS.Domain.System;
 
 namespace WanxiangPOS.Application.Abstractions;
@@ -46,6 +47,8 @@ public interface IPersistenceSession : IAsyncDisposable
     Task AddPrintConfigAsync(PrintConfig config, CancellationToken ct = default);
     Task<BusinessStrategy?> GetBusinessStrategyAsync(CancellationToken ct = default);
     Task AddBusinessStrategyAsync(BusinessStrategy strategy, CancellationToken ct = default);
+    Task<CustomerDisplayConfig?> GetCustomerDisplayConfigAsync(CancellationToken ct = default);
+    Task AddCustomerDisplayConfigAsync(CustomerDisplayConfig config, CancellationToken ct = default);
     Task<List<BrandConfig>> ListBrandConfigsAsync(CancellationToken ct = default);
     Task<BrandConfig?> FindBrandConfigByCodeAsync(string brandCode, CancellationToken ct = default);
     Task AddBrandConfigAsync(BrandConfig config, CancellationToken ct = default);
@@ -130,6 +133,41 @@ public interface IPersistenceSession : IAsyncDisposable
     Task<int> DeductStockAtomicallyAsync(long goodsId, decimal qty, CancellationToken ct = default);
     /// <summary>原子加回库存（退货/会员退回），返回受影响行数。</summary>
     Task<int> AddStockAtomicallyAsync(long goodsId, decimal qty, CancellationToken ct = default);
+
+    // P3 普通收银交易闭环
+    Task<SalesOrder?> FindSalesOrderByNoAsync(string orderNo, CancellationToken ct = default);
+    Task<SalesOrder?> FindSalesOrderByRequestNoAsync(string requestNo, CancellationToken ct = default);
+    Task<List<SalesOrderItem>> ListSalesOrderItemsByNoAsync(string orderNo, CancellationToken ct = default);
+    Task AddSalesOrderAsync(SalesOrder order, CancellationToken ct = default);
+    Task AddSalesOrderItemAsync(SalesOrderItem item, CancellationToken ct = default);
+    Task AddSalesOrderPayAsync(SalesOrderPay pay, CancellationToken ct = default);
+    Task<List<SalesOrderPay>> ListSalesOrderPaysByNoAsync(string orderNo, CancellationToken ct = default);
+    Task AddOrderLogAsync(OrderLog log, CancellationToken ct = default);
+
+    /// <summary>原子递增日序列并返回新值（旧版 FOR UPDATE + 自增）。</summary>
+    Task<int> NextDocumentSequenceAsync(string prefix, string businessDate, DateTime utcNow, CancellationToken ct = default);
+    /// <summary>插入退款幂等键；重复返回 false（主键冲突）。</summary>
+    Task<bool> TryInsertRefundIdempotentAsync(RefundIdempotent idem, CancellationToken ct = default);
+    Task AddMemberTransactionAsync(MemberTransaction transaction, CancellationToken ct = default);
+
+    /// <summary>原子调整会员余额，返回受影响行数（CAS：balance + delta &gt;= 0）。</summary>
+    Task<int> AdjustMemberBalanceAtomicallyAsync(long memberId, decimal delta, CancellationToken ct = default);
+    /// <summary>读取会员当前余额。</summary>
+    Task<decimal> GetMemberBalanceAsync(long memberId, CancellationToken ct = default);
+    /// <summary>原子扣减会员消费统计与单品会员券额（对应旧版 UmsMemberMapper.consumeAsset）。</summary>
+    Task<int> ConsumeMemberAssetAtomicallyAsync(long memberId, decimal consumeAmount, decimal couponDeduct, DateTime utcNow, CancellationToken ct = default);
+    /// <summary>原子回补会员消费统计、单品会员券额与取消次数（对应旧版 UmsMemberMapper.processReturnAsset）。</summary>
+    Task<int> RestoreMemberAssetAtomicallyAsync(long memberId, decimal refundSales, decimal refundCoupon, bool increaseCancelTimes, DateTime utcNow, CancellationToken ct = default);
+    /// <summary>把某订单未使用的满减券数量（ruleId=1）原子核销指定张数并记录 orderNo/useTime，返回受影响行数。</summary>
+    Task<int> ConsumeMemberCouponsAsync(long memberId, string orderNo, int count, DateTime utcNow, CancellationToken ct = default);
+    /// <summary>整单退款按 orderNo 精确还原已核销满减券为 UNUSED（清空 orderNo/useTime），返回还原张数。</summary>
+    Task<int> RestoreMemberCouponsForOrderAsync(long memberId, string orderNo, CancellationToken ct = default);
+    /// <summary>统计会员当前未使用满减券数量（用于 MemberLog.AfterAmount）。</summary>
+    Task<int> CountUnusedMemberCouponsAsync(long memberId, CancellationToken ct = default);
+    /// <summary>批量查询套餐子品关系。</summary>
+    Task<List<ProductCombo>> ListCombosByGoodsIdsAsync(IReadOnlyCollection<long> comboGoodsIds, CancellationToken ct = default);
+    /// <summary>批量按主键查询商品快照（用于扣/回库后读取最新库存）。</summary>
+    Task<List<Product>> FindProductsByIdsAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default);
 }
 
 /// <summary>
