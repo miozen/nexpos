@@ -94,6 +94,7 @@ dev-data/
 local-data/
 
 # ============ 操作系统 / 编辑器 ============
+.workbuddy-ai/
 Thumbs.db
 Thumbs.db:encryptable
 ehthumbs.db

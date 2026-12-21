@@ -16,8 +16,8 @@ param()
 $ErrorActionPreference = 'Continue'
 
 $ExpectedEnv = [ordered]@{
-    'WANXIANG_PROJECT_ROOT' = 'D:\20_Projects\wanxiang-pos\nexpos'
-    'WANXIANG_LEGACY_ROOT'  = 'D:\20_Projects\wanxiang-pos\money-pos'
+    'WANXIANG_PROJECT_ROOT' = 'D:\20_Projects\nexpos\nexpos'
+    'WANXIANG_LEGACY_ROOT'  = 'D:\20_Projects\money-pos'
     'WANXIANG_DATA_ROOT'    = 'D:\30_Data\WanxiangPOS-Dev'
 }
 $DataSubDirs = @('dev', 'test', 'migration', 'backup', 'logs')

@@ -12,7 +12,7 @@
 | --- | --- |
 | **产品名称** | `NexPOS`（原 Wanxiang POS / 万象收银系统） |
 | **GitHub 仓库** | `miozen/nexpos`（`https://github.com/miozen/nexpos`，SSH over 443：`ssh://git@ssh.github.com/miozen/nexpos.git`） |
-| **本地仓库目录** | `D:\20_Projects\wanxiang-pos\nexpos`（原地由 `wanxiang-pos` 更名） |
+| **本地仓库目录** | `D:\20_Projects\nexpos\nexpos`（已完成本地目录更名） |
 | **解决方案** | `NexPOS.sln` |
 | **C# 根命名空间** | `NexPOS`（`NexPOS.Domain` / `NexPOS.Application` / `NexPOS.Infrastructure` / `NexPOS.Desktop` 及对应测试工程） |
 | **主应用程序** | `NexPOS.exe` |
@@ -49,7 +49,7 @@
 
 | 基线类别 | 位置 / 标识 | 说明 |
 | --- | --- | --- |
-| **业务基线（原 Money-POS）** | `D:\20_Projects\wanxiang-pos\money-pos`（严格只读；业务基线版本 `v1.0.14` / `V1.0.29` Schema） | 所有业务规则、计算口径、状态机、字段语义与交互流程的最终真源。 |
+| **业务基线（原 Money-POS）** | `D:\20_Projects\money-pos`（严格只读；本地检出 `dev@2854b8f6c5a59d8c66d6415f85bf9e1ecb9f8d8f`，工作区干净；业务基线版本 `v1.0.14` / `V1.0.29` Schema） | 所有业务规则、计算口径、状态机、字段语义与交互流程的最终真源。 |
 | **技术资产基线（更名前 WanxiangPOS）** | 分支 `dev` @ `81d2797cc288fa743f1cf0e679042851ab2bbe6d`；标签 `baseline/wanxiang-pos-pre-rename` | 冻结 P1 基础底座、P2.1~P2.4 基础资料与会员档案、P3 普通收银交易闭环（含 1:1 补齐与崩溃修复）全部代码、10 个增量迁移与 167 项自动化测试。 |
 | **NexPOS 迁移开发分支** | 分支 `feature/ui-first-migration`；R0 更名提交 `41c569c01647816fe62f62cdff524d72e0aa8a9d` | 承载项目内部更名与后续 UI 优先垂直迁移工作；未经用户确认不推送、不合并至 `dev` 或 `main`。 |
 
@@ -80,10 +80,10 @@
 
 | 阶段 | 目标与主要内容 | 状态 |
 | --- | --- | --- |
-| **R0** | 项目更名（`NexPOS`）、`dev` 基线冻结与标签（`baseline/wanxiang-pos-pre-rename`）、建独立分支 `feature/ui-first-migration`、远端 `nexpos` 切换、内部更名与构建/测试/发布/冒烟验证 | **代码与远端已完成；待用户手动完成本地目录更名并重新打开工作区** |
-| **R1** | 轻量级迁移资产盘点（功能模块迁移状态矩阵 + 公共技术资产复用清单）与决策文档落地（本文件 + `docs/R0_R1_REPORT.md`） | **已完成，待用户审阅确认** |
-| **R2** | 确定功能模块划分、最终迁移优先级与首个垂直迁移模块，并补齐统一 WPF UI 规范基线 | 未开始（待用户确认） |
-| **R3** | 按确认顺序逐模块执行 9 步垂直迁移（UI 模拟交互 → 人工验收 A → 后端接入/测试 → Codex 审查 → 人工验收 B） | 未开始 |
+| **R0** | 项目更名（`NexPOS`）、`dev` 基线冻结与标签（`baseline/wanxiang-pos-pre-rename`）、建独立分支 `feature/ui-first-migration`、远端 `nexpos` 切换、内部更名与构建/测试/发布/冒烟验证 | **已完成并已推送基线（本地目录更名与收口完成）** |
+| **R1** | 轻量级迁移资产盘点（功能模块迁移状态矩阵 + 公共技术资产复用清单）与决策文档落地（本文件 + `docs/R0_R1_REPORT.md`） | **已完成并审阅通过** |
+| **R2** | 确定 UI-001~UI-021、R2-001~R2-007、R3.0~R3.10 顺序、双路径开发机制、视觉交互规范与性能基线，落地 `docs/NexPOS-R2-DECISIONS-PLAN.md` | **已完成** |
+| **R3** | 按 R3.0 全局 UI 框架门禁 → R3.1~R3.10 双路径垂直迁移顺序推进 | **R3.0 实施中** |
 | **R4** | 旧版真实备份兼容迁移工具（方案 A）、全库对账、实机外设联调（小票/钱箱/扫码枪/副屏）、云同步联调与全功能整体验收 | 未开始 |
 | **R5** | 门店停业终备、正式数据导入对账签字、生产切换上线与应急回退保障 | 未开始 |
 
@@ -112,3 +112,4 @@
 | --- | --- | --- |
 | 2026-11-29 ~ 2026-12-02 | D-001 ~ D-028 | 见 `docs/DECISIONS.md`：确立 `.NET 10 + WPF + EF Core 10 + SQLite` 四工程架构、单店去租户、1:1 后端业务复刻、D-01/02/04/05 修复与 D-03 保留、UI 布局贴近旧版 + WPF 统一视觉风格。 |
 | 2026-12-21 | D-029 | 正式更名为 `NexPOS`（仓库 `miozen/nexpos`），冻结 `dev` 基线并建 `feature/ui-first-migration` 分支，采纳方案 B 与 UI 优先 9 步垂直迁移路线（R0~R5）。 |
+| 2026-12-21 | D-030 | R2 规划收口：确认 UI-001~UI-021、R2-001~R2-007、R3.0~R3.10 迁移顺序与双路径机制，落地 `docs/NexPOS-R2-DECISIONS-PLAN.md`（v1.0）。 |

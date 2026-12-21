@@ -10,7 +10,7 @@
 
 | 基线类别 | 实体路径 / Git 坐标 | 有效状态与定位 |
 | --- | --- | --- |
-| **业务基线（原 Money-POS）** | `D:\20_Projects\wanxiang-pos\money-pos`（只读；源码基线 `v1.0.14` / Flyway `V1.0.29`，66 张表） | 业务规则、计算公式、状态机、字段口径与交互流程真源。 |
+| **业务基线（原 Money-POS）** | `D:\20_Projects\money-pos`（只读；本地检出 `dev@2854b8f6c5a59d8c66d6415f85bf9e1ecb9f8d8f`，工作区干净；源码基线 `v1.0.14` / Flyway `V1.0.29`，66 张表） | 业务规则、计算公式、状态机、字段口径与交互流程真源。 |
 | **技术资产基线（更名前 WanxiangPOS）** | 分支 `dev` @ `81d2797cc288fa743f1cf0e679042851ab2bbe6d`；标签 `baseline/wanxiang-pos-pre-rename` | 冻结 P1 基础工程、P2.1 身份/配置、P2.2 商品资料/价格矩阵、P2.3 库存/盘点/财报/周转、P2.4 会员档案、P3 普通收银交易闭环（含 1:1 补齐与 UI 修复）；共 10 个增量迁移与 167 项自动化测试。 |
 | **NexPOS 迁移开发分支** | 分支 `feature/ui-first-migration`；R0 更名提交 `41c569c01647816fe62f62cdff524d72e0aa8a9d` | 远端 `origin` 已指向 `ssh://git@ssh.github.com/miozen/nexpos.git` 并验证连通；方案 B 后续垂直迁移以此分支推进。 |
 
@@ -87,8 +87,8 @@
 
 ## 五、已知遗留问题与待核实事项
 
-1. **本地目录尚未更名**：当前工作区仍在 `D:\20_Projects\wanxiang-pos\wanxiang-pos`，需关闭 IDE 占用后手动重命名为 `D:\20_Projects\wanxiang-pos\nexpos` 并重新打开。
-2. **未跟踪残留文件**：工作区存在 `src/WanxiangPOS.Desktop/WanxiangPOS.Desktop_lzdp3jdo_wpftmp.csproj` 与 `.workbuddy-ai/`（均未纳入 Git 提交），待确认清理策略。
+1. **本地目录更名（已收口）**：工作区已更名并迁至 `D:\20_Projects\nexpos\nexpos`，`scripts/` 环境脚本预期路径已同步更新。
+2. **未跟踪残留文件（已收口）**：已删除 `src/NexPOS.Desktop/WanxiangPOS.Desktop_lzdp3jdo_wpftmp.csproj`，已保留 `.workbuddy-ai/` 并加入 `.gitignore`；R0/R1 基线（`dev@81d2797`、标签 `baseline/wanxiang-pos-pre-rename`、`feature/ui-first-migration@a671d23`）已正常推送至 `origin`。
 3. **P3 尚未完成最终人工验收**：P3 刚修复“在售状态过滤错误”与“增减数量崩溃”并 1:1 补齐组合商品与退款资产口径，将在新路线下通过人工验收 A/B 最终确认。
 4. **已知局部性能与接口膨胀项**：`PosCashierService.BuildTrialAsync` 每次防抖试算全表读取商品与等级价；`IPersistenceSession` 方法数量已较多（后续新模块可按域拆分，不急于全局重构）。
 5. **迁移后修正候选清单**：`docs/POST_MIGRATION_FIX_CANDIDATES.md` 中已登记 FIX-001 ~ FIX-008（8 项旧版疑似缺陷，按 D-026 留待全部迁移完成后讨论）。
