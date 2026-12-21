@@ -1,0 +1,67 @@
+<Window x:Class="NexPOS.Desktop.Members.MemberProfileWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="会员全景画像"
+        Width="940"
+        Height="640"
+        MinWidth="820"
+        MinHeight="520"
+        WindowStartupLocation="CenterOwner"
+        Background="#F6F8FB"
+        FontFamily="{StaticResource DefaultFont}">
+    <Window.Resources>
+        <Style x:Key="ProfileCard" TargetType="Border">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="BorderBrush" Value="#E2E8F0" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="14" />
+        </Style>
+    </Window.Resources>
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Style="{StaticResource ProfileCard}">
+            <TextBlock x:Name="DetailText" Text="会员详情加载中…" TextWrapping="Wrap" Foreground="#0F172A" />
+        </Border>
+
+        <TabControl Grid.Row="1" Margin="0,12,0,12" Background="Transparent">
+            <TabItem Header="商品 Top20">
+                <Border Style="{StaticResource ProfileCard}" Margin="6">
+                    <DataGrid x:Name="TopGoodsGrid" AutoGenerateColumns="False" CanUserAddRows="False"
+                              IsReadOnly="True" RowHeaderWidth="0" BorderThickness="0" Background="White">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="商品名称" Binding="{Binding GoodsName}" Width="*" />
+                            <DataGridTextColumn Header="购买数量" Binding="{Binding BuyCount}" Width="140" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Border>
+            </TabItem>
+            <TabItem Header="资产与权益流水">
+                <Border Style="{StaticResource ProfileCard}" Margin="6">
+                    <DataGrid x:Name="LogsGrid" AutoGenerateColumns="False" CanUserAddRows="False"
+                              IsReadOnly="True" RowHeaderWidth="0" BorderThickness="0" Background="White">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="时间" Binding="{Binding CreateTime}" Width="180" />
+                            <DataGridTextColumn Header="类型" Binding="{Binding Type}" Width="110" />
+                            <DataGridTextColumn Header="操作" Binding="{Binding OperateType}" Width="110" />
+                            <DataGridTextColumn Header="变动金额" Binding="{Binding Amount, StringFormat=N2}" Width="120" />
+                            <DataGridTextColumn Header="变动后" Binding="{Binding AfterAmount, StringFormat=N2}" Width="120" />
+                            <DataGridTextColumn Header="单号" Binding="{Binding OrderNo}" Width="180" />
+                            <DataGridTextColumn Header="备注" Binding="{Binding Remark}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Border>
+            </TabItem>
+        </TabControl>
+
+        <Grid Grid.Row="2">
+            <TextBlock x:Name="StatusText" VerticalAlignment="Center" Foreground="#64748B" TextWrapping="Wrap" />
+            <Button Content="关闭" Width="90" Height="34" HorizontalAlignment="Right" Click="OnCloseClick" IsCancel="True" />
+        </Grid>
+    </Grid>
+</Window>

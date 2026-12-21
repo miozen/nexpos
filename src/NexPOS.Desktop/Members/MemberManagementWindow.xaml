@@ -1,0 +1,322 @@
+<Window x:Class="NexPOS.Desktop.Members.MemberManagementWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="会员档案"
+        Width="1360"
+        Height="820"
+        MinWidth="1180"
+        MinHeight="680"
+        WindowStartupLocation="CenterOwner"
+        Background="#F6F8FB"
+        FontFamily="{StaticResource DefaultFont}">
+    <Window.Resources>
+        <Style x:Key="MemberCard" TargetType="Border">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="BorderBrush" Value="#E2E8F0" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12" />
+        </Style>
+        <Style x:Key="MemberPrimary" TargetType="Button">
+            <Setter Property="Background" Value="#2563EB" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="12,0" />
+        </Style>
+        <Style x:Key="MemberSection" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#0F172A" />
+        </Style>
+        <Style x:Key="MemberMuted" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#64748B" />
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Text="会员档案（档案维护 / 导入导出 / 流水 / 排行 / 合并）"
+                   Style="{StaticResource MemberSection}" FontSize="19" Margin="0,0,0,12" />
+
+        <Border Grid.Row="1" Style="{StaticResource MemberCard}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="220" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Text="快速定位" VerticalAlignment="Center" Foreground="#475569" Margin="0,0,10,0" />
+                <Grid Grid.Column="1">
+                    <TextBox x:Name="QuickSearchBox" Height="34" VerticalContentAlignment="Center"
+                             ToolTip="输入会员名称或手机号；纯数字至少 4 位，候选自动出现"
+                             TextChanged="OnQuickSearchTextChanged" KeyDown="OnQuickSearchKeyDown" />
+                    <Popup x:Name="QuickCandidatePopup"
+                           PlacementTarget="{Binding ElementName=QuickSearchBox}" Placement="Bottom"
+                           VerticalOffset="2" Width="{Binding ActualWidth, ElementName=QuickSearchBox}"
+                           MaxHeight="260" StaysOpen="False">
+                        <Border Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="4">
+                            <ListBox x:Name="QuickCandidatesList" BorderThickness="0" MaxHeight="240"
+                                     SelectionChanged="OnQuickCandidateSelectionChanged"
+                                     PreviewKeyDown="OnQuickCandidatesKeyDown">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="8,4">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#0F172A" />
+                                                <TextBlock Text="{Binding Phone}" Foreground="#64748B" Margin="12,0,0,0" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Row="1" Text="{Binding Code}" Foreground="#94A3B8" FontSize="11" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+                    </Popup>
+                </Grid>
+                <Button x:Name="QuickLocateButton" Grid.Column="2" Content="定位会员" Style="{StaticResource MemberPrimary}"
+                        Margin="10,0,18,0" Click="OnQuickLocateClick" />
+
+                <WrapPanel Grid.Column="3" VerticalAlignment="Center">
+                    <Button x:Name="AddButton" Content="新增" Style="{StaticResource MemberPrimary}" Margin="0,0,8,0" Click="OnAddClick" />
+                    <Button x:Name="EditButton" Content="修改" Style="{StaticResource MemberPrimary}" Margin="0,0,8,0" Click="OnEditClick" />
+                    <Button x:Name="DeleteButton" Content="删除" Style="{StaticResource MemberPrimary}" Margin="0,0,8,0" Click="OnDeleteClick" />
+                    <Button x:Name="TemplateButton" Content="下载模板" Style="{StaticResource MemberPrimary}" Margin="0,0,8,0" Click="OnTemplateClick" />
+                    <Button x:Name="ImportButton" Content="导入老会员" Style="{StaticResource MemberPrimary}" Margin="0,0,8,0" Click="OnImportClick" />
+                    <Button x:Name="ExportButton" Content="导出资产" Style="{StaticResource MemberPrimary}" Margin="0,0,8,0" Click="OnExportClick" />
+                    <Button x:Name="RefreshButton" Content="刷新" Height="34" Width="70" Click="OnRefreshClick" />
+                </WrapPanel>
+            </Grid>
+        </Border>
+
+        <TabControl x:Name="MemberTabs" Grid.Row="2" Margin="0,12,0,12" Background="Transparent">
+            <!-- 会员档案 -->
+            <TabItem Header="会员档案">
+                <Grid Margin="6">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Border Style="{StaticResource MemberCard}" Margin="0,0,0,10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="180" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="卡号" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#475569" />
+                            <TextBox x:Name="CodeFilterBox" Grid.Column="1" Height="32" VerticalContentAlignment="Center" />
+                            <TextBlock Grid.Column="2" Text="姓名" VerticalAlignment="Center" Margin="14,0,8,0" Foreground="#475569" />
+                            <TextBox x:Name="NameFilterBox" Grid.Column="3" Height="32" VerticalContentAlignment="Center" />
+                            <TextBlock Grid.Column="4" Text="手机" VerticalAlignment="Center" Margin="14,0,8,0" Foreground="#475569" />
+                            <TextBox x:Name="PhoneFilterBox" Grid.Column="5" Height="32" VerticalContentAlignment="Center" />
+                            <TextBlock Grid.Column="6" Text="类型" VerticalAlignment="Center" Margin="14,0,8,0" Foreground="#475569" />
+                            <TextBox x:Name="TypeFilterBox" Grid.Column="7" Height="32" VerticalContentAlignment="Center" />
+                            <Button x:Name="SearchButton" Grid.Column="8" Content="查询" Style="{StaticResource MemberPrimary}" Margin="14,0,0,0" Click="OnSearchClick" />
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Row="1" Style="{StaticResource MemberCard}" Padding="6">
+                        <DataGrid x:Name="MembersGrid" AutoGenerateColumns="False" CanUserAddRows="False"
+                                  IsReadOnly="True" RowHeaderWidth="0" BorderThickness="0" Background="White"
+                                  SelectionMode="Single">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="会员名称" Width="160">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="{Binding Name}" ToolTip="{Binding Code}"
+                                                    HorizontalAlignment="Left" Background="Transparent" BorderThickness="0"
+                                                    Foreground="#2563EB" Cursor="Hand" Click="OnProfileClick" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="手机号码" Binding="{Binding Phone}" Width="150" />
+                                <DataGridTextColumn Header="品牌身份" Binding="{Binding BrandLevels}" Width="*" />
+                                <DataGridTextColumn Header="余额" Binding="{Binding Balance, StringFormat=N2}" Width="110" />
+                                <DataGridTextColumn Header="会员券" Binding="{Binding Coupon, StringFormat=N2}" Width="110" />
+                                <DataGridTextColumn Header="满减券" Binding="{Binding VoucherCount}" Width="90" />
+                                <DataGridTemplateColumn Header="操作" Width="300">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button Content="业务办理" Margin="0,0,6,0" Click="OnBusinessPendingClick" ToolTip="业务办理将在 P4 收银交易阶段开放" />
+                                                <Button Content="权益中心" Margin="0,0,6,0" Click="OnBenefitsPendingClick" ToolTip="权益中心将在 P4 会员权益阶段开放" />
+                                                <Button Content="合并" Margin="0,0,6,0" Click="OnMergeSelectedClick" />
+                                                <Button Content="删除" Click="OnDeleteRowClick" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- 资产流水 -->
+            <TabItem Header="资产流水">
+                <Grid Margin="6">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Border Style="{StaticResource MemberCard}" Margin="0,0,0,10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="180" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="手机号" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#475569" />
+                            <TextBox x:Name="LogPhoneBox" Grid.Column="1" Height="32" VerticalContentAlignment="Center" />
+                            <TextBlock Grid.Column="2" Text="类型" VerticalAlignment="Center" Margin="14,0,8,0" Foreground="#475569" />
+                            <TextBox x:Name="LogTypeBox" Grid.Column="3" Height="32" VerticalContentAlignment="Center" />
+                            <TextBlock Grid.Column="4" Text="操作" VerticalAlignment="Center" Margin="14,0,8,0" Foreground="#475569" />
+                            <TextBox x:Name="LogOperateBox" Grid.Column="5" Height="32" VerticalContentAlignment="Center" />
+                            <Button x:Name="LogQueryButton" Grid.Column="7" Content="查询流水" Style="{StaticResource MemberPrimary}" Click="OnLogQueryClick" />
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Row="1" Style="{StaticResource MemberCard}" Padding="6">
+                        <DataGrid x:Name="LogsGrid" AutoGenerateColumns="False" CanUserAddRows="False"
+                                  IsReadOnly="True" RowHeaderWidth="0" BorderThickness="0" Background="White">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="时间" Binding="{Binding CreateTime}" Width="170" />
+                                <DataGridTextColumn Header="会员" Binding="{Binding MemberName}" Width="140" />
+                                <DataGridTextColumn Header="类型" Binding="{Binding Type}" Width="110" />
+                                <DataGridTextColumn Header="操作" Binding="{Binding OperateType}" Width="110" />
+                                <DataGridTextColumn Header="变动金额" Binding="{Binding Amount, StringFormat=N2}" Width="120" />
+                                <DataGridTextColumn Header="变动后" Binding="{Binding AfterAmount, StringFormat=N2}" Width="120" />
+                                <DataGridTextColumn Header="单号" Binding="{Binding OrderNo}" Width="170" />
+                                <DataGridTextColumn Header="备注" Binding="{Binding Remark}" Width="*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- 沉睡与排行 -->
+            <TabItem Header="沉睡与排行">
+                <Grid Margin="6">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Border Style="{StaticResource MemberCard}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="沉睡天数" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#475569" />
+                            <TextBox x:Name="DormantDaysBox" Text="90" Width="90" Height="32" VerticalContentAlignment="Center" />
+                            <Button x:Name="DormantQueryButton" Content="查询沉睡会员" Style="{StaticResource MemberPrimary}" Margin="12,0,0,0" Click="OnDormantQueryClick" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Row="1" Style="{StaticResource MemberCard}" Padding="6" Margin="0,8,0,8">
+                        <DataGrid x:Name="DormantGrid" AutoGenerateColumns="False" CanUserAddRows="False"
+                                  IsReadOnly="True" RowHeaderWidth="0" BorderThickness="0" Background="White">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="会员" Binding="{Binding Name}" Width="180" />
+                                <DataGridTextColumn Header="手机号" Binding="{Binding Phone}" Width="160" />
+                                <DataGridTextColumn Header="消费金额" Binding="{Binding ConsumeAmount, StringFormat=N2}" Width="140" />
+                                <DataGridTextColumn Header="消费次数" Binding="{Binding ConsumeTimes}" Width="120" />
+                                <DataGridTextColumn Header="余额" Binding="{Binding Balance, StringFormat=N2}" Width="140" />
+                                <DataGridTextColumn Header="品牌身份" Binding="{Binding BrandLevels}" Width="*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+
+                    <Border Grid.Row="2" Style="{StaticResource MemberCard}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="排行口径" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#475569" />
+                            <ComboBox x:Name="RankKindCombo" Width="180" Height="32" SelectedIndex="0" />
+                            <Button x:Name="RankQueryButton" Content="查询排行" Style="{StaticResource MemberPrimary}" Margin="12,0,0,0" Click="OnRankQueryClick" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Row="3" Style="{StaticResource MemberCard}" Padding="6" Margin="0,8,0,0">
+                        <DataGrid x:Name="RankGrid" AutoGenerateColumns="False" CanUserAddRows="False"
+                                  IsReadOnly="True" RowHeaderWidth="0" BorderThickness="0" Background="White">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="会员" Binding="{Binding Name}" Width="200" />
+                                <DataGridTextColumn Header="手机号" Binding="{Binding Phone}" Width="180" />
+                                <DataGridTextColumn Header="排行数值" Binding="{Binding Amount, StringFormat=N2}" Width="160" />
+                                <DataGridTextColumn Header="消费次数" Binding="{Binding Times}" Width="140" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- 会员合并 -->
+            <TabItem Header="会员合并">
+                <Border Style="{StaticResource MemberCard}" Margin="6">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Text="来源会员" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="#475569" />
+                        <ComboBox x:Name="MergeSourceCombo" Grid.Column="1" Height="34" DisplayMemberPath="DisplayText" Margin="0,0,20,8" />
+                        <TextBlock Grid.Column="2" Text="目标会员" VerticalAlignment="Center" Margin="0,0,10,8" Foreground="#475569" />
+                        <ComboBox x:Name="MergeTargetCombo" Grid.Column="3" Height="34" DisplayMemberPath="DisplayText" Margin="0,0,0,8" />
+
+                        <TextBlock Grid.Row="1" Text="合并原因" VerticalAlignment="Center" Margin="0,0,10,8" Foreground="#475569" />
+                        <TextBox x:Name="MergeReasonBox" Grid.Row="1" Grid.Column="1" Height="34" VerticalContentAlignment="Center" Margin="0,0,20,8" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="请求号" VerticalAlignment="Center" Margin="0,0,10,8" Foreground="#475569" />
+                        <TextBox x:Name="MergeRequestNoBox" Grid.Row="1" Grid.Column="3" Height="34" VerticalContentAlignment="Center" Margin="0,0,0,8" />
+
+                        <StackPanel Grid.Row="2" Grid.ColumnSpan="4" Orientation="Horizontal" Margin="0,4,0,10">
+                            <Button x:Name="MergePreviewButton" Content="预览影响" Style="{StaticResource MemberPrimary}" Margin="0,0,10,0" Click="OnMergePreviewClick" />
+                            <Button x:Name="MergeExecuteButton" Content="确认合并" Style="{StaticResource MemberPrimary}" Click="OnMergeExecuteClick" />
+                        </StackPanel>
+
+                        <TextBlock x:Name="MergePreviewText" Grid.Row="3" Grid.ColumnSpan="4"
+                                   Text="选择两位有效会员后预览；来源会员余额与未用满减券转入目标会员。"
+                                   TextWrapping="Wrap" Style="{StaticResource MemberMuted}" Margin="0,0,0,10" />
+                        <TextBlock x:Name="MergeBlockersText" Grid.Row="4" Grid.ColumnSpan="4"
+                                   TextWrapping="Wrap" Foreground="#B91C1C" />
+                    </Grid>
+                </Border>
+            </TabItem>
+        </TabControl>
+
+        <TextBlock x:Name="StatusText" Grid.Row="3" Foreground="#64748B" TextWrapping="Wrap"
+                   Text="提示：所有业务入口均由 Application 层按权限校验，界面仅控制可见性。" />
+    </Grid>
+</Window>

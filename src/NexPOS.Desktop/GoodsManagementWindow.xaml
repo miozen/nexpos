@@ -1,0 +1,137 @@
+<Window x:Class="NexPOS.Desktop.GoodsManagementWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="商品资料管理"
+        Width="1020"
+        Height="680"
+        MinWidth="880"
+        MinHeight="560"
+        WindowStartupLocation="CenterOwner"
+        Background="#F6F8FB"
+        FontFamily="{StaticResource DefaultFont}">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Text="商品资料（品牌 / 分类 / 商品 / 价格矩阵）" FontSize="19" FontWeight="SemiBold" Foreground="#0F172A" Margin="0,0,0,12" />
+
+        <TabControl Grid.Row="1" Background="Transparent">
+            <TabItem Header="商品档案">
+                <Grid Margin="6">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                        <TextBlock Text="搜索：" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBox x:Name="ProductSearchBox" Width="220" Height="30" VerticalContentAlignment="Center" KeyDown="OnProductSearchKeyDown" />
+                        <Button x:Name="ProductSearchButton" Content="查询" Width="70" Height="30" Margin="8,0,0,0" Click="OnProductSearchClick" />
+                        <Button Content="全部" Width="70" Height="30" Margin="8,0,0,0" Click="OnProductRefreshClick" />
+                    </StackPanel>
+                    <DataGrid x:Name="ProductsGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
+                              SelectionMode="Single" CanUserAddRows="False" Background="White" BorderBrush="#E2E8F0" RowHeaderWidth="0">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="条码" Binding="{Binding Barcode}" Width="150" />
+                            <DataGridTextColumn Header="名称" Binding="{Binding Name}" Width="140" />
+                            <DataGridTextColumn Header="品牌" Binding="{Binding BrandName}" Width="100" />
+                            <DataGridTextColumn Header="分类" Binding="{Binding CategoryName}" Width="100" />
+                            <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="60" />
+                            <DataGridTextColumn Header="进价" Binding="{Binding PurchasePrice, StringFormat=N2}" Width="90" />
+                            <DataGridTextColumn Header="售价" Binding="{Binding SalePrice, StringFormat=N2}" Width="90" />
+                            <DataGridTextColumn Header="库存" Binding="{Binding Stock, StringFormat=N3}" Width="90" />
+                            <DataGridTextColumn Header="状态" Binding="{Binding Status}" Width="80" />
+                            <DataGridCheckBoxColumn Header="套餐" Binding="{Binding IsCombo, Mode=OneWay}" Width="60" />
+                            <DataGridCheckBoxColumn Header="参与满减" Binding="{Binding IsDiscountParticipable, Mode=OneWay}" Width="80" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button x:Name="AddProductButton" Content="新增商品" Width="96" Height="34" Margin="0,0,8,0" Click="OnAddProductClick" />
+                        <Button x:Name="EditProductButton" Content="编辑" Width="82" Height="34" Margin="0,0,8,0" Click="OnEditProductClick" />
+                        <Button x:Name="ToggleProductButton" Content="停用 / 启用" Width="110" Height="34" Margin="0,0,8,0" Click="OnToggleProductClick" />
+                        <Button x:Name="DeleteProductButton" Content="删除" Width="82" Height="34" Margin="0,0,8,0" Click="OnDeleteProductClick" />
+                        <Button x:Name="ComboButton" Content="套餐子品" Width="96" Height="34" Click="OnComboClick" />
+                    </StackPanel>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="品牌档案">
+                <Grid Margin="6">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <DataGrid x:Name="BrandsGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                              CanUserAddRows="False" Background="White" BorderBrush="#E2E8F0" RowHeaderWidth="0">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="品牌名称" Binding="{Binding Name}" Width="150" />
+                            <DataGridTextColumn Header="商品数" Binding="{Binding GoodsCount}" Width="80" />
+                            <DataGridCheckBoxColumn Header="价+券" Binding="{Binding CouponEnabled, Mode=OneWay}" Width="70" />
+                            <DataGridTextColumn Header="开放等级" Binding="{Binding LevelCodes}" Width="220" />
+                            <DataGridTextColumn Header="Logo 路径" Binding="{Binding Logo}" Width="*" />
+                            <DataGridTextColumn Header="描述" Binding="{Binding Description}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button x:Name="AddBrandButton" Content="新增品牌" Width="96" Height="34" Margin="0,0,8,0" Click="OnAddBrandClick" />
+                        <Button x:Name="EditBrandButton" Content="编辑" Width="82" Height="34" Margin="0,0,8,0" Click="OnEditBrandClick" />
+                        <Button x:Name="DeleteBrandButton" Content="删除" Width="82" Height="34" Click="OnDeleteBrandClick" />
+                    </StackPanel>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="商品分类">
+                <Grid Margin="6">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <DataGrid x:Name="CategoriesGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                              CanUserAddRows="False" Background="White" BorderBrush="#E2E8F0" RowHeaderWidth="0">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="分类名称" Binding="{Binding Name}" Width="200" />
+                            <DataGridTextColumn Header="父分类ID" Binding="{Binding ParentId}" Width="110" />
+                            <DataGridTextColumn Header="商品数" Binding="{Binding GoodsCount}" Width="90" />
+                            <DataGridTextColumn Header="图标" Binding="{Binding Icon}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button x:Name="AddCategoryButton" Content="新增分类" Width="96" Height="34" Margin="0,0,8,0" Click="OnAddCategoryClick" />
+                        <Button x:Name="EditCategoryButton" Content="编辑" Width="82" Height="34" Margin="0,0,8,0" Click="OnEditCategoryClick" />
+                        <Button x:Name="DeleteCategoryButton" Content="删除" Width="82" Height="34" Click="OnDeleteCategoryClick" />
+                    </StackPanel>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="会员等级">
+                <Grid Margin="6">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <DataGrid x:Name="LevelsGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                              CanUserAddRows="False" Background="White" BorderBrush="#E2E8F0" RowHeaderWidth="0">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="等级编码" Binding="{Binding LevelCode}" Width="180" />
+                            <DataGridTextColumn Header="等级名称" Binding="{Binding DisplayName}" Width="220" />
+                            <DataGridTextColumn Header="排序" Binding="{Binding SortOrder}" Width="80" />
+                            <DataGridCheckBoxColumn Header="启用" Binding="{Binding Enabled, Mode=OneWay}" Width="80" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button x:Name="AddLevelButton" Content="新增等级" Width="96" Height="34" Margin="0,0,8,0" Click="OnAddLevelClick" />
+                        <Button x:Name="EditLevelButton" Content="编辑" Width="82" Height="34" Margin="0,0,8,0" Click="OnEditLevelClick" />
+                        <Button x:Name="ToggleLevelButton" Content="停用 / 启用" Width="110" Height="34" Margin="0,0,8,0" Click="OnToggleLevelClick" />
+                        <Button x:Name="DeleteLevelButton" Content="删除" Width="82" Height="34" Click="OnDeleteLevelClick" />
+                    </StackPanel>
+                </Grid>
+            </TabItem>
+        </TabControl>
+
+        <TextBlock x:Name="StatusText" Grid.Row="2" Foreground="#64748B" TextWrapping="Wrap" Margin="0,10,0,0"
+                   Text="提示：商品图片、视频等媒体资源请保存到独立数据目录的 assets 下，不随源码仓库提交，防止误删除。" />
+    </Grid>
+</Window>

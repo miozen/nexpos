@@ -1,7 +1,7 @@
 ﻿#Requires -Version 7.0
 <#
 .SYNOPSIS
-    万象收银系统 - 开发环境检查脚本（只读，不修改环境）。
+    NexPOS - 开发环境检查脚本（只读，不修改环境）。
 .DESCRIPTION
     检查 Windows、PowerShell 7、.NET SDK、WPF 模板、Git、Git 身份、SSH 443 remote、
     NuGet、环境变量（User 持久化与当前进程继承）、路径、隔离、数据目录可写性，以及可选工具（nvm / Node.js）。
@@ -16,7 +16,7 @@ param()
 $ErrorActionPreference = 'Continue'
 
 $ExpectedEnv = [ordered]@{
-    'WANXIANG_PROJECT_ROOT' = 'D:\20_Projects\wanxiang-pos\wanxiang-pos'
+    'WANXIANG_PROJECT_ROOT' = 'D:\20_Projects\wanxiang-pos\nexpos'
     'WANXIANG_LEGACY_ROOT'  = 'D:\20_Projects\wanxiang-pos\money-pos'
     'WANXIANG_DATA_ROOT'    = 'D:\30_Data\WanxiangPOS-Dev'
 }
@@ -42,7 +42,7 @@ function Get-CommandVersion {
     catch { return $null }
 }
 
-Write-Host '=== 万象收银系统 开发环境检查 ==='
+Write-Host '=== NexPOS 开发环境检查 ==='
 Write-Host '（本脚本只读，不修改任何设置或数据）'
 Write-Host ''
 

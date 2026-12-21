@@ -1,15 +1,15 @@
-# 万象收银系统（wanxiang-pos）
+# NexPOS（nexpos）
 
-> 状态：P0.2 开发环境收口、审查复核与迁移方案收敛完成（尚未创建正式业务工程，待进入 P0.3 关键技术验证）。
+> 状态：已由原 Wanxiang POS 正式更名为 **NexPOS**，并切换至 **UI 优先、按功能模块垂直迁移** 路线（方案 B：保留现有工程及公共基础设施，按模块重新组织 UI 与后端接入）。详见 [docs/NexPOS-MIGRATION-DECISIONS.md](docs/NexPOS-MIGRATION-DECISIONS.md)。
 
-新版项目仓库，用于长期维护万象收银系统的开发环境、规则、脚本与后续业务工程。
+本仓库为原 Money-POS 的 Windows 原生桌面端迁移项目（`.NET 10 + WPF + EF Core 10 + SQLite`）。
 旧版参考项目位于 `D:\20_Projects\wanxiang-pos\money-pos`，**严格只读**。
 
 ## 目录约定
 
 | 路径 | 用途 |
 | --- | --- |
-| `D:\20_Projects\wanxiang-pos\wanxiang-pos` | 新版项目源码仓库（本目录） |
+| `D:\20_Projects\wanxiang-pos\nexpos` | NexPOS 源码仓库（本目录） |
 | `D:\20_Projects\wanxiang-pos\money-pos` | 旧版参考，只读 |
 | `D:\30_Data\WanxiangPOS-Dev` | 独立开发数据目录（不在 Git 仓库内） |
 
@@ -19,7 +19,7 @@
 
 | 变量 | 值 |
 | --- | --- |
-| `WANXIANG_PROJECT_ROOT` | `D:\20_Projects\wanxiang-pos\wanxiang-pos` |
+| `WANXIANG_PROJECT_ROOT` | `D:\20_Projects\wanxiang-pos\nexpos` |
 | `WANXIANG_LEGACY_ROOT` | `D:\20_Projects\wanxiang-pos\money-pos` |
 | `WANXIANG_DATA_ROOT` | `D:\30_Data\WanxiangPOS-Dev` |
 
@@ -41,10 +41,10 @@ pwsh -ExecutionPolicy Bypass -File .\scripts\Test-DevEnvironment.ps1
 
 ## Git 与远程
 
-- 远程：`ssh://git@ssh.github.com/miozen/wanxiang-pos.git`（SSH over 443）
+- 远程：`ssh://git@ssh.github.com/miozen/nexpos.git`（SSH over 443）
 - SSH 主机别名 `ssh.github.com` 已在 `~/.ssh/config` 配置（`HostName ssh.github.com`、`Port 443`、`User git`），复用现有 `id_ed25519_github` 密钥（`IdentitiesOnly yes`，请勿提交或记录私钥内容）
-- 分支：`main`（稳定）、`dev`（开发）
-- GitHub 仓库默认分支仍为 `master`，需人工在 GitHub 仓库设置中改为 `main`（见 `docs/DECISIONS.md` D-007）
+- 分支：`main`（稳定）、`dev`（原迁移基线开发分支）、`feature/ui-first-migration`（UI 优先垂直迁移开发分支）
+- 历史基线标签：`baseline/wanxiang-pos-pre-rename`
 
 ## 开发规则与文档
 

@@ -1,7 +1,7 @@
 ﻿#Requires -Version 7.0
 <#
 .SYNOPSIS
-    万象收银系统 - 开发环境初始化脚本（可重复执行）。
+    NexPOS - 开发环境初始化脚本（可重复执行）。
 .DESCRIPTION
     配置三个 Windows 用户级环境变量（并同步到当前进程），以及创建独立的开发数据目录。
     行为准则：
@@ -26,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 
 # ---- 预期配置（本项目固定路径） ----
 $Expected = [ordered]@{
-    'WANXIANG_PROJECT_ROOT' = 'D:\20_Projects\wanxiang-pos\wanxiang-pos'
+    'WANXIANG_PROJECT_ROOT' = 'D:\20_Projects\wanxiang-pos\nexpos'
     'WANXIANG_LEGACY_ROOT'  = 'D:\20_Projects\wanxiang-pos\money-pos'
     'WANXIANG_DATA_ROOT'    = 'D:\30_Data\WanxiangPOS-Dev'
 }
@@ -48,7 +48,7 @@ function Write-Step {
     Write-Host ("[{0,-6}] {1}" -f $Status, $Message) -ForegroundColor $color
 }
 
-Write-Host '=== 万象收银系统 开发环境初始化 ==='
+Write-Host '=== NexPOS 开发环境初始化 ==='
 Write-Host ("PowerShell: {0} ({1})" -f $PSVersionTable.PSVersion, $PSVersionTable.PSEdition)
 Write-Host ("Force 覆盖模式: {0}" -f [bool]$Force)
 Write-Host ''
