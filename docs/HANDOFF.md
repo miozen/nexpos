@@ -1,6 +1,17 @@
 # HANDOFF.md — 交接状态快照
 
-> 简明快照，不复制完整汇报。正式架构见 `docs/ARCHITECTURE.md`，正式迁移契约见 `docs/MIGRATION_CONTRACT.md`。
+> 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
+
+**快照时间**：2026-12-21（NexPOS R0/R1 完成，等待用户手动更名本地目录并审阅 R0/R1 报告）
+**当前阶段**：R0（项目更名与基线冻结）+ R1（轻量级资产盘点与决策文档）— 代码、验证与文档已完成；待用户关闭工作区手动将本地目录 `wanxiang-pos` 更名为 `nexpos` 并确认下一步
+**当前分支与提交**：`feature/ui-first-migration`；原 `dev` 基线冻结提交 `81d2797`（标签 `baseline/wanxiang-pos-pre-rename`）；R0 更名独立提交 `41c569c`；R1 文档提交待本轮收尾形成（均仅在本地，未推送）
+**远端状态**：`origin` 已更新为 `ssh://git@ssh.github.com/miozen/nexpos.git`（SSH over 443）并验证连通
+**R0-D 验证**：`dotnet restore NexPOS.sln` 通过；Release 编译 0 警告 0 错误；全量测试 **167/167 通过**（Domain 72 / Desktop 47 / Integration 48）；`win-x64` 自包含发布生成 `NexPOS.exe`；隔离目录冒烟通过（首次初始化退出码 0、单实例互斥拦截退出码 2、二次启动幂等退出码 0）
+**下一候选任务**：用户审阅 `docs/NexPOS-MIGRATION-DECISIONS.md` 与 `docs/R0_R1_REPORT.md`、完成本地目录更名并重新打开 `D:\20_Projects\wanxiang-pos\nexpos`，确认是否推送及 R2 模块迁移顺序后进入 R2
+
+---
+
+> 以下为更名前（WanxiangPOS P1~P3）历史交接快照，完整保留供追溯：
 
 **快照时间**：2026-12-03（P3 1:1 对齐补齐完成，167 项自动化测试全绿，待人工验收）
 **当前任务**：P3 普通收银交易闭环 — 编码完成，等待人工验收

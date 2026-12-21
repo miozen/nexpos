@@ -1,6 +1,6 @@
-# CURRENT_PLAN.md — 正式开发计划与纵向切片路线
+# CURRENT_PLAN.md — 正式开发计划与迁移路线
 
-> 本文件记录**当前有效的开发顺序与状态**。采用纵向切片按业务闭环推进，不为未进入的阶段提前拆解全部编码细节。
+> **[路线更新通知 · 2026-12-21 · D-029]**：本项目已由 Wanxiang POS 正式更名为 **NexPOS**，并切换至 **方案 B（UI 优先、按功能模块垂直迁移，R0~R5）**。最新有效路线、双基线与开发机制以 [NexPOS-MIGRATION-DECISIONS.md](NexPOS-MIGRATION-DECISIONS.md) 及 [R0_R1_REPORT.md](R0_R1_REPORT.md) 为准；下方原 P0~P7 记录作为更名前历史阶段里程碑完整保留，不作删改。
 > 状态取值：已完成 / 进行中 / 待确认 / 未开始 / 已取消。
 
 ---

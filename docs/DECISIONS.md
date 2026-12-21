@@ -229,3 +229,13 @@
   5. 本决策适用于所有后续前端界面切片：先对照旧版界面结构，再套 WPF 风格；对比清单须单列"界面布局映射"小节。
 - 影响：D-025 中"UI 操作路径与信息完整即可"的宽松表述以本决策为准——布局贴近度成为验收项；`docs/P3_ACCEPTANCE_CHECKLIST.md` 新增收银台布局验收条目。
 - 状态：已确认并生效（2026-12-02）；P3 收银台布局重构已完成并通过全量回归，见 `P3_POS_CHECKOUT_MAPPING.md` 第 10 节。
+
+## D-029 — 项目更名为 NexPOS 并正式切换至方案 B（UI 优先垂直迁移路线）
+- 决策（2026-12-21 用户确认）：
+  1. 原 Wanxiang POS 项目正式更名为 **NexPOS**（GitHub 仓库 `miozen/nexpos`，本地目录 `nexpos`，解决方案 `NexPOS.sln`，C# 根命名空间 `NexPOS`，主程序 `NexPOS.exe`）。
+  2. 冻结更名前成果：在 `dev` 分支形成基线冻结提交 `81d2797` 并打标签 `baseline/wanxiang-pos-pre-rename`，创建独立开发分支 `feature/ui-first-migration`；保留 `dev` 及全部历史提交。
+  3. 正式采纳**方案 B**：保留现有工程及公共基础设施，按功能模块重新组织 UI 与后端接入，不从零重建、不废弃已有后端、不开展全局重构。
+  4. 调整为 **UI 优先、按功能模块垂直迁移** 路线（R0~R5），每个模块执行统一 9 步流程，包含人工验收 A（UI 与模拟数据交互）、Codex 定向技术审查与人工验收 B（后端接入与真实业务结果）；未经人工验收 A 不提前大规模改后端。
+  5. 涉及持久化与历史兼容的旧标识（`wanxiang.db`、表/字段/迁移 ID、`WanxiangPOS` 备份清单标识、`$wx-pbkdf2$v1$`、`Local\WanxiangPOS.SingleInstance`、`WANXIANG_*` 环境变量与配置节）暂保持不变，未经明确兼容评估与用户确认不得修改。
+  6. 完整十项决策与双基线定义见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`。
+- 状态：已确认并生效（2026-12-21）。
