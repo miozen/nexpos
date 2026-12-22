@@ -2,12 +2,17 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2026-12-22（D-032/UI-023 全局术语与行内编辑/双栏布局契约落地，品牌管理方案 A 双栏与全部 6 页后台工作区已统一收口，等待用户 R3.2 人工验收）
-**当前阶段**：`R3_2_READY_FOR_USER_ACCEPTANCE` — D-031/UI-022 已形成全局契约，R3.2 三页整合与 180/180 自动化测试通过，等待人工验收，未经确认不进入 R3.3
-**当前分支与提交**：`feature/ui-first-migration`；R2/R3.0 已推送至 `origin`；R3.1（`c380e32`）与本轮 D-031/R3.2 提交保留在本地，待验收后统一推送
-**远端状态**：`origin` 为 `ssh://git@ssh.github.com/miozen/nexpos.git`（SSH over 443）
-**R3.2 验证**：Release 编译 0 警告 0 错误；全量测试 **180/180 通过**（Domain 72 / Desktop 58 / Integration 50，`Category!=RealBackup`）；`win-x64` 自包含发布至 `D:\30_Data\WanxiangPOS-Dev\test\r32-nexpos-publish\NexPOS.exe`；隔离冒烟退出码 0，已实机捕获 `05-admin-roles.png`、`06-admin-goods.png`、`07-admin-brands.png`、`08-admin-combos.png`
-**下一候选任务**：用户按 `docs/R3_2_GOODS_CATALOG_REPORT.md` 第 4 节清单完成 R3.2（及 D-031 搜索统一）人工验收，并确认是否推送本地提交及进入 R3.3（会员档案完整优化）
+**快照时间**：2026-12-22（跨机接力快照：D-033 五项 UI 精简方案已确认并写入文档，本轮不改代码，已同步推送 `feature/ui-first-migration` 与 `dev`）
+**当前阶段**：`R3_2_D033_PLAN_APPROVED_READY_FOR_RELAY` — R0~R3.0 已验收通过；R3.1 与 R3.2（含 D-031 统一搜索、D-032 术语与行内编辑契约）代码已提交并通过 180/180 测试；**D-033 方案已获用户确认、代码尚未修改**，待接力机直接落地
+**当前分支与提交**：`feature/ui-first-migration` 与 `dev` 已快进同步至同一最新文档提交并推送 `origin`（`ssh://git@ssh.github.com/miozen/nexpos.git`）；历史基线标签 `baseline/wanxiang-pos-pre-rename` 仍保留在 `81d2797`
+**代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **180/180 通过**（Domain 72 / Desktop 58 / Integration 50，`Category!=RealBackup`）；旧版只读参考仓位于 `D:\20_Projects\money-pos`（严格只读）
+**接力机首项任务（直接实施 D-033，不必重复讨论方案）**：
+1. 按 `docs/DECISIONS.md`（D-033）与 `docs/UI_TERMINOLOGY_AND_CONTRACT.md`（C-04/C-05/C-09/C-10）直接修改代码：
+   - 品牌页（`BrandManagementPage.xaml/.cs`）改为**单栏全宽表格**（去掉右侧品牌会员等级栏）；在 `BrandEditorWindow.xaml/.cs` 的「开放会员等级」区域增加 `+ 新增等级`（弹窗 `MemberLevelEditorWindow` 保存后自动刷新并勾选）与 `管理等级` 轻弹窗入口（与 R3.9 字典管理共用 `member_level` 表）；
+   - 将 6 个已有后台页（品牌/商品/套餐/用户/角色/会员样板页）的搜索栏与「新增」「刷新」合并为**单行紧凑工具栏**，**移除「重置」按钮**（`UnifiedSearchBox` 内置 `×`/`Esc` 清空即重置），新增按钮统一命名为 **「新增」**；
+   - 在 `Themes/Controls.xaml` 为 `AppComboBox` 补齐**白底圆角自定义 `ControlTemplate`**（`CornerRadius="5"`，消除 Windows 原生灰底直角下拉框）并应用到 `PaginationBar` 每页条数与各筛选下拉；
+   - 升级 `Controls/PaginationBar.xaml(.cs)`：当 `TotalPages <= 1` 时自动隐藏（`Visibility.Collapsed`），数据超出一页需分页时自动显示并展示当前页码与总页数。
+2. 完成后执行 Release 编译、全量测试（`Category!=RealBackup`）、`win-x64` 自包含发布及实机截图核验，提交给用户完成 **R3.2 人工验收**；验收通过后再进入 **R3.3（会员档案完整整合）**。
 
 ---
 
