@@ -2,7 +2,7 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2026-12-21（R0/R1 收口与基线推送完成；R2 正式决策与规划文档落地；R3.0 全局 UI 框架实施与技术验证完成，等待用户人工 UI 验收）
+**快照时间**：2026-12-22（R3.0 收银台顶部菜单图标、流水号/时间双行排布及右下角倒圆角按钮已按原图对齐并重新发布，等待用户 R3.0 人工 UI 验收）
 **当前阶段**：`R2_COMPLETED / R3_0_READY_FOR_USER_ACCEPTANCE` — R2 规划已收口，R3.0 全局 UI 框架已构建、测试、发布并完成实机截图与基线采集；等待用户实际操作验收，未经确认不进入 R3.1
 **当前分支与提交**：`feature/ui-first-migration`；R0/R1 既有成果（`dev@81d2797`、标签 `baseline/wanxiang-pos-pre-rename`、`feature/ui-first-migration@a671d23`）已正常推送至 `origin`；本轮新增本地提交（R2 文档 `1be0d58` + R3.0 实施提交）仅保留在本地，暂不推送
 **远端状态**：`origin` 为 `ssh://git@ssh.github.com/miozen/nexpos.git`（SSH over 443）

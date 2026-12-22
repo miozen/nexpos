@@ -6,6 +6,72 @@
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource AdminBackgroundBrush}"
         FontFamily="{StaticResource DefaultFont}">
+    <Window.Resources>
+        <!-- 收银台右下角功能区统一倒圆角按钮（参考 docs/ui截图/收银页.png） -->
+        <Style x:Key="PosActionButton" TargetType="Button">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="10"
+                                Padding="6">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.92" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.82" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 顶部“后台管理”圆角胶囊按钮 -->
+        <Style x:Key="PosAdminPillButton" TargetType="Button">
+            <Setter Property="Background" Value="#242C4A" />
+            <Setter Property="Foreground" Value="#FBBF24" />
+            <Setter Property="BorderBrush" Value="#374166" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Padding" Value="14,7" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="16"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#303B61" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="64" />           <!-- 顶部导航：旧版 HeaderBar -->
@@ -36,24 +102,64 @@
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
                             HorizontalAlignment="Center">
-                    <Button x:Name="NavSalesButton" Content="销售单" Style="{StaticResource NavButton}" Click="OnNavSales" />
-                    <Button x:Name="NavShiftButton" Content="交接班" Style="{StaticResource NavButton}" Click="OnNavPlaceholder" />
-                    <Button x:Name="NavMemberAddButton" Content="新增会员" Style="{StaticResource NavButton}" Click="OnNavPlaceholder" />
-                    <Button x:Name="NavRechargeButton" Content="会员充值" Style="{StaticResource NavButton}" Click="OnNavPlaceholder" />
-                    <Button x:Name="NavBenefitButton" Content="权益办理" Style="{StaticResource NavButton}" Click="OnNavPlaceholder" />
-                    <Button x:Name="NavRestockButton" Content="极速补货" Style="{StaticResource NavButton}" Click="OnNavPlaceholder" />
+                    <Button x:Name="NavSalesButton" Tag="销售单" Style="{StaticResource NavButton}" Click="OnNavSales">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8A5;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock Text="销售单" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="NavShiftButton" Tag="交接班" Style="{StaticResource NavButton}" Click="OnNavPlaceholder">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE895;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock Text="交接班" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="NavMemberAddButton" Tag="新增会员" Style="{StaticResource NavButton}" Click="OnNavPlaceholder">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8FA;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock Text="新增会员" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="NavRechargeButton" Tag="会员充值" Style="{StaticResource NavButton}" Click="OnNavPlaceholder">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8C7;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock Text="会员充值" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="NavBenefitButton" Tag="权益办理" Style="{StaticResource NavButton}" Click="OnNavPlaceholder">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE734;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock Text="权益办理" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="NavRestockButton" Tag="极速补货" Style="{StaticResource NavButton}" Click="OnNavPlaceholder">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE7BF;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock Text="极速补货" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="NavAdminButton" Content="后台管理" Style="{StaticResource NavButton}"
-                            Background="#242C4A" Foreground="#FBBF24" Click="OnNavAdmin" />
-                    <TextBlock Text="收银员：" Foreground="#94A3B8" VerticalAlignment="Center" Margin="12,0,0,0" />
-                    <TextBlock x:Name="CashierNameText" Text="—" Foreground="#FBBF24" FontWeight="Bold"
+                    <Button x:Name="NavAdminButton" Tag="后台管理" Style="{StaticResource PosAdminPillButton}" Click="OnNavAdmin">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock Text="后台管理" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="#CBD5E1"
+                               VerticalAlignment="Center" Margin="14,0,5,0" />
+                    <TextBlock x:Name="CashierNameText" Text="—" Foreground="White" FontWeight="SemiBold"
                                VerticalAlignment="Center" Margin="0,0,6,0" />
-                    <Button x:Name="SwitchCashierButton" Content="切换" Style="{StaticResource NavButton}"
-                            Padding="8,4" FontSize="12" Foreground="#CBD5E1" Click="OnSwitchCashier" />
+                    <Button x:Name="SwitchCashierButton" Tag="切换" Style="{StaticResource NavButton}"
+                            Padding="6,4" FontSize="12" Foreground="#CBD5E1" Click="OnSwitchCashier">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE7E8;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <TextBlock Text="切换" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <TextBlock x:Name="ClockText" Text="00:00:00" Foreground="#38BDF8" FontWeight="Black"
-                               FontSize="18" VerticalAlignment="Center" Width="86" TextAlignment="Right" Margin="6,0,0,0" />
+                               FontSize="18" VerticalAlignment="Center" Width="86" TextAlignment="Right" Margin="8,0,0,0" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -205,23 +311,57 @@
                                 <RowDefinition Height="*" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock x:Name="OrderNoText" Text="流水号: —" Foreground="#CBD5E1"
-                                           FontSize="12" Margin="0,0,24,0" />
-                                <TextBlock x:Name="CurrentTimeText" Text="时间: —" Foreground="#CBD5E1"
-                                           FontSize="12" />
+                            <!-- 流水号与时间分成两行（参考 docs/ui截图/收银页.png） -->
+                            <StackPanel Orientation="Vertical" Margin="0,2,0,0">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                    <TextBlock Text="&#xE8A5;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                               Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBlock x:Name="OrderNoText" Text="流水号: —" Foreground="#CBD5E1"
+                                               FontSize="12" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE823;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                               Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBlock x:Name="CurrentTimeText" Text="时  间: —" Foreground="#CBD5E1"
+                                               FontSize="12" VerticalAlignment="Center" />
+                                </StackPanel>
                             </StackPanel>
 
                             <Grid Grid.Row="2">
-                                <TextBox x:Name="ScanBox" Height="46" FontSize="15" FontWeight="SemiBold"
-                                         Padding="12,0" VerticalContentAlignment="Center"
-                                         ToolTip="扫码 / 输入商品名称 / 空格收款 / 加减数量"
-                                         TextChanged="OnScanTextChanged" KeyDown="OnScanKeyDown" />
+                                <Border Background="White" BorderBrush="#667EEA" BorderThickness="1.5" CornerRadius="8">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                                   Foreground="#94A3B8" VerticalAlignment="Center" Margin="12,0,6,0" />
+                                        <TextBox x:Name="ScanBox" Grid.Column="1" Height="44" FontSize="15" FontWeight="SemiBold"
+                                                 BorderThickness="0" Background="Transparent"
+                                                 Padding="2,0,10,0" VerticalContentAlignment="Center"
+                                                 ToolTip="扫码 / 输入商品名称 / 空格收款 / 加减数量"
+                                                 TextChanged="OnScanTextChanged" KeyDown="OnScanKeyDown" />
+                                        <TextBlock Grid.Column="1" Text="扫码 / 空格收款 / 加减数量"
+                                                   Foreground="#94A3B8" FontSize="14" VerticalAlignment="Center"
+                                                   Margin="4,0,0,0" IsHitTestVisible="False">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Text, ElementName=ScanBox}" Value="">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
+                                </Border>
                                 <Popup x:Name="ScanSuggestions" Placement="Top"
                                        PlacementTarget="{Binding ElementName=ScanBox}"
                                        StaysOpen="True" AllowsTransparency="True" MaxHeight="220">
                                     <Border Background="White" BorderBrush="#CBD5E1" BorderThickness="1"
-                                            CornerRadius="4" Padding="2">
+                                            CornerRadius="6" Padding="2">
                                         <ListBox x:Name="SuggestionList" MaxHeight="214" BorderThickness="0"
                                                  DisplayMemberPath="DisplayName" FontSize="13"
                                                  MouseDoubleClick="OnSuggestionDoubleClick" />
@@ -248,21 +388,47 @@
                     <Grid.RowDefinitions><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
                     <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
 
-                    <Button x:Name="SuspendButton" Content="挂单" Grid.Row="0" Grid.Column="0"
-                            Margin="0,0,3,3" Click="OnSuspend" Background="{StaticResource BrandPrimaryBrush}" Foreground="White"
-                            BorderThickness="0" FontWeight="Bold" FontSize="14" Cursor="Hand" />
-                    <Button x:Name="MemberButton" Content="会员" Grid.Row="0" Grid.Column="1"
-                            Margin="3,0,3,3" Click="OnBindMember" Background="{StaticResource BrandSecondaryBrush}" Foreground="White"
-                            BorderThickness="0" FontWeight="Bold" FontSize="14" Cursor="Hand" />
-                    <Button x:Name="OpenDrawerButton" Content="钱箱" Grid.Row="1" Grid.Column="0"
-                            Margin="0,3,3,0" Click="OnOpenDrawer" Background="{StaticResource SuccessBrush}" Foreground="White"
-                            BorderThickness="0" FontWeight="Bold" FontSize="14" Cursor="Hand" />
-                    <Button x:Name="ClearButton" Content="清空" Grid.Row="1" Grid.Column="1"
-                            Margin="3,3,3,0" Click="OnClearCart" Background="{StaticResource SecondaryBrush}" Foreground="White"
-                            BorderThickness="0" FontWeight="Bold" FontSize="14" Cursor="Hand" />
-                    <Button x:Name="CheckoutButton" Content="收款" Grid.Row="0" Grid.Column="2"
-                            Grid.RowSpan="2" Margin="3,0,0,0" Click="OnCheckout" Background="{StaticResource DangerBrush}"
-                            BorderThickness="0" Foreground="White" FontSize="24" FontWeight="Black" Cursor="Hand" />
+                    <Button x:Name="SuspendButton" Grid.Row="0" Grid.Column="0"
+                            Margin="0,0,4,4" Click="OnSuspend" Style="{StaticResource PosActionButton}"
+                            Background="{StaticResource BrandPrimaryBrush}">
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="&#xE8A5;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" Margin="0,0,0,4" />
+                            <TextBlock Text="挂单" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="MemberButton" Grid.Row="0" Grid.Column="1"
+                            Margin="4,0,4,4" Click="OnBindMember" Style="{StaticResource PosActionButton}"
+                            Background="{StaticResource BrandSecondaryBrush}">
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" Margin="0,0,0,4" />
+                            <TextBlock Text="会员" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="OpenDrawerButton" Grid.Row="1" Grid.Column="0"
+                            Margin="0,4,4,0" Click="OnOpenDrawer" Style="{StaticResource PosActionButton}"
+                            Background="{StaticResource SuccessBrush}">
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="&#xE785;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" Margin="0,0,0,4" />
+                            <TextBlock Text="钱箱" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="ClearButton" Grid.Row="1" Grid.Column="1"
+                            Margin="4,4,4,0" Click="OnClearCart" Style="{StaticResource PosActionButton}"
+                            Background="{StaticResource SecondaryBrush}">
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" Margin="0,0,0,4" />
+                            <TextBlock Text="清空" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="CheckoutButton" Grid.Row="0" Grid.Column="2"
+                            Grid.RowSpan="2" Margin="4,0,0,0" Click="OnCheckout" Style="{StaticResource PosActionButton}"
+                            Background="{StaticResource DangerBrush}">
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="收款" FontSize="24" FontWeight="Black" HorizontalAlignment="Center" />
+                            <TextBlock Text="[空格键]" FontSize="11" FontWeight="Normal" Opacity="0.88"
+                                       HorizontalAlignment="Center" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Button>
                     <TextBlock x:Name="SuspendCountText" Text="" Grid.Row="0" Grid.Column="0"
                                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-5,-5,0"
                                Foreground="White" Background="#B91C1C" FontSize="10" FontWeight="Black"

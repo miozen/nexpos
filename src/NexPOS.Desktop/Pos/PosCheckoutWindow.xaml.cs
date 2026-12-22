@@ -141,7 +141,7 @@ public partial class PosCheckoutWindow : Window
         var user = _currentUser.Current;
         CashierNameText.Text = user?.DisplayName ?? user?.Username ?? "—";
         ClockText.Text = now.ToString("HH:mm:ss");
-        CurrentTimeText.Text = $"时间: {now:yyyy-MM-dd HH:mm:ss}";
+        CurrentTimeText.Text = $"时  间: {now:yyyy-MM-dd HH:mm:ss}";
     }
 
     private void OnNavSales(object sender, RoutedEventArgs e)
@@ -242,9 +242,10 @@ public partial class PosCheckoutWindow : Window
 
     private void OnNavPlaceholder(object sender, RoutedEventArgs e)
     {
-        var name = (sender as Button)?.Content?.ToString() ?? "该功能";
+        var btn = sender as Button;
+        var name = btn?.Tag?.ToString() ?? btn?.Content?.ToString() ?? "该功能";
         MessageBox.Show($"「{name}」入口将在后续阶段接入。", "收银台", MessageBoxButton.OK, MessageBoxImage.Information);
-        ScanBox.Focus();
+        RestoreScanFocus();
     }
 
     private void OnDismissStockNotice(object sender, RoutedEventArgs e)
