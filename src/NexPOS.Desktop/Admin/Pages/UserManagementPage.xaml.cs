@@ -33,6 +33,8 @@ public partial class UserManagementPage : UserControl, IAdminPage
         _stateStore = stateStore;
 
         RestoreState();
+        KeywordBox.SearchSubmitted += () => { _currentPage = 1; BindFilteredPage(); };
+        KeywordBox.Cleared += () => { _currentPage = 1; BindFilteredPage(); };
         Pager.PageChanged += OnPageChanged;
         GridStateOverlay.RetryRequested += () => _ = LoadUsersAsync();
         Loaded += async (_, _) =>
@@ -163,15 +165,6 @@ public partial class UserManagementPage : UserControl, IAdminPage
         _currentPage = page;
         _pageSize = pageSize;
         BindFilteredPage();
-    }
-
-    private void OnFilterKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter)
-        {
-            OnSearchClick(sender, e);
-            e.Handled = true;
-        }
     }
 
     private void OnSearchClick(object sender, RoutedEventArgs e)

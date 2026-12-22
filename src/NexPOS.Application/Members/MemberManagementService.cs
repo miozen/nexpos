@@ -62,8 +62,13 @@ public sealed class MemberManagementService
 
         return ReadAsync(async session =>
         {
+            var kw = query.Keyword?.Trim();
             var members = (await session.ListMembersAsync(ct))
                 .Where(x => !x.Deleted)
+                .Where(x => string.IsNullOrWhiteSpace(kw) ||
+                            x.Name.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                            x.Phone.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                            x.Code.Contains(kw, StringComparison.OrdinalIgnoreCase))
                 .Where(x => string.IsNullOrWhiteSpace(query.Code) || x.Code == query.Code.Trim())
                 .Where(x => string.IsNullOrWhiteSpace(query.Name) || x.Name.Contains(query.Name.Trim(), StringComparison.OrdinalIgnoreCase))
                 .Where(x => string.IsNullOrWhiteSpace(query.Phone) || x.Phone.Contains(query.Phone.Trim(), StringComparison.OrdinalIgnoreCase))

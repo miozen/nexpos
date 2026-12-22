@@ -14,6 +14,7 @@ namespace NexPOS.Desktop.Tests;
 /// R3.0 全局 UI 框架测试：独立后台会话隔离、多级导航权限过滤、页面状态存储、
 /// 分页组件、收银焦点/快捷键/数据核对保护及星云蓝紫 XAML 资源加载。
 /// </summary>
+[Collection("WpfSta")]
 public sealed class R30GlobalUiFrameworkTests
 {
     [Fact]
@@ -113,7 +114,7 @@ public sealed class R30GlobalUiFrameworkTests
     public void AdminWorkspaceStateStore_RetainsAndClearsPageState()
     {
         var store = new AdminWorkspaceStateStore();
-        var state = new MemberProfilePageState("林", "10000001", "138", 2, 50, "updateTime", "desc");
+        var state = new MemberProfilePageState("林", 2, 50, "updateTime", "desc");
         store.Set(AdminMenuTreeBuilder.KeyMemberProfile, state);
 
         var restored = store.Get<MemberProfilePageState>(AdminMenuTreeBuilder.KeyMemberProfile);

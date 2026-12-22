@@ -40,6 +40,8 @@ public partial class RoleManagementPage : UserControl, IAdminPage
         _stateStore = stateStore;
 
         RestoreState();
+        KeywordBox.SearchSubmitted += () => { if (ConfirmDiscardPermissionChanges()) { _currentPage = 1; BindFilteredPage(); } };
+        KeywordBox.Cleared += () => { if (ConfirmDiscardPermissionChanges()) { _currentPage = 1; BindFilteredPage(); } };
         Pager.PageChanged += OnPageChanged;
         GridStateOverlay.RetryRequested += () => _ = LoadRolesAsync();
         Loaded += async (_, _) =>
@@ -56,8 +58,7 @@ public partial class RoleManagementPage : UserControl, IAdminPage
     public void SaveState(AdminWorkspaceStateStore store)
     {
         store.Set(PageKey, new RoleManagementPageState(
-            CodeFilterBox.Text.Trim(),
-            NameFilterBox.Text.Trim(),
+            KeywordBox.Text.Trim(),
             StatusCombo.SelectedIndex,
             _currentPage,
             _pageSize));
@@ -76,8 +77,7 @@ public partial class RoleManagementPage : UserControl, IAdminPage
             return;
         }
 
-        CodeFilterBox.Text = saved.CodeKeyword;
-        NameFilterBox.Text = saved.NameKeyword;
+        KeywordBox.Text = saved.Keyword;
         StatusCombo.SelectedIndex = Math.Clamp(saved.StatusFilterIndex, 0, 2);
         _currentPage = Math.Max(1, saved.Page);
         _pageSize = PaginationBar.DefaultPageSizeOptions.Contains(saved.PageSize) ? saved.PageSize : 50;
@@ -120,21 +120,16 @@ public partial class RoleManagementPage : UserControl, IAdminPage
 
     private void BindFilteredPage(long? reselectRoleId = null)
     {
-        var codeKw = CodeFilterBox.Text.Trim();
-        var nameKw = NameFilterBox.Text.Trim();
+        var kw = KeywordBox.Text.Trim();
         var statusIndex = StatusCombo.SelectedIndex;
 
         IEnumerable<RoleListItem> query = _allRoles;
-        if (!string.IsNullOrWhiteSpace(codeKw))
-        {
-            query = query.Where(x => x.RoleCode.Contains(codeKw, StringComparison.OrdinalIgnoreCase));
-        }
-
-        if (!string.IsNullOrWhiteSpace(nameKw))
+        if (!string.IsNullOrWhiteSpace(kw))
         {
             query = query.Where(x =>
-                x.RoleName.Contains(nameKw, StringComparison.OrdinalIgnoreCase) ||
-                (!string.IsNullOrWhiteSpace(x.Description) && x.Description.Contains(nameKw, StringComparison.OrdinalIgnoreCase)));
+                x.RoleCode.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                x.RoleName.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(x.Description) && x.Description.Contains(kw, StringComparison.OrdinalIgnoreCase)));
         }
 
         if (statusIndex == 1) query = query.Where(x => x.Enabled);
@@ -359,15 +354,6 @@ public partial class RoleManagementPage : UserControl, IAdminPage
         BindFilteredPage();
     }
 
-    private void OnFilterKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter)
-        {
-            OnSearchClick(sender, e);
-            e.Handled = true;
-        }
-    }
-
     private void OnSearchClick(object sender, RoutedEventArgs e)
     {
         if (!ConfirmDiscardPermissionChanges()) return;
@@ -378,8 +364,7 @@ public partial class RoleManagementPage : UserControl, IAdminPage
     private void OnResetClick(object sender, RoutedEventArgs e)
     {
         if (!ConfirmDiscardPermissionChanges()) return;
-        CodeFilterBox.Text = string.Empty;
-        NameFilterBox.Text = string.Empty;
+        KeywordBox.Text = string.Empty;
         StatusCombo.SelectedIndex = 0;
         _currentPage = 1;
         BindFilteredPage();

@@ -15,20 +15,11 @@
         <!-- 非阻塞反馈条（UI-020） -->
         <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Margin="0,0,0,8" />
 
-        <!-- 查询筛选区域（参考 docs/ui截图/会员档案.png） -->
+        <!-- 全局统一模糊搜索栏（D-031 / UI-022） -->
         <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,8">
             <WrapPanel VerticalAlignment="Center">
-                <TextBlock Text="会员名称" Style="{StaticResource FieldLabelText}" Margin="0,0,8,0" />
-                <TextBox x:Name="NameFilterBox" Style="{StaticResource AppTextBox}" Width="180" Margin="0,0,14,0"
-                         ToolTip="支持按会员名称模糊查询" KeyDown="OnFilterKeyDown" />
-
-                <TextBlock Text="手机号码" Style="{StaticResource FieldLabelText}" Margin="0,0,8,0" />
-                <TextBox x:Name="PhoneFilterBox" Style="{StaticResource AppTextBox}" Width="160" Margin="0,0,14,0"
-                         ToolTip="支持按手机号模糊查询" KeyDown="OnFilterKeyDown" />
-
-                <TextBlock Text="会员卡号" Style="{StaticResource FieldLabelText}" Margin="0,0,8,0" />
-                <TextBox x:Name="CodeFilterBox" Style="{StaticResource AppTextBox}" Width="140" Margin="0,0,14,0"
-                         KeyDown="OnFilterKeyDown" />
+                <controls:UnifiedSearchBox x:Name="KeywordBox" Width="320" Margin="0,0,12,0"
+                                           Placeholder="快速定位会员（支持姓名 / 手机号 / 卡号模糊查）..." />
 
                 <Button x:Name="SearchButton" Content="搜索" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Click="OnSearchClick" />
                 <Button x:Name="ResetButton" Content="重置" Style="{StaticResource OutlineButton}" Click="OnResetClick" />

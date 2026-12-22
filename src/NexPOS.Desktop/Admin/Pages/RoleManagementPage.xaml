@@ -12,17 +12,14 @@
 
         <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Margin="0,0,0,8" />
 
-        <!-- 查询筛选栏（参考 docs/ui截图/角色管理.png） -->
+        <!-- 全局统一模糊搜索栏（D-031 / UI-022） -->
         <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,8">
             <WrapPanel VerticalAlignment="Center">
-                <TextBlock Text="角色编码" Style="{StaticResource FieldLabelText}" Margin="0,0,8,0" />
-                <TextBox x:Name="CodeFilterBox" Style="{StaticResource AppTextBox}" Width="160" Margin="0,0,14,0" KeyDown="OnFilterKeyDown" />
-
-                <TextBlock Text="名称/描述" Style="{StaticResource FieldLabelText}" Margin="0,0,8,0" />
-                <TextBox x:Name="NameFilterBox" Style="{StaticResource AppTextBox}" Width="180" Margin="0,0,14,0" KeyDown="OnFilterKeyDown" />
+                <controls:UnifiedSearchBox x:Name="KeywordBox" Width="300" Margin="0,0,12,0"
+                                           Placeholder="搜索角色编码 / 角色名称 / 描述..." />
 
                 <TextBlock Text="状态" Style="{StaticResource FieldLabelText}" Margin="0,0,8,0" />
-                <ComboBox x:Name="StatusCombo" Style="{StaticResource AppComboBox}" Width="120" Margin="0,0,14,0">
+                <ComboBox x:Name="StatusCombo" Style="{StaticResource AppComboBox}" Width="120" Margin="0,0,12,0">
                     <ComboBoxItem Content="全部状态" IsSelected="True" />
                     <ComboBoxItem Content="仅启用" />
                     <ComboBoxItem Content="仅停用" />

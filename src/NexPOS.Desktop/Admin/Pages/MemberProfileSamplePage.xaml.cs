@@ -41,6 +41,8 @@ public partial class MemberProfileSamplePage : UserControl, IAdminPage
         _stateStore = stateStore;
 
         RestoreState();
+        KeywordBox.SearchSubmitted += () => { if (ConfirmDiscardUnsavedNote()) { _currentPage = 1; _ = LoadPageAsync(); } };
+        KeywordBox.Cleared += () => { if (ConfirmDiscardUnsavedNote()) { _currentPage = 1; _ = LoadPageAsync(); } };
         Pager.PageChanged += OnPageChanged;
         GridStateOverlay.RetryRequested += () => _ = LoadPageAsync();
         Loaded += async (_, _) =>
@@ -57,9 +59,7 @@ public partial class MemberProfileSamplePage : UserControl, IAdminPage
     public void SaveState(AdminWorkspaceStateStore store)
     {
         store.Set(PageKey, new MemberProfilePageState(
-            NameFilterBox.Text.Trim(),
-            CodeFilterBox.Text.Trim(),
-            PhoneFilterBox.Text.Trim(),
+            KeywordBox.Text.Trim(),
             _currentPage,
             _pageSize,
             _orderBy,
@@ -79,9 +79,7 @@ public partial class MemberProfileSamplePage : UserControl, IAdminPage
             return;
         }
 
-        NameFilterBox.Text = saved.Keyword;
-        CodeFilterBox.Text = saved.Code;
-        PhoneFilterBox.Text = saved.Phone;
+        KeywordBox.Text = saved.Keyword;
         _currentPage = Math.Max(1, saved.Page);
         _pageSize = PaginationBar.DefaultPageSizeOptions.Contains(saved.PageSize) ? saved.PageSize : 50;
         _orderBy = saved.OrderBy;
@@ -128,14 +126,15 @@ public partial class MemberProfileSamplePage : UserControl, IAdminPage
             using (_session.BeginAdminScope())
             {
                 result = await _memberService.ListMembersAsync(new MemberQuery(
-                    Code: NullIfEmpty(CodeFilterBox.Text),
-                    Name: NullIfEmpty(NameFilterBox.Text),
-                    Phone: NullIfEmpty(PhoneFilterBox.Text),
+                    Code: null,
+                    Name: null,
+                    Phone: null,
                     Type: null,
                     Page: _currentPage,
                     Size: _pageSize,
                     OrderBy: _orderBy,
-                    OrderDirection: _orderDirection));
+                    OrderDirection: _orderDirection,
+                    Keyword: NullIfEmpty(KeywordBox.Text)));
             }
 
             var rows = result.Items.Select(MemberRow.From).ToList();
@@ -182,15 +181,6 @@ public partial class MemberProfileSamplePage : UserControl, IAdminPage
         _ = LoadPageAsync();
     }
 
-    private void OnFilterKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter)
-        {
-            OnSearchClick(sender, e);
-            e.Handled = true;
-        }
-    }
-
     private void OnSearchClick(object sender, RoutedEventArgs e)
     {
         if (!ConfirmDiscardUnsavedNote())
@@ -209,9 +199,7 @@ public partial class MemberProfileSamplePage : UserControl, IAdminPage
             return;
         }
 
-        NameFilterBox.Text = string.Empty;
-        PhoneFilterBox.Text = string.Empty;
-        CodeFilterBox.Text = string.Empty;
+        KeywordBox.Text = string.Empty;
         _currentPage = 1;
         _ = LoadPageAsync();
         FeedbackBar.Show(FeedbackLevel.Info, "已重置筛选条件。", autoHide: true);

@@ -33,7 +33,8 @@ public sealed record MemberQuery(
     int Page = 1,
     int Size = 10,
     string? OrderBy = null,
-    string? OrderDirection = null);
+    string? OrderDirection = null,
+    string? Keyword = null);
 
 public sealed record MemberUpsertRequest(
     long? Id,

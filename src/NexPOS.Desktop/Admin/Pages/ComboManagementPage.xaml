@@ -1,0 +1,80 @@
+<UserControl x:Class="NexPOS.Desktop.Admin.Pages.ComboManagementPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Margin="0,0,0,8" />
+
+        <!-- 全局统一模糊搜索栏（D-031 / UI-022） -->
+        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,8">
+            <WrapPanel VerticalAlignment="Center">
+                <controls:UnifiedSearchBox x:Name="KeywordBox" Width="300" Margin="0,0,12,0"
+                                           Placeholder="搜索套餐条码 / 组合套餐名称 / 品牌..." />
+
+                <TextBlock Text="状态" Style="{StaticResource FieldLabelText}" Margin="0,0,6,0" />
+                <ComboBox x:Name="StatusCombo" Style="{StaticResource AppComboBox}" Width="110" Margin="0,0,12,0">
+                    <ComboBoxItem Content="全部状态" IsSelected="True" />
+                    <ComboBoxItem Content="在售" />
+                    <ComboBoxItem Content="停售" />
+                </ComboBox>
+
+                <Button x:Name="SearchButton" Content="搜索" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Click="OnSearchClick" />
+                <Button x:Name="ResetButton" Content="重置" Style="{StaticResource OutlineButton}" Click="OnResetClick" />
+            </WrapPanel>
+        </Border>
+
+        <!-- 操作工具栏 -->
+        <Border Grid.Row="2" Style="{StaticResource SurfaceCard}" Padding="12,8" Margin="0,0,0,8">
+            <DockPanel LastChildFill="False">
+                <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <Button x:Name="AddComboButton" Content="新增套餐" Style="{StaticResource SoftPrimaryButton}" Height="32" Margin="0,0,8,0" Click="OnAddComboClick" />
+                    <Button x:Name="EditComboButton" Content="修改套餐" Style="{StaticResource SoftWarningButton}" Height="32" Margin="0,0,8,0" Click="OnEditComboClick" />
+                    <Button x:Name="ConfigItemsButton" Content="配置组合子品" Style="{StaticResource SoftSuccessButton}" Height="32" Margin="0,0,8,0" Click="OnConfigItemsClick" />
+                    <Button x:Name="DeleteComboButton" Content="删除" Style="{StaticResource SoftDangerButton}" Height="32" Margin="0,0,12,0" Click="OnDeleteComboClick" />
+                    <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Height="32" Click="OnRefreshClick" />
+                </WrapPanel>
+                <TextBlock DockPanel.Dock="Right" Text="套餐商品须在编辑弹窗中勾选“组合套餐”，并配置组合子品清单"
+                           FontSize="12" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
+        <!-- 套餐数据表格 -->
+        <Border Grid.Row="3" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6">
+            <Grid>
+                <DataGrid x:Name="CombosGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="套餐条码" Binding="{Binding Barcode}" Width="150" />
+                        <DataGridTextColumn Header="组合套餐名称" Binding="{Binding Name}" Width="*" />
+                        <DataGridTextColumn Header="品牌" Binding="{Binding BrandName}" Width="110" />
+                        <DataGridTextColumn Header="套餐价格" Binding="{Binding SalePrice, StringFormat=N2}" Width="100" />
+                        <DataGridTextColumn Header="剩余库存" Binding="{Binding Stock, StringFormat=N2}" Width="100" />
+                        <DataGridTextColumn Header="状态" Binding="{Binding StatusText}" Width="80" />
+                        <DataGridTemplateColumn Header="操作" Width="170">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="配置子品" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource SuccessBrush}" Margin="0,0,8,0" Click="OnConfigRowClick" />
+                                        <Button Content="修改" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,0,8,0" Click="OnEditRowClick" />
+                                        <Button Content="删除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnDeleteRowClick" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <controls:StateOverlay x:Name="GridStateOverlay" />
+            </Grid>
+        </Border>
+
+        <controls:PaginationBar x:Name="Pager" Grid.Row="4" Margin="0,8,0,0" />
+    </Grid>
+</UserControl>

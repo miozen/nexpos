@@ -206,14 +206,14 @@ public partial class AdminWorkbenchWindow : Window
                     "打开会员管理窗口（管理员会话）",
                     () => OpenScopedDialog(() => new MemberManagementWindow(_memberService, _session))),
 
-            AdminMenuTreeBuilder.KeyGoodsList or AdminMenuTreeBuilder.KeyGoodsBrand or AdminMenuTreeBuilder.KeyGoodsCombo =>
-                new UnmigratedModulePage(
-                    node.Key,
-                    node.Title,
-                    node.PlannedStage,
-                    "商品资料与品牌价格矩阵将在 R3.2 整合进后台工作区。当前可在独立管理员会话下打开已有商品资料窗口。",
-                    "打开商品资料窗口（管理员会话）",
-                    () => OpenScopedDialog(() => new GoodsManagementWindow(_goodsService, _session))),
+            AdminMenuTreeBuilder.KeyGoodsList =>
+                new GoodsManagementPage(_goodsService, _session, _stateStore),
+
+            AdminMenuTreeBuilder.KeyGoodsBrand =>
+                new BrandManagementPage(_goodsService, _session, _stateStore),
+
+            AdminMenuTreeBuilder.KeyGoodsCombo =>
+                new ComboManagementPage(_goodsService, _session, _stateStore),
 
             AdminMenuTreeBuilder.KeySalesOrders =>
                 new UnmigratedModulePage(

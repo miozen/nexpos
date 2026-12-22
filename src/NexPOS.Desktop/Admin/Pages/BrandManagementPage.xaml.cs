@@ -1,0 +1,331 @@
+using System.Windows;
+using System.Windows.Controls;
+using NexPOS.Application.Goods;
+using NexPOS.Application.System;
+using NexPOS.Desktop.Controls;
+using NexPOS.Domain.Shared;
+using NexPOS.Domain.System;
+
+namespace NexPOS.Desktop.Admin.Pages;
+
+/// <summary>
+/// R3.2 品牌档案与定价策略 + 会员等级字典维护工作区页（D-021 / D-031）。
+/// </summary>
+public partial class BrandManagementPage : UserControl, IAdminPage
+{
+    private readonly GoodsManagementService _goodsService;
+    private readonly CurrentUserSession _session;
+    private readonly AdminWorkspaceStateStore _stateStore;
+
+    private List<ProductBrandView> _allBrands = [];
+    private List<MemberLevelView> _allLevels = [];
+    private int _currentPage = 1;
+    private int _pageSize = 50;
+
+    public BrandManagementPage(
+        GoodsManagementService goodsService,
+        CurrentUserSession session,
+        AdminWorkspaceStateStore stateStore)
+    {
+        InitializeComponent();
+        _goodsService = goodsService;
+        _session = session;
+        _stateStore = stateStore;
+
+        RestoreState();
+        KeywordBox.SearchSubmitted += () => { _currentPage = 1; BindBrands(); };
+        KeywordBox.Cleared += () => { _currentPage = 1; BindBrands(); };
+        Pager.PageChanged += OnPageChanged;
+        GridStateOverlay.RetryRequested += () => _ = LoadAsync();
+
+        Loaded += async (_, _) =>
+        {
+            ApplyPermissions();
+            await LoadAsync();
+        };
+    }
+
+    public string PageKey => AdminMenuTreeBuilder.KeyGoodsBrand;
+    public bool HasUnsavedChanges => false;
+    public string UnsavedChangesMessage => string.Empty;
+
+    public void SaveState(AdminWorkspaceStateStore store)
+    {
+        store.Set(PageKey, new BrandManagementPageState(KeywordBox.Text.Trim(), _currentPage, _pageSize));
+    }
+
+    public void DisposePage() => Pager.PageChanged -= OnPageChanged;
+
+    private void RestoreState()
+    {
+        var saved = _stateStore.Get<BrandManagementPageState>(PageKey);
+        if (saved is null) return;
+        KeywordBox.Text = saved.Keyword;
+        _currentPage = Math.Max(1, saved.Page);
+        _pageSize = PaginationBar.DefaultPageSizeOptions.Contains(saved.PageSize) ? saved.PageSize : 50;
+    }
+
+    private bool CanView => _session.HasAdminPermission(PermissionCatalog.GoodsView);
+    private bool CanEdit => _session.HasAdminPermission(PermissionCatalog.GoodsEdit);
+
+    private void ApplyPermissions()
+    {
+        SearchButton.IsEnabled = RefreshButton.IsEnabled = CanView;
+        AddBrandButton.IsEnabled = EditBrandButton.IsEnabled = DeleteBrandButton.IsEnabled =
+            AddLevelButton.IsEnabled = EditLevelButton.IsEnabled = ToggleLevelButton.IsEnabled = DeleteLevelButton.IsEnabled = CanEdit;
+    }
+
+    private async Task LoadAsync()
+    {
+        GridStateOverlay.ShowLoading("正在加载品牌与会员等级...");
+        try
+        {
+            using (_session.BeginAdminScope())
+            {
+                var catalog = await _goodsService.GetCatalogAsync();
+                _allBrands = catalog.Brands.ToList();
+                _allLevels = (await _goodsService.ListMemberLevelsAsync()).ToList();
+            }
+
+            LevelsGrid.ItemsSource = _allLevels.Select(x => new LevelGridRow(x)).ToList();
+            BindBrands();
+        }
+        catch (BusinessException ex)
+        {
+            BrandsGrid.ItemsSource = Array.Empty<BrandGridRow>();
+            GridStateOverlay.ShowError("无法加载品牌档案", ex.Message, showRetry: true);
+            FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            BrandsGrid.ItemsSource = Array.Empty<BrandGridRow>();
+            GridStateOverlay.ShowError("加载品牌档案失败", ex.Message, showRetry: true);
+            FeedbackBar.Show(FeedbackLevel.Error, $"加载失败：{ex.Message}");
+        }
+    }
+
+    private void BindBrands()
+    {
+        var kw = KeywordBox.Text.Trim();
+        IEnumerable<ProductBrandView> query = _allBrands;
+        if (!string.IsNullOrWhiteSpace(kw))
+        {
+            query = query.Where(x =>
+                x.Name.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(x.Description) && x.Description.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrWhiteSpace(x.LevelCodes) && x.LevelCodes.Contains(kw, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        var filtered = query.ToList();
+        var total = filtered.Count;
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)_pageSize));
+        _currentPage = Math.Clamp(_currentPage, 1, totalPages);
+
+        var rows = filtered
+            .Skip((_currentPage - 1) * _pageSize)
+            .Take(_pageSize)
+            .Select(x => new BrandGridRow(x))
+            .ToList();
+
+        BrandsGrid.ItemsSource = rows;
+        Pager.Update(_currentPage, _pageSize, total);
+        SaveState(_stateStore);
+
+        if (rows.Count == 0)
+        {
+            GridStateOverlay.ShowEmpty("暂无品牌数据", "点击“新增品牌”建立品牌档案及开放等级定价策略。");
+        }
+        else
+        {
+            GridStateOverlay.Hide();
+        }
+    }
+
+    private void OnPageChanged(int page, int pageSize)
+    {
+        _currentPage = page;
+        _pageSize = pageSize;
+        BindBrands();
+    }
+
+    private void OnSearchClick(object sender, RoutedEventArgs e)
+    {
+        _currentPage = 1;
+        BindBrands();
+    }
+
+    private void OnResetClick(object sender, RoutedEventArgs e)
+    {
+        KeywordBox.Text = string.Empty;
+        _currentPage = 1;
+        BindBrands();
+        FeedbackBar.Show(FeedbackLevel.Info, "已重置筛选条件。", autoHide: true);
+    }
+
+    private void OnRefreshClick(object sender, RoutedEventArgs e) => _ = LoadAsync();
+
+    private async void OnAddBrandClick(object sender, RoutedEventArgs e)
+    {
+        var editor = new BrandEditorWindow(null, _allLevels) { Owner = Window.GetWindow(this) };
+        if (editor.ShowDialog() != true) return;
+
+        await ExecuteScopedAsync(async () =>
+        {
+            var brandId = await _goodsService.AddBrandAsync(editor.CreateRequest);
+            await _goodsService.SetBrandPricingAsync(brandId, editor.PricingRequest);
+        }, "品牌及定价策略已新增。");
+    }
+
+    private async void OnEditBrandClick(object sender, RoutedEventArgs e)
+    {
+        if (BrandsGrid.SelectedItem is not BrandGridRow row)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "请先选择要修改的品牌。", autoHide: true);
+            return;
+        }
+
+        await EditBrandAsync(row.Brand);
+    }
+
+    private async void OnEditRowClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.DataContext is BrandGridRow row)
+        {
+            await EditBrandAsync(row.Brand);
+        }
+    }
+
+    private async Task EditBrandAsync(ProductBrandView brand)
+    {
+        var editor = new BrandEditorWindow(brand, _allLevels) { Owner = Window.GetWindow(this) };
+        if (editor.ShowDialog() != true) return;
+
+        await ExecuteScopedAsync(async () =>
+        {
+            await _goodsService.UpdateBrandAsync(brand.Id, editor.UpdateRequest);
+            await _goodsService.SetBrandPricingAsync(brand.Id, editor.PricingRequest);
+        }, $"品牌「{brand.Name}」及定价策略已更新。");
+    }
+
+    private async void OnDeleteBrandClick(object sender, RoutedEventArgs e)
+    {
+        if (BrandsGrid.SelectedItem is not BrandGridRow row)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "请先选择要删除的品牌。", autoHide: true);
+            return;
+        }
+
+        await DeleteBrandAsync(row.Brand);
+    }
+
+    private async void OnDeleteRowClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.DataContext is BrandGridRow row)
+        {
+            await DeleteBrandAsync(row.Brand);
+        }
+    }
+
+    private async Task DeleteBrandAsync(ProductBrandView brand)
+    {
+        if (MessageBox.Show($"确认删除品牌「{brand.Name}」吗？若该品牌下仍有商品将被拒绝删除。", "删除确认",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        await ExecuteScopedAsync(() => _goodsService.RemoveBrandAsync(brand.Id), $"品牌「{brand.Name}」已删除。");
+    }
+
+    // ---------- 会员等级字典 ----------
+
+    private async void OnAddLevelClick(object sender, RoutedEventArgs e)
+    {
+        var editor = new MemberLevelEditorWindow(null) { Owner = Window.GetWindow(this) };
+        if (editor.ShowDialog() != true) return;
+        await ExecuteScopedAsync(() => _goodsService.UpsertMemberLevelAsync(editor.Request), "会员等级已新增。");
+    }
+
+    private async void OnEditLevelClick(object sender, RoutedEventArgs e)
+    {
+        if (LevelsGrid.SelectedItem is not LevelGridRow row)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "请先选择要修改的会员等级。", autoHide: true);
+            return;
+        }
+
+        var editor = new MemberLevelEditorWindow(row.Level) { Owner = Window.GetWindow(this) };
+        if (editor.ShowDialog() != true) return;
+        await ExecuteScopedAsync(() => _goodsService.UpsertMemberLevelAsync(editor.Request), "会员等级已更新。");
+    }
+
+    private async void OnToggleLevelClick(object sender, RoutedEventArgs e)
+    {
+        if (LevelsGrid.SelectedItem is not LevelGridRow row)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "请先选择要启停的会员等级。", autoHide: true);
+            return;
+        }
+
+        await ExecuteScopedAsync(
+            () => _goodsService.SetMemberLevelEnabledAsync(row.Level.Id, !row.Level.Enabled),
+            row.Level.Enabled ? "会员等级已停用。" : "会员等级已启用。");
+    }
+
+    private async void OnDeleteLevelClick(object sender, RoutedEventArgs e)
+    {
+        if (LevelsGrid.SelectedItem is not LevelGridRow row)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "请先选择要删除的会员等级。", autoHide: true);
+            return;
+        }
+
+        if (MessageBox.Show($"确认删除会员等级「{row.Level.LevelCode}」吗？已被品牌开放或商品引用时将拒绝删除。", "删除确认",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        await ExecuteScopedAsync(() => _goodsService.RemoveMemberLevelAsync(row.Level.Id), $"会员等级「{row.Level.LevelCode}」已删除。");
+    }
+
+    private async Task ExecuteScopedAsync(Func<Task> action, string successMessage)
+    {
+        try
+        {
+            using (_session.BeginAdminScope())
+            {
+                await action();
+            }
+
+            await LoadAsync();
+            FeedbackBar.Show(FeedbackLevel.Success, successMessage, autoHide: true);
+        }
+        catch (BusinessException ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"操作失败：{ex.Message}");
+        }
+    }
+
+    private sealed class BrandGridRow(ProductBrandView brand)
+    {
+        public ProductBrandView Brand { get; } = brand;
+        public string Name => Brand.Name;
+        public string Description => string.IsNullOrWhiteSpace(Brand.Description) ? "—" : Brand.Description;
+        public int GoodsCount => Brand.GoodsCount;
+        public string CouponModeText => Brand.CouponEnabled ? "开启" : "关闭";
+        public string LevelCodesText => string.IsNullOrWhiteSpace(Brand.LevelCodes) ? "—" : Brand.LevelCodes;
+    }
+
+    private sealed class LevelGridRow(MemberLevelView level)
+    {
+        public MemberLevelView Level { get; } = level;
+        public string LevelCode => Level.LevelCode;
+        public string DisplayName => Level.DisplayName;
+        public string StatusText => Level.Enabled ? "启用" : "停用";
+    }
+}

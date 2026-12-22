@@ -39,8 +39,6 @@ public sealed class AdminWorkspaceStateStore
 
 public sealed record MemberProfilePageState(
     string Keyword,
-    string Code,
-    string Phone,
     int Page,
     int PageSize,
     string OrderBy,
@@ -53,8 +51,26 @@ public sealed record UserManagementPageState(
     int PageSize);
 
 public sealed record RoleManagementPageState(
-    string CodeKeyword,
-    string NameKeyword,
+    string Keyword,
+    int StatusFilterIndex,
+    int Page,
+    int PageSize);
+
+public sealed record GoodsManagementPageState(
+    string Keyword,
+    long? BrandId,
+    long? CategoryId,
+    int StatusFilterIndex,
+    int Page,
+    int PageSize);
+
+public sealed record BrandManagementPageState(
+    string Keyword,
+    int Page,
+    int PageSize);
+
+public sealed record ComboManagementPageState(
+    string Keyword,
     int StatusFilterIndex,
     int Page,
     int PageSize);

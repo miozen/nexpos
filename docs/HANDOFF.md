@@ -2,12 +2,12 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2026-12-22（R3.0 验收通过并已推送；R3.1 登录认证与后台权限实施、测试与发布完成，等待用户人工验收）
-**当前阶段**：`R3_1_READY_FOR_USER_ACCEPTANCE` — R3.1 后台用户管理/角色管理工作区页、管理员本人改密及星云弹窗统一已完成，等待人工验收，未经确认不进入 R3.2
-**当前分支与提交**：`feature/ui-first-migration`；R2/R3.0 提交（`a671d23..d290c07`）已推送至 `origin`；R3.1 提交仅保留在本地，待验收后推送
+**快照时间**：2026-12-22（D-031 全局统一模糊搜索契约落地并完成 R3.1 搜索统一；R3.2 商品资料、品牌定价策略/等级字典与套餐管理工作区页实施、测试与发布完成，等待用户人工验收）
+**当前阶段**：`R3_2_READY_FOR_USER_ACCEPTANCE` — D-031/UI-022 已形成全局契约，R3.2 三页整合与 180/180 自动化测试通过，等待人工验收，未经确认不进入 R3.3
+**当前分支与提交**：`feature/ui-first-migration`；R2/R3.0 已推送至 `origin`；R3.1（`c380e32`）与本轮 D-031/R3.2 提交保留在本地，待验收后统一推送
 **远端状态**：`origin` 为 `ssh://git@ssh.github.com/miozen/nexpos.git`（SSH over 443）
-**R3.1 验证**：Release 编译 0 警告 0 错误；全量测试 **177/177 通过**（Domain 72 / Desktop 55 / Integration 50，`Category!=RealBackup`）；`win-x64` 自包含发布至 `D:\30_Data\WanxiangPOS-Dev\test\r31-nexpos-publish\NexPOS.exe`；隔离冒烟退出码 0，已实机捕获 `04-admin-users.png` 与 `05-admin-roles.png`
-**下一候选任务**：用户按 `docs/R3_1_AUTH_PERMISSIONS_REPORT.md` 第 4 节清单完成 R3.1 人工验收并确认是否推送及进入 R3.2（商品资料与价格矩阵）
+**R3.2 验证**：Release 编译 0 警告 0 错误；全量测试 **180/180 通过**（Domain 72 / Desktop 58 / Integration 50，`Category!=RealBackup`）；`win-x64` 自包含发布至 `D:\30_Data\WanxiangPOS-Dev\test\r32-nexpos-publish\NexPOS.exe`；隔离冒烟退出码 0，已实机捕获 `05-admin-roles.png`、`06-admin-goods.png`、`07-admin-brands.png`、`08-admin-combos.png`
+**下一候选任务**：用户按 `docs/R3_2_GOODS_CATALOG_REPORT.md` 第 4 节清单完成 R3.2（及 D-031 搜索统一）人工验收，并确认是否推送本地提交及进入 R3.3（会员档案完整优化）
 
 ---
 

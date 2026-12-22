@@ -15,7 +15,7 @@ public sealed class R31AuthAndPermissionsTests
     {
         var store = new AdminWorkspaceStateStore();
         var userState = new UserManagementPageState("cashier", 1, 2, 50);
-        var roleState = new RoleManagementPageState("CASHIER", "收银", 1, 1, 50);
+        var roleState = new RoleManagementPageState("CASHIER", 1, 1, 50);
 
         store.Set(AdminMenuTreeBuilder.KeySysUsers, userState);
         store.Set(AdminMenuTreeBuilder.KeySysRoles, roleState);
