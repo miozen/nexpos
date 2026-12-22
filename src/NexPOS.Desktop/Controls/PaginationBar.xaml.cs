@@ -54,6 +54,8 @@ public partial class PaginationBar : UserControl
         PrevButton.IsEnabled = CurrentPage > 1;
         NextButton.IsEnabled = CurrentPage < TotalPages;
         LastButton.IsEnabled = CurrentPage < TotalPages;
+        // D-033 / C-10：单页可完整展示时自动隐藏分页条，需分页时自动显示
+        Visibility = TotalPages > 1 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnFirstClick(object sender, RoutedEventArgs e) => NavigateTo(1);

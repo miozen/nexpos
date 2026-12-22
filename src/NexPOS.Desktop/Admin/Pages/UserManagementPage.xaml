@@ -5,50 +5,32 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="5" />
-
-        <!-- 全局统一模糊搜索栏（D-031 / UI-022） -->
-        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,8">
-            <WrapPanel VerticalAlignment="Center">
-                <controls:UnifiedSearchBox x:Name="KeywordBox" Width="280" Margin="0,0,12,0"
-                                           Placeholder="搜索登录账号 / 员工姓名..." />
-
-                <TextBlock Text="状态" Style="{StaticResource FieldLabelText}" Margin="0,0,8,0" />
-                <ComboBox x:Name="StatusCombo" Style="{StaticResource AppComboBox}" Width="120" Margin="0,0,12,0">
-                    <ComboBoxItem Content="全部状态" IsSelected="True" />
-                    <ComboBoxItem Content="仅启用" />
-                    <ComboBoxItem Content="仅停用" />
-                </ComboBox>
-
-                <Button x:Name="SearchButton" Content="搜索" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Click="OnSearchClick" />
-                <Button x:Name="ResetButton" Content="重置" Style="{StaticResource OutlineButton}" Click="OnResetClick" />
-            </WrapPanel>
-        </Border>
-
-        <!-- 操作工具栏 -->
-        <Border Grid.Row="2" Style="{StaticResource SurfaceCard}" Padding="12,8" Margin="0,0,0,8">
+        <!-- D-033 单行紧凑工具栏：左搜索与状态筛选、右「新增」「刷新」 -->
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
             <DockPanel LastChildFill="False">
                 <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
-                    <Button x:Name="AddButton" Content="新增员工" Style="{StaticResource SoftPrimaryButton}" Height="32" Margin="0,0,8,0" Click="OnAddClick" />
-                    <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Height="32" Click="OnRefreshClick" />
+                    <controls:UnifiedSearchBox x:Name="KeywordBox" Width="280" Margin="0,0,10,0"
+                                               Placeholder="搜索登录账号 / 员工姓名..." />
+                    <ComboBox x:Name="StatusCombo" Style="{StaticResource AppComboBox}" Width="116" Margin="0,0,8,0">
+                        <ComboBoxItem Content="全部状态" IsSelected="True" />
+                        <ComboBoxItem Content="仅启用" />
+                        <ComboBoxItem Content="仅停用" />
+                    </ComboBox>
+                    <Button x:Name="SearchButton" Content="搜索" Style="{StaticResource PrimaryButton}" Click="OnSearchClick" />
                 </WrapPanel>
-
-                <TextBlock DockPanel.Dock="Right"
-                           Text="R3.1 独立管理员会话 · 内置 admin 与最后一个启用管理员受保护"
-                           FontSize="12"
-                           Foreground="{StaticResource TextMutedBrush}"
-                           VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <Button x:Name="AddButton" Content="新增" Style="{StaticResource SoftPrimaryButton}" Margin="0,0,8,0" Click="OnAddClick" />
+                    <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
+                </StackPanel>
             </DockPanel>
         </Border>
 
         <!-- 员工账号虚拟化数据表格 -->
-        <Border Grid.Row="3" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6">
+        <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6">
             <Grid>
                 <DataGrid x:Name="UsersGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
                     <DataGrid.Columns>
@@ -84,7 +66,8 @@
             </Grid>
         </Border>
 
-        <!-- 公共分页组件（默认每页 50 条） -->
-        <controls:PaginationBar x:Name="Pager" Grid.Row="4" Margin="0,8,0,0" />
+        <!-- 智能分页条（单页自动隐藏） -->
+        <controls:PaginationBar x:Name="Pager" Grid.Row="2" Margin="0,8,0,0" />
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="3" />
     </Grid>
 </UserControl>

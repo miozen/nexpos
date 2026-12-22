@@ -22,7 +22,7 @@
                         Height="28" Padding="10,0" Margin="0,0,14,0" Click="OnLastClick" />
 
                 <TextBlock Text="每页" VerticalAlignment="Center" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,6,0" />
-                <ComboBox x:Name="PageSizeCombo" Width="88" Height="28" VerticalContentAlignment="Center"
+                <ComboBox x:Name="PageSizeCombo" Style="{StaticResource AppComboBox}" Width="96" Height="28"
                           SelectionChanged="OnPageSizeChanged" />
             </StackPanel>
 

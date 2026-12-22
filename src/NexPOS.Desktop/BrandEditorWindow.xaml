@@ -41,8 +41,16 @@
             <CheckBox Grid.Row="4" Grid.ColumnSpan="2" x:Name="CouponEnabledBox" Margin="0,12,0,6" FontSize="13"
                       Content="启用价 + 券双轨（绿叶模式：售价 = 会员价 + 券额）" />
 
-            <TextBlock Grid.Row="5" Grid.ColumnSpan="2" Text="开放会员等级（勾选后决定商品编辑弹窗的价格矩阵行，悬停可看内部编码）"
-                       FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,6" TextWrapping="Wrap" />
+            <DockPanel Grid.Row="5" Grid.ColumnSpan="2" Margin="0,8,0,6">
+                <TextBlock Text="开放会员等级（悬停可看内部编码）"
+                           FontSize="12" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                <StackPanel x:Name="LevelActionsPanel" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="Collapsed">
+                    <Button x:Name="QuickAddLevelButton" Content="+ 新增等级" Style="{StaticResource SoftPrimaryButton}"
+                            Height="26" Padding="8,0" FontSize="12" Margin="0,0,6,0" Click="OnQuickAddLevelClick" />
+                    <Button x:Name="ManageLevelsButton" Content="管理等级" Style="{StaticResource OutlineButton}"
+                            Height="26" Padding="8,0" FontSize="12" Click="OnManageLevelsClick" />
+                </StackPanel>
+            </DockPanel>
 
             <Border Grid.Row="6" Grid.ColumnSpan="2" Background="#FAFBFD" BorderBrush="{StaticResource BorderLightBrush}"
                     BorderThickness="1" CornerRadius="6" Padding="10,8" MaxHeight="170">

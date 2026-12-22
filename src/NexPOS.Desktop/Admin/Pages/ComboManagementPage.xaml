@@ -5,46 +5,32 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="5" />
-
-        <!-- 全局统一模糊搜索栏（D-031 / UI-022） -->
-        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,8">
-            <WrapPanel VerticalAlignment="Center">
-                <controls:UnifiedSearchBox x:Name="KeywordBox" Width="300" Margin="0,0,12,0"
-                                           Placeholder="搜索套餐条码 / 组合套餐名称 / 品牌..." />
-
-                <TextBlock Text="状态" Style="{StaticResource FieldLabelText}" Margin="0,0,6,0" />
-                <ComboBox x:Name="StatusCombo" Style="{StaticResource AppComboBox}" Width="110" Margin="0,0,12,0">
-                    <ComboBoxItem Content="全部状态" IsSelected="True" />
-                    <ComboBoxItem Content="在售" />
-                    <ComboBoxItem Content="停售" />
-                </ComboBox>
-
-                <Button x:Name="SearchButton" Content="搜索" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Click="OnSearchClick" />
-                <Button x:Name="ResetButton" Content="重置" Style="{StaticResource OutlineButton}" Click="OnResetClick" />
-            </WrapPanel>
-        </Border>
-
-        <!-- 操作工具栏 -->
-        <Border Grid.Row="2" Style="{StaticResource SurfaceCard}" Padding="12,8" Margin="0,0,0,8">
+        <!-- D-033 单行紧凑工具栏：左搜索与状态筛选、右「新增」「刷新」 -->
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
             <DockPanel LastChildFill="False">
                 <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
-                    <Button x:Name="AddComboButton" Content="新增套餐" Style="{StaticResource SoftPrimaryButton}" Height="32" Margin="0,0,8,0" Click="OnAddComboClick" />
-                    <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Height="32" Click="OnRefreshClick" />
+                    <controls:UnifiedSearchBox x:Name="KeywordBox" Width="300" Margin="0,0,10,0"
+                                               Placeholder="搜索套餐条码 / 组合套餐名称 / 品牌..." />
+                    <ComboBox x:Name="StatusCombo" Style="{StaticResource AppComboBox}" Width="110" Margin="0,0,8,0">
+                        <ComboBoxItem Content="全部状态" IsSelected="True" />
+                        <ComboBoxItem Content="在售" />
+                        <ComboBoxItem Content="停售" />
+                    </ComboBox>
+                    <Button x:Name="SearchButton" Content="搜索" Style="{StaticResource PrimaryButton}" Click="OnSearchClick" />
                 </WrapPanel>
-                <TextBlock DockPanel.Dock="Right" Text="套餐商品须在编辑弹窗中勾选“组合套餐”，并配置组合子品清单"
-                           FontSize="12" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <Button x:Name="AddComboButton" Content="新增" Style="{StaticResource SoftPrimaryButton}" Margin="0,0,8,0" Click="OnAddComboClick" />
+                    <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
+                </StackPanel>
             </DockPanel>
         </Border>
 
         <!-- 套餐数据表格 -->
-        <Border Grid.Row="3" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6">
+        <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6">
             <Grid>
                 <DataGrid x:Name="CombosGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
                     <DataGrid.Columns>
@@ -72,6 +58,7 @@
             </Grid>
         </Border>
 
-        <controls:PaginationBar x:Name="Pager" Grid.Row="4" Margin="0,8,0,0" />
+        <controls:PaginationBar x:Name="Pager" Grid.Row="2" Margin="0,8,0,0" />
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="3" />
     </Grid>
 </UserControl>

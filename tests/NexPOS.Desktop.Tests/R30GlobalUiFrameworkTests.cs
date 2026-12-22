@@ -179,6 +179,7 @@ public sealed class R30GlobalUiFrameworkTests
         Assert.True(colors.Contains("NavSelectedBrush"));
         Assert.True(controls.Contains("PrimaryButton"));
         Assert.True(controls.Contains("AppDataGrid"));
+        Assert.True(controls.Contains("AppComboBox"));
 
         var appResources = System.Windows.Application.Current!.Resources;
         appResources.MergedDictionaries.Add(colors);
@@ -186,9 +187,13 @@ public sealed class R30GlobalUiFrameworkTests
 
         var pager = new PaginationBar();
         Assert.Equal(50, pager.PageSize);
+        pager.Update(1, 50, 4);
+        Assert.Equal(1, pager.TotalPages);
+        Assert.Equal(Visibility.Collapsed, pager.Visibility);
         pager.Update(2, 50, 125);
         Assert.Equal(2, pager.CurrentPage);
         Assert.Equal(3, pager.TotalPages);
+        Assert.Equal(Visibility.Visible, pager.Visibility);
 
         var banner = new FeedbackBanner();
         banner.Show(FeedbackLevel.Success, "操作成功");

@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 using NexPOS.Application.Goods;
 using NexPOS.Application.System;
 using NexPOS.Desktop.Controls;
@@ -10,7 +9,8 @@ using NexPOS.Domain.System;
 namespace NexPOS.Desktop.Admin.Pages;
 
 /// <summary>
-/// R3.2 品牌管理与品牌会员等级双栏工作区页（D-021 / D-031 / D-032 方案 A）。
+/// R3.2 品牌管理单栏工作区页（D-021 / D-031 / D-032 / D-033）：
+/// 会员等级在品牌编辑弹窗内支持新增与管理，与 R3.9 字典管理共享 member_level 表联动。
 /// </summary>
 public partial class BrandManagementPage : UserControl, IAdminPage
 {
@@ -72,13 +72,13 @@ public partial class BrandManagementPage : UserControl, IAdminPage
 
     private void ApplyPermissions()
     {
-        SearchButton.IsEnabled = RefreshButton.IsEnabled = RefreshLevelButton.IsEnabled = CanView;
-        AddBrandButton.IsEnabled = AddLevelButton.IsEnabled = CanEdit;
+        SearchButton.IsEnabled = RefreshButton.IsEnabled = CanView;
+        AddBrandButton.IsEnabled = CanEdit;
     }
 
     private async Task LoadAsync()
     {
-        GridStateOverlay.ShowLoading("正在加载品牌与会员等级...");
+        GridStateOverlay.ShowLoading("正在加载品牌资料...");
         try
         {
             using (_session.BeginAdminScope())
@@ -88,26 +88,29 @@ public partial class BrandManagementPage : UserControl, IAdminPage
                 _allLevels = (await _goodsService.ListMemberLevelsAsync()).ToList();
             }
 
-            _levelNameMap = _allLevels.ToDictionary(
-                x => x.LevelCode,
-                x => x.DisplayName,
-                StringComparer.OrdinalIgnoreCase);
-
-            LevelsGrid.ItemsSource = _allLevels.Select(x => new LevelGridRow(x)).ToList();
+            RebuildLevelMap();
             BindBrands();
         }
         catch (BusinessException ex)
         {
             BrandsGrid.ItemsSource = Array.Empty<BrandGridRow>();
-            GridStateOverlay.ShowError("无法加载品牌档案", ex.Message, showRetry: true);
+            GridStateOverlay.ShowError("无法加载品牌资料", ex.Message, showRetry: true);
             FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
         }
         catch (Exception ex)
         {
             BrandsGrid.ItemsSource = Array.Empty<BrandGridRow>();
-            GridStateOverlay.ShowError("加载品牌档案失败", ex.Message, showRetry: true);
+            GridStateOverlay.ShowError("加载品牌资料失败", ex.Message, showRetry: true);
             FeedbackBar.Show(FeedbackLevel.Error, $"加载失败：{ex.Message}");
         }
+    }
+
+    private void RebuildLevelMap()
+    {
+        _levelNameMap = _allLevels.ToDictionary(
+            x => x.LevelCode,
+            x => x.DisplayName,
+            StringComparer.OrdinalIgnoreCase);
     }
 
     private void BindBrands()
@@ -140,7 +143,7 @@ public partial class BrandManagementPage : UserControl, IAdminPage
 
         if (rows.Count == 0)
         {
-            GridStateOverlay.ShowEmpty("暂无品牌数据", "点击“新增品牌”建立品牌档案及开放等级定价策略。");
+            GridStateOverlay.ShowEmpty("暂无品牌数据", "点击“新增”建立品牌档案及开放会员等级定价策略。");
         }
         else
         {
@@ -174,21 +177,48 @@ public partial class BrandManagementPage : UserControl, IAdminPage
         BindBrands();
     }
 
-    private void OnResetClick(object sender, RoutedEventArgs e)
-    {
-        KeywordBox.Text = string.Empty;
-        _currentPage = 1;
-        BindBrands();
-        FeedbackBar.Show(FeedbackLevel.Info, "已重置筛选条件。", autoHide: true);
-    }
-
     private void OnRefreshClick(object sender, RoutedEventArgs e) => _ = LoadAsync();
 
-    // ---------- 品牌管理 ----------
+    // ---------- 品牌编辑与等级联动 ----------
+
+    private async Task<(IReadOnlyList<MemberLevelView> Levels, string? AddedCode)> QuickAddLevelAsync(Window owner)
+    {
+        var levelEditor = new MemberLevelEditorWindow(null) { Owner = owner };
+        if (levelEditor.ShowDialog() != true)
+        {
+            return (_allLevels, null);
+        }
+
+        using (_session.BeginAdminScope())
+        {
+            await _goodsService.UpsertMemberLevelAsync(levelEditor.Request);
+            _allLevels = (await _goodsService.ListMemberLevelsAsync()).ToList();
+        }
+
+        RebuildLevelMap();
+        return (_allLevels, levelEditor.Request.LevelCode);
+    }
+
+    private async Task<IReadOnlyList<MemberLevelView>> ManageLevelsAsync(Window owner)
+    {
+        var dialog = new MemberLevelManageWindow(_goodsService, _session) { Owner = owner };
+        dialog.ShowDialog();
+        using (_session.BeginAdminScope())
+        {
+            _allLevels = (await _goodsService.ListMemberLevelsAsync()).ToList();
+        }
+
+        RebuildLevelMap();
+        BindBrands();
+        return _allLevels;
+    }
 
     private async void OnAddBrandClick(object sender, RoutedEventArgs e)
     {
-        var editor = new BrandEditorWindow(null, _allLevels) { Owner = Window.GetWindow(this) };
+        var editor = new BrandEditorWindow(null, _allLevels, QuickAddLevelAsync, ManageLevelsAsync)
+        {
+            Owner = Window.GetWindow(this)
+        };
         if (editor.ShowDialog() != true) return;
 
         await ExecuteScopedAsync(async () =>
@@ -208,7 +238,10 @@ public partial class BrandManagementPage : UserControl, IAdminPage
 
         if (sender is Button btn && btn.DataContext is BrandGridRow row)
         {
-            var editor = new BrandEditorWindow(row.Brand, _allLevels) { Owner = Window.GetWindow(this) };
+            var editor = new BrandEditorWindow(row.Brand, _allLevels, QuickAddLevelAsync, ManageLevelsAsync)
+            {
+                Owner = Window.GetWindow(this)
+            };
             if (editor.ShowDialog() != true) return;
 
             await ExecuteScopedAsync(async () =>
@@ -236,49 +269,6 @@ public partial class BrandManagementPage : UserControl, IAdminPage
         }
 
         await ExecuteScopedAsync(() => _goodsService.RemoveBrandAsync(row.Brand.Id), $"品牌「{row.Brand.Name}」已删除。");
-    }
-
-    // ---------- 品牌会员等级（行内编辑/删除，启停收口至编辑弹窗） ----------
-
-    private async void OnAddLevelClick(object sender, RoutedEventArgs e)
-    {
-        var editor = new MemberLevelEditorWindow(null) { Owner = Window.GetWindow(this) };
-        if (editor.ShowDialog() != true) return;
-        await ExecuteScopedAsync(() => _goodsService.UpsertMemberLevelAsync(editor.Request), "品牌会员等级已新增。");
-    }
-
-    private async void OnEditLevelRowClick(object sender, RoutedEventArgs e)
-    {
-        if (!CanEdit)
-        {
-            FeedbackBar.Show(FeedbackLevel.Warning, "当前账号没有编辑品牌会员等级的权限。", autoHide: true);
-            return;
-        }
-
-        if (sender is not Button btn || btn.DataContext is not LevelGridRow row) return;
-
-        var editor = new MemberLevelEditorWindow(row.Level) { Owner = Window.GetWindow(this) };
-        if (editor.ShowDialog() != true) return;
-        await ExecuteScopedAsync(() => _goodsService.UpsertMemberLevelAsync(editor.Request), $"品牌会员等级「{editor.Request.DisplayName}」已更新。");
-    }
-
-    private async void OnDeleteLevelRowClick(object sender, RoutedEventArgs e)
-    {
-        if (!CanEdit)
-        {
-            FeedbackBar.Show(FeedbackLevel.Warning, "当前账号没有删除品牌会员等级的权限。", autoHide: true);
-            return;
-        }
-
-        if (sender is not Button btn || btn.DataContext is not LevelGridRow row) return;
-
-        if (MessageBox.Show($"确认删除品牌会员等级「{row.Level.DisplayName}」吗？已被品牌开放或商品引用时将拒绝删除。", "删除确认",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
-        {
-            return;
-        }
-
-        await ExecuteScopedAsync(() => _goodsService.RemoveMemberLevelAsync(row.Level.Id), $"品牌会员等级「{row.Level.DisplayName}」已删除。");
     }
 
     private async Task ExecuteScopedAsync(Func<Task> action, string successMessage)
@@ -311,28 +301,5 @@ public partial class BrandManagementPage : UserControl, IAdminPage
         public int GoodsCount => Brand.GoodsCount;
         public string CouponModeText => Brand.CouponEnabled ? "开启" : "关闭";
         public string LevelNamesText { get; } = levelNamesText;
-    }
-
-    private sealed class LevelGridRow
-    {
-        private static readonly SolidColorBrush EnabledBg = new((Color)ColorConverter.ConvertFromString("#ECFDF5"));
-        private static readonly SolidColorBrush EnabledFg = new((Color)ColorConverter.ConvertFromString("#059669"));
-        private static readonly SolidColorBrush DisabledBg = new((Color)ColorConverter.ConvertFromString("#FEF2F2"));
-        private static readonly SolidColorBrush DisabledFg = new((Color)ColorConverter.ConvertFromString("#DC2626"));
-
-        public LevelGridRow(MemberLevelView level)
-        {
-            Level = level;
-            StatusText = level.Enabled ? "启用" : "停用";
-            StatusBackground = level.Enabled ? EnabledBg : DisabledBg;
-            StatusForeground = level.Enabled ? EnabledFg : DisabledFg;
-        }
-
-        public MemberLevelView Level { get; }
-        public string LevelCode => Level.LevelCode;
-        public string DisplayName => Level.DisplayName;
-        public string StatusText { get; }
-        public Brush StatusBackground { get; }
-        public Brush StatusForeground { get; }
     }
 }

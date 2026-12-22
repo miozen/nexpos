@@ -5,48 +5,31 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="4" />
-
-        <!-- 全局统一模糊搜索栏（D-031 / UI-022） -->
-        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,8">
-            <WrapPanel VerticalAlignment="Center">
-                <controls:UnifiedSearchBox x:Name="KeywordBox" Width="300" Margin="0,0,12,0"
-                                           Placeholder="搜索角色编码 / 角色名称 / 描述..." />
-
-                <TextBlock Text="状态" Style="{StaticResource FieldLabelText}" Margin="0,0,8,0" />
-                <ComboBox x:Name="StatusCombo" Style="{StaticResource AppComboBox}" Width="120" Margin="0,0,12,0">
-                    <ComboBoxItem Content="全部状态" IsSelected="True" />
-                    <ComboBoxItem Content="仅启用" />
-                    <ComboBoxItem Content="仅停用" />
-                </ComboBox>
-
-                <Button x:Name="SearchButton" Content="搜索" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Click="OnSearchClick" />
-                <Button x:Name="ResetButton" Content="重置" Style="{StaticResource OutlineButton}" Click="OnResetClick" />
-            </WrapPanel>
-        </Border>
-
-        <!-- 操作工具栏 -->
-        <Border Grid.Row="2" Style="{StaticResource SurfaceCard}" Padding="12,8" Margin="0,0,0,8">
+        <!-- D-033 单行紧凑工具栏：左搜索与状态筛选、右「新增」「刷新」 -->
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
             <DockPanel LastChildFill="False">
                 <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
-                    <Button x:Name="AddRoleButton" Content="新增角色" Style="{StaticResource SoftPrimaryButton}" Height="32" Margin="0,0,8,0" Click="OnAddRoleClick" />
-                    <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Height="32" Click="OnRefreshClick" />
+                    <controls:UnifiedSearchBox x:Name="KeywordBox" Width="300" Margin="0,0,10,0"
+                                               Placeholder="搜索角色编码 / 角色名称 / 描述..." />
+                    <ComboBox x:Name="StatusCombo" Style="{StaticResource AppComboBox}" Width="116" Margin="0,0,8,0">
+                        <ComboBoxItem Content="全部状态" IsSelected="True" />
+                        <ComboBoxItem Content="仅启用" />
+                        <ComboBoxItem Content="仅停用" />
+                    </ComboBox>
+                    <Button x:Name="SearchButton" Content="搜索" Style="{StaticResource PrimaryButton}" Click="OnSearchClick" />
                 </WrapPanel>
-                <TextBlock DockPanel.Dock="Right"
-                           Text="单店保留唯一内置 ADMIN 角色（D-017），权限变更在重新登录后生效"
-                           FontSize="12"
-                           Foreground="{StaticResource TextMutedBrush}"
-                           VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <Button x:Name="AddRoleButton" Content="新增" Style="{StaticResource SoftPrimaryButton}" Margin="0,0,8,0" Click="OnAddRoleClick" />
+                    <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
+                </StackPanel>
             </DockPanel>
         </Border>
 
         <!-- 左侧角色列表 + 右侧权限配置面板 -->
-        <Grid Grid.Row="3">
+        <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="58*" />
                 <ColumnDefinition Width="10" />
@@ -151,5 +134,7 @@
                 </Grid>
             </Border>
         </Grid>
+
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="2" />
     </Grid>
 </UserControl>

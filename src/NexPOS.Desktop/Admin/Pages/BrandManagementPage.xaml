@@ -3,124 +3,58 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
     <Grid>
-        <!-- 方案 A（D-032 / UI-023）：左右双栏独立卡片，品牌搜索框放入左栏卡片内部，两栏操作统一置顶 -->
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="62*" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="38*" />
-            </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
-            <!-- 左栏：品牌管理 -->
-            <Border Grid.Column="0" Style="{StaticResource SurfaceCard}" Padding="0">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
+        <!-- D-033 单行紧凑工具栏：左搜索、右「新增」「刷新」，取消独立重置按钮 -->
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
+            <DockPanel LastChildFill="False">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <controls:UnifiedSearchBox x:Name="KeywordBox" Width="320" Margin="0,0,8,0"
+                                               Placeholder="搜索品牌名称 / 描述 / 开放会员等级..." />
+                    <Button x:Name="SearchButton" Content="搜索" Style="{StaticResource PrimaryButton}" Click="OnSearchClick" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <Button x:Name="AddBrandButton" Content="新增" Style="{StaticResource SoftPrimaryButton}" Margin="0,0,8,0" Click="OnAddBrandClick" />
+                    <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
 
-                    <!-- 左栏顶部标题与操作栏 -->
-                    <Border BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,0,0,1" Padding="14,10">
-                        <DockPanel>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
-                                <Border Width="4" Height="16" CornerRadius="2" Background="{StaticResource BrandPrimaryBrush}" Margin="0,0,8,0" />
-                                <TextBlock Text="品牌管理" Style="{StaticResource SectionTitleText}" FontSize="15" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <Button x:Name="AddBrandButton" Content="新增品牌" Style="{StaticResource SoftPrimaryButton}" Height="30" Padding="12,0" Margin="0,0,8,0" Click="OnAddBrandClick" />
-                                <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Height="30" Padding="10,0" Click="OnRefreshClick" />
-                            </StackPanel>
-                        </DockPanel>
-                    </Border>
+        <!-- 单栏全宽品牌表格 -->
+        <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6">
+            <Grid>
+                <DataGrid x:Name="BrandsGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="品牌名称" Binding="{Binding Name}" Width="140" />
+                        <DataGridTextColumn Header="描述" Binding="{Binding Description}" Width="*" />
+                        <DataGridTextColumn Header="商品数" Binding="{Binding GoodsCount}" Width="86" />
+                        <DataGridTextColumn Header="价+券" Binding="{Binding CouponModeText}" Width="80" />
+                        <DataGridTextColumn Header="开放等级" Binding="{Binding LevelNamesText}" Width="240" />
+                        <DataGridTemplateColumn Header="操作" Width="116">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="编辑" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,0,12,0" Click="OnEditRowClick" />
+                                        <Button Content="删除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnDeleteRowClick" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
 
-                    <!-- 品牌专属统一模糊搜索条（方案 A：与作用对象同框） -->
-                    <Border Grid.Row="1" Background="#FAFBFD" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,0,0,1" Padding="12,8">
-                        <WrapPanel VerticalAlignment="Center">
-                            <controls:UnifiedSearchBox x:Name="KeywordBox" Width="280" Margin="0,0,8,0"
-                                                       Placeholder="搜索品牌名称 / 描述 / 开放会员等级..." />
-                            <Button x:Name="SearchButton" Content="搜索" Style="{StaticResource PrimaryButton}" Height="32" Margin="0,0,6,0" Click="OnSearchClick" />
-                            <Button x:Name="ResetButton" Content="重置" Style="{StaticResource OutlineButton}" Height="32" Click="OnResetClick" />
-                        </WrapPanel>
-                    </Border>
+                <controls:StateOverlay x:Name="GridStateOverlay" />
+            </Grid>
+        </Border>
 
-                    <DataGrid x:Name="BrandsGrid" Grid.Row="2" Style="{StaticResource AppDataGrid}" BorderThickness="0">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="品牌名称" Binding="{Binding Name}" Width="110" />
-                            <DataGridTextColumn Header="描述" Binding="{Binding Description}" Width="*" />
-                            <DataGridTextColumn Header="商品数" Binding="{Binding GoodsCount}" Width="66" />
-                            <DataGridTextColumn Header="价+券" Binding="{Binding CouponModeText}" Width="62" />
-                            <DataGridTextColumn Header="开放等级" Binding="{Binding LevelNamesText}" Width="175" />
-                            <DataGridTemplateColumn Header="操作" Width="100">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Content="编辑" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,0,10,0" Click="OnEditRowClick" />
-                                            <Button Content="删除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnDeleteRowClick" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                        </DataGrid.Columns>
-                    </DataGrid>
+        <!-- 智能分页条（单页自动隐藏） -->
+        <controls:PaginationBar x:Name="Pager" Grid.Row="2" Margin="0,8,0,0" />
 
-                    <controls:StateOverlay x:Name="GridStateOverlay" Grid.Row="2" />
-                    <controls:PaginationBar x:Name="Pager" Grid.Row="3" />
-                </Grid>
-            </Border>
-
-            <!-- 右栏：品牌会员等级（与左栏统一操作布局：顶部仅新增/刷新，行内统一编辑/删除） -->
-            <Border Grid.Column="2" Style="{StaticResource SurfaceCard}" Padding="0">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-
-                    <Border BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,0,0,1" Padding="14,10">
-                        <DockPanel>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
-                                <Border Width="4" Height="16" CornerRadius="2" Background="{StaticResource BrandSecondaryBrush}" Margin="0,0,8,0" />
-                                <TextBlock Text="品牌会员等级" Style="{StaticResource SectionTitleText}" FontSize="15" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <Button x:Name="AddLevelButton" Content="新增等级" Style="{StaticResource SoftPrimaryButton}" Height="30" Padding="12,0" Margin="0,0,8,0" Click="OnAddLevelClick" />
-                                <Button x:Name="RefreshLevelButton" Content="刷新" Style="{StaticResource OutlineButton}" Height="30" Padding="10,0" Click="OnRefreshClick" />
-                            </StackPanel>
-                        </DockPanel>
-                    </Border>
-
-                    <DataGrid x:Name="LevelsGrid" Grid.Row="1" Style="{StaticResource AppDataGrid}" BorderThickness="0">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="等级名称" Binding="{Binding DisplayName}" Width="*" />
-                            <DataGridTextColumn Header="内部等级码" Binding="{Binding LevelCode}" Width="96" />
-                            <DataGridTemplateColumn Header="状态" Width="66">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <Border CornerRadius="10" Padding="7,2" HorizontalAlignment="Left" Background="{Binding StatusBackground}">
-                                            <TextBlock Text="{Binding StatusText}" FontSize="12" FontWeight="SemiBold" Foreground="{Binding StatusForeground}" />
-                                        </Border>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="操作" Width="94">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Content="编辑" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,0,10,0" Click="OnEditLevelRowClick" />
-                                            <Button Content="删除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnDeleteLevelRowClick" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </Grid>
-            </Border>
-        </Grid>
-
-        <!-- 顶部浮动提醒条（不占用布局高度） -->
-        <controls:FeedbackBanner x:Name="FeedbackBar" />
+        <!-- 顶部浮动提醒条 -->
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="3" />
     </Grid>
 </UserControl>
