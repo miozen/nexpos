@@ -96,8 +96,7 @@ public partial class GoodsManagementPage : UserControl, IAdminPage
     private void ApplyPermissions()
     {
         SearchButton.IsEnabled = RefreshButton.IsEnabled = CanView;
-        AddProductButton.IsEnabled = EditProductButton.IsEnabled = ToggleProductButton.IsEnabled =
-            DeleteProductButton.IsEnabled = ComboItemsButton.IsEnabled =
+        AddProductButton.IsEnabled =
             AddCategoryButton.IsEnabled = EditCategoryButton.IsEnabled = DeleteCategoryButton.IsEnabled = CanEdit;
     }
 
@@ -502,14 +501,14 @@ public partial class GoodsManagementPage : UserControl, IAdminPage
             StatusBackground = onSale ? SaleBg : OffBg;
             StatusForeground = onSale ? SaleFg : OffFg;
             ToggleText = onSale ? "下架" : "上架";
-            ComboBadge = product.IsCombo ? "套餐" : "—";
+            ComboBadge = product.IsCombo ? "套餐" : string.Empty;
         }
 
         public ProductView Product { get; }
         public string Barcode => Product.Barcode;
         public string Name => Product.Name;
-        public string BrandName => string.IsNullOrWhiteSpace(Product.BrandName) ? "—" : Product.BrandName;
-        public string CategoryName => string.IsNullOrWhiteSpace(Product.CategoryName) ? "—" : Product.CategoryName;
+        public string BrandName => string.IsNullOrWhiteSpace(Product.BrandName) ? string.Empty : Product.BrandName;
+        public string CategoryName => string.IsNullOrWhiteSpace(Product.CategoryName) ? string.Empty : Product.CategoryName;
         public decimal SalePrice => Product.SalePrice;
         public decimal PurchasePrice => Product.PurchasePrice;
         public decimal Stock => Product.Stock;

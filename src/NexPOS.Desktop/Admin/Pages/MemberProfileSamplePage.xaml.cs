@@ -96,8 +96,6 @@ public partial class MemberProfileSamplePage : UserControl, IAdminPage
         SearchButton.IsEnabled = RefreshButton.IsEnabled = CanView;
         TemplateButton.IsEnabled = ExportButton.IsEnabled = CanView;
         AddButton.IsEnabled = ImportButton.IsEnabled = CanAdd;
-        EditButton.IsEnabled = CanEdit;
-        DeleteButton.IsEnabled = CanDelete;
     }
 
     private async Task LoadInitialAsync()

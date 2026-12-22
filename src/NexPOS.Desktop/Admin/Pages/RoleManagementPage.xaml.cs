@@ -89,7 +89,7 @@ public partial class RoleManagementPage : UserControl, IAdminPage
     private void ApplyPermissions()
     {
         SearchButton.IsEnabled = RefreshButton.IsEnabled = CanView;
-        AddRoleButton.IsEnabled = EditRoleButton.IsEnabled = ToggleRoleButton.IsEnabled = DeleteRoleButton.IsEnabled = CanEdit;
+        AddRoleButton.IsEnabled = CanEdit;
     }
 
     private async Task LoadRolesAsync(long? reselectRoleId = null)
@@ -555,7 +555,7 @@ public partial class RoleManagementPage : UserControl, IAdminPage
             Role = role;
             RoleCode = role.RoleCode;
             RoleName = role.RoleName;
-            Description = string.IsNullOrWhiteSpace(role.Description) ? "—" : role.Description;
+            Description = string.IsNullOrWhiteSpace(role.Description) ? string.Empty : role.Description;
             StatusText = role.Enabled ? "启用" : "停用";
             StatusBackground = role.Enabled ? EnabledBg : DisabledBg;
             StatusForeground = role.Enabled ? EnabledFg : DisabledFg;

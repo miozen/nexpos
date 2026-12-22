@@ -83,8 +83,7 @@ public partial class UserManagementPage : UserControl, IAdminPage
     private void ApplyPermissions()
     {
         SearchButton.IsEnabled = RefreshButton.IsEnabled = CanView;
-        AddButton.IsEnabled = EditButton.IsEnabled = ToggleButton.IsEnabled = CanEdit;
-        ResetPasswordButton.IsEnabled = CanResetPassword;
+        AddButton.IsEnabled = CanEdit;
     }
 
     private async Task LoadUsersAsync()

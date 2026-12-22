@@ -35,10 +35,7 @@
         <Border Grid.Row="2" Style="{StaticResource SurfaceCard}" Padding="12,8" Margin="0,0,0,8">
             <DockPanel LastChildFill="False">
                 <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
-                    <Button x:Name="AddButton" Content="新增" Style="{StaticResource SoftPrimaryButton}" Height="32" Margin="0,0,8,0" Click="OnAddClick" />
-                    <Button x:Name="EditButton" Content="修改" Style="{StaticResource SoftWarningButton}" Height="32" Margin="0,0,8,0" Click="OnEditClick" />
-                    <Button x:Name="ToggleButton" Content="停用 / 启用" Style="{StaticResource OutlineButton}" Height="32" Margin="0,0,8,0" Click="OnToggleClick" />
-                    <Button x:Name="ResetPasswordButton" Content="重置密码" Style="{StaticResource SoftDangerButton}" Height="32" Margin="0,0,12,0" Click="OnResetPasswordClick" />
+                    <Button x:Name="AddButton" Content="新增员工" Style="{StaticResource SoftPrimaryButton}" Height="32" Margin="0,0,8,0" Click="OnAddClick" />
                     <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Height="32" Click="OnRefreshClick" />
                 </WrapPanel>
 
@@ -73,7 +70,7 @@
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button Content="修改" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,0,10,0" Click="OnEditRowClick" />
+                                        <Button Content="编辑" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,0,10,0" Click="OnEditRowClick" />
                                         <Button Content="{Binding ToggleActionText}" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource WarningBrush}" Margin="0,0,10,0" Click="OnToggleRowClick" />
                                         <Button Content="重置密码" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnResetRowClick" />
                                     </StackPanel>

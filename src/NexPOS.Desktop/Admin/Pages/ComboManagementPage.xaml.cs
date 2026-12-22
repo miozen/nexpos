@@ -76,7 +76,7 @@ public partial class ComboManagementPage : UserControl, IAdminPage
     private void ApplyPermissions()
     {
         SearchButton.IsEnabled = RefreshButton.IsEnabled = CanView;
-        AddComboButton.IsEnabled = EditComboButton.IsEnabled = ConfigItemsButton.IsEnabled = DeleteComboButton.IsEnabled = CanEdit;
+        AddComboButton.IsEnabled = CanEdit;
     }
 
     private async Task LoadAsync()
@@ -309,7 +309,7 @@ public partial class ComboManagementPage : UserControl, IAdminPage
         public ProductView Product { get; } = product;
         public string Barcode => Product.Barcode;
         public string Name => Product.Name;
-        public string BrandName => string.IsNullOrWhiteSpace(Product.BrandName) ? "—" : Product.BrandName;
+        public string BrandName => string.IsNullOrWhiteSpace(Product.BrandName) ? string.Empty : Product.BrandName;
         public decimal SalePrice => Product.SalePrice;
         public decimal Stock => Product.Stock;
         public string StatusText => string.Equals(Product.Status, Domain.Goods.Product.StatusSale, StringComparison.OrdinalIgnoreCase) ? "在售" : "停售";

@@ -36,9 +36,6 @@
             <DockPanel LastChildFill="False">
                 <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
                     <Button x:Name="AddComboButton" Content="新增套餐" Style="{StaticResource SoftPrimaryButton}" Height="32" Margin="0,0,8,0" Click="OnAddComboClick" />
-                    <Button x:Name="EditComboButton" Content="修改套餐" Style="{StaticResource SoftWarningButton}" Height="32" Margin="0,0,8,0" Click="OnEditComboClick" />
-                    <Button x:Name="ConfigItemsButton" Content="配置组合子品" Style="{StaticResource SoftSuccessButton}" Height="32" Margin="0,0,8,0" Click="OnConfigItemsClick" />
-                    <Button x:Name="DeleteComboButton" Content="删除" Style="{StaticResource SoftDangerButton}" Height="32" Margin="0,0,12,0" Click="OnDeleteComboClick" />
                     <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Height="32" Click="OnRefreshClick" />
                 </WrapPanel>
                 <TextBlock DockPanel.Dock="Right" Text="套餐商品须在编辑弹窗中勾选“组合套餐”，并配置组合子品清单"
@@ -62,7 +59,7 @@
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <Button Content="配置子品" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource SuccessBrush}" Margin="0,0,8,0" Click="OnConfigRowClick" />
-                                        <Button Content="修改" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,0,8,0" Click="OnEditRowClick" />
+                                        <Button Content="编辑" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,0,8,0" Click="OnEditRowClick" />
                                         <Button Content="删除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnDeleteRowClick" />
                                     </StackPanel>
                                 </DataTemplate>

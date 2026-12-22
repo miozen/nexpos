@@ -2,7 +2,7 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2026-12-22（D-031 全局统一模糊搜索契约落地并完成 R3.1 搜索统一；R3.2 商品资料、品牌定价策略/等级字典与套餐管理工作区页实施、测试与发布完成，等待用户人工验收）
+**快照时间**：2026-12-22（D-032/UI-023 全局术语与行内编辑/双栏布局契约落地，品牌管理方案 A 双栏与全部 6 页后台工作区已统一收口，等待用户 R3.2 人工验收）
 **当前阶段**：`R3_2_READY_FOR_USER_ACCEPTANCE` — D-031/UI-022 已形成全局契约，R3.2 三页整合与 180/180 自动化测试通过，等待人工验收，未经确认不进入 R3.3
 **当前分支与提交**：`feature/ui-first-migration`；R2/R3.0 已推送至 `origin`；R3.1（`c380e32`）与本轮 D-031/R3.2 提交保留在本地，待验收后统一推送
 **远端状态**：`origin` 为 `ssh://git@ssh.github.com/miozen/nexpos.git`（SSH over 443）

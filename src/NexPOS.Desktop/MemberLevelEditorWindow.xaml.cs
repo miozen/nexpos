@@ -12,7 +12,7 @@ public partial class MemberLevelEditorWindow : Window
     {
         InitializeComponent();
         _original = original;
-        TitleText.Text = original is null ? "新增会员等级" : $"编辑会员等级：{original.LevelCode}";
+        TitleText.Text = original is null ? "新增品牌会员等级" : $"编辑品牌会员等级：{original.DisplayName}";
         if (original is not null)
         {
             LevelCodeBox.Text = original.LevelCode;

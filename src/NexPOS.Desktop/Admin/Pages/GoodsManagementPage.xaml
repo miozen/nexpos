@@ -91,10 +91,6 @@
                 <DockPanel LastChildFill="False">
                     <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
                         <Button x:Name="AddProductButton" Content="新增商品" Style="{StaticResource SoftPrimaryButton}" Height="32" Margin="0,0,8,0" Click="OnAddProductClick" />
-                        <Button x:Name="EditProductButton" Content="修改 / 价格矩阵" Style="{StaticResource SoftWarningButton}" Height="32" Margin="0,0,8,0" Click="OnEditProductClick" />
-                        <Button x:Name="ToggleProductButton" Content="上下架" Style="{StaticResource OutlineButton}" Height="32" Margin="0,0,8,0" Click="OnToggleProductClick" />
-                        <Button x:Name="DeleteProductButton" Content="删除" Style="{StaticResource SoftDangerButton}" Height="32" Margin="0,0,8,0" Click="OnDeleteProductClick" />
-                        <Button x:Name="ComboItemsButton" Content="套餐子品" Style="{StaticResource OutlineButton}" Height="32" Margin="0,0,8,0" Click="OnComboItemsClick" />
                         <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Height="32" Click="OnRefreshClick" />
                     </WrapPanel>
                     <TextBlock DockPanel.Dock="Right" Text="支持按品牌开放等级动态维护 SKU 价格矩阵与绿叶价+券联动"
@@ -129,7 +125,7 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Content="修改" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,0,8,0" Click="OnEditRowClick" />
+                                            <Button Content="编辑" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,0,8,0" Click="OnEditRowClick" />
                                             <Button Content="{Binding ToggleText}" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource WarningBrush}" Margin="0,0,8,0" Click="OnToggleRowClick" />
                                             <Button Content="删除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnDeleteRowClick" />
                                         </StackPanel>
