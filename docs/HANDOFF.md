@@ -2,11 +2,11 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2026-12-22（D-033 五项 UI 精简与联动改造全部落地，构建、180/180 测试、自包含发布与实机截图核验通过，提交 R3.2 人工验收）
-**当前阶段**：`R3_2_READY_FOR_USER_ACCEPTANCE` — R0~R3.0 已验收通过；R3.1 与 R3.2（含 D-031 统一搜索、D-032 术语与行内编辑契约、D-033 五项 UI 精简与品牌等级联动改造）已全部实施并验证通过，等待用户人工验收后方可进入 R3.3（会员档案）
-**当前分支与提交**：当前位于 `dev`（本地新增 D-033 实施提交，最新 SHA 以 `git log -1 --format=%H` 为准；暂未推送，待用户验收或明确指示后推送）；历史基线标签 `baseline/wanxiang-pos-pre-rename` 仍保留在 `81d2797`
-**代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **180/180 通过**（Domain 72 / Desktop 58 / Integration 50，`Category!=RealBackup`，含 `PaginationBar` 智能显隐与 `AppComboBox` STA 断言）；`win-x64` 自包含发布位于 `D:\30_Data\WanxiangPOS-Dev\test\r32-nexpos-publish\NexPOS.exe`；8 张实机截图位于 `D:\30_Data\WanxiangPOS-Dev\test\r32-captures-20261222\`；旧版只读参考仓位于 `D:\20_Projects\money-pos`（严格只读）
-**下一步**：等待用户按 `docs/R3_2_GOODS_CATALOG_REPORT.md` 完成 **R3.2 人工验收**；验收通过并获授权后再启动 **R3.3（会员档案完整整合）**。
+**快照时间**：2026-12-22（R3.2 人工验收未通过，待下一轮/接力机按用户反馈继续调整，已同步推送 `dev`）
+**当前阶段**：`R3_2_ACCEPTANCE_REJECTED_NEEDS_ADJUSTMENT` — R0~R3.0 已验收通过；R3.1 与 R3.2（含 D-031 / D-032 / D-033 五项 UI 精简代码，提交 `3b11dee`）已完成构建与 180/180 自动化测试，但**用户明确反馈 R3.2 尚未验收通过、仍需继续调整**；禁止自动进入 R3.3（会员档案）
+**当前分支与提交**：当前位于 `dev`（已推送至 `origin/dev`，`ssh://git@ssh.github.com/miozen/nexpos.git`；最新 SHA 以 `git log -1 --format=%H` 为准）；历史基线标签 `baseline/wanxiang-pos-pre-rename` 仍保留在 `81d2797`
+**代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **180/180 通过**（Domain 72 / Desktop 58 / Integration 50，`Category!=RealBackup`）；最新 `win-x64` 自包含发布位于 `D:\30_Data\WanxiangPOS-Dev\test\r32-nexpos-publish\NexPOS.exe`；旧版只读参考仓位于 `D:\20_Projects\money-pos`（严格只读）
+**接力机首项任务**：等待用户说明 R3.2 具体的 UI 或交互调整意见（不擅自修改代码、不跳过 R3.2 进入 R3.3）；收到具体调整项后再实施、验证并重新提交 R3.2 人工验收。
 
 ---
 
