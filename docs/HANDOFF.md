@@ -2,12 +2,12 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2026-12-22（R3.0 收银台顶部菜单图标、流水号/时间双行排布及右下角倒圆角按钮已按原图对齐并重新发布，等待用户 R3.0 人工 UI 验收）
-**当前阶段**：`R2_COMPLETED / R3_0_READY_FOR_USER_ACCEPTANCE` — R2 规划已收口，R3.0 全局 UI 框架已构建、测试、发布并完成实机截图与基线采集；等待用户实际操作验收，未经确认不进入 R3.1
-**当前分支与提交**：`feature/ui-first-migration`；R0/R1 既有成果（`dev@81d2797`、标签 `baseline/wanxiang-pos-pre-rename`、`feature/ui-first-migration@a671d23`）已正常推送至 `origin`；本轮新增本地提交（R2 文档 `1be0d58` + R3.0 实施提交）仅保留在本地，暂不推送
+**快照时间**：2026-12-22（R3.0 验收通过并已推送；R3.1 登录认证与后台权限实施、测试与发布完成，等待用户人工验收）
+**当前阶段**：`R3_1_READY_FOR_USER_ACCEPTANCE` — R3.1 后台用户管理/角色管理工作区页、管理员本人改密及星云弹窗统一已完成，等待人工验收，未经确认不进入 R3.2
+**当前分支与提交**：`feature/ui-first-migration`；R2/R3.0 提交（`a671d23..d290c07`）已推送至 `origin`；R3.1 提交仅保留在本地，待验收后推送
 **远端状态**：`origin` 为 `ssh://git@ssh.github.com/miozen/nexpos.git`（SSH over 443）
-**R3.0 验证**：Release 编译 0 警告 0 错误；全量测试 **174/174 通过**（Domain 72 / Desktop 53 / Integration 49，`Category!=RealBackup`）；`win-x64` 自包含发布至 `D:\30_Data\WanxiangPOS-Dev\test\r30-nexpos-publish\NexPOS.exe`；隔离冒烟退出码 0；实测冷启动至登录 2386ms、登录至收银台 532ms、后台切页 120ms、WorkingSet 173.5MB，登录/收银/后台会员档案 3 张实际截图已生成
-**下一候选任务**：用户按 `docs/R3_0_UI_FRAMEWORK_REPORT.md` 第 8 节 15 项清单进行 R3.0 人工 UI 验收并反馈调整意见；验收通过并获授权后再推送 R2/R3.0 提交并进入 R3.1
+**R3.1 验证**：Release 编译 0 警告 0 错误；全量测试 **177/177 通过**（Domain 72 / Desktop 55 / Integration 50，`Category!=RealBackup`）；`win-x64` 自包含发布至 `D:\30_Data\WanxiangPOS-Dev\test\r31-nexpos-publish\NexPOS.exe`；隔离冒烟退出码 0，已实机捕获 `04-admin-users.png` 与 `05-admin-roles.png`
+**下一候选任务**：用户按 `docs/R3_1_AUTH_PERMISSIONS_REPORT.md` 第 4 节清单完成 R3.1 人工验收并确认是否推送及进入 R3.2（商品资料与价格矩阵）
 
 ---
 

@@ -540,13 +540,19 @@ public partial class App : System.Windows.Application
         await WaitForUiIdleAsync(450);
         CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "03-admin-member-profile.png"));
 
-        // 4. Measure page switch time
+        // 4. Capture R3.1 User & Role management pages + measure page switch time
         var switchWatch = Stopwatch.StartNew();
-        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeyGoodsList);
-        await WaitForUiIdleAsync(100);
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeySysUsers);
+        await WaitForUiIdleAsync(300);
+        CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "04-admin-users.png"));
+
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeySysRoles);
+        await WaitForUiIdleAsync(300);
+        CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "05-admin-roles.png"));
+
         _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeyMemberProfile);
-        await WaitForUiIdleAsync(100);
-        var pageSwitchMs = switchWatch.ElapsedMilliseconds / 2;
+        await WaitForUiIdleAsync(150);
+        var pageSwitchMs = switchWatch.ElapsedMilliseconds / 3;
 
         // 5. Verify admin logout releases admin session while cashier remains intact
         _adminWindow.Close();

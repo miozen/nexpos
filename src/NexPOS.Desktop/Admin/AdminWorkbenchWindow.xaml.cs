@@ -235,22 +235,10 @@ public partial class AdminWorkbenchWindow : Window
                     () => OpenScopedDialog(() => new InventoryManagementWindow(_inventoryService, _session))),
 
             AdminMenuTreeBuilder.KeySysUsers =>
-                new UnmigratedModulePage(
-                    node.Key,
-                    node.Title,
-                    node.PlannedStage,
-                    "员工账号管理将在 R3.1 复验并整合进后台工作区。当前可在独立管理员会话下打开已有用户管理窗口。",
-                    "打开用户管理窗口（管理员会话）",
-                    () => OpenScopedDialog(() => new UserManagementWindow(_userService, _session))),
+                new UserManagementPage(_userService, _session, _stateStore),
 
             AdminMenuTreeBuilder.KeySysRoles =>
-                new UnmigratedModulePage(
-                    node.Key,
-                    node.Title,
-                    node.PlannedStage,
-                    "角色权限管理将在 R3.1 复验并整合进后台工作区。当前可在独立管理员会话下打开已有角色管理窗口。",
-                    "打开角色管理窗口（管理员会话）",
-                    () => OpenScopedDialog(() => new RoleManagementWindow(_roleService, _session))),
+                new RoleManagementPage(_roleService, _session, _stateStore),
 
             AdminMenuTreeBuilder.KeySysCustomerDisplay or AdminMenuTreeBuilder.KeySysPrintConfig or AdminMenuTreeBuilder.KeySysStrategy =>
                 new UnmigratedModulePage(
@@ -310,6 +298,27 @@ public partial class AdminWorkbenchWindow : Window
         SidebarColumn.Width = new GridLength(_isSidebarCollapsed ? 54 : 220);
         BrandTextPanel.Visibility = _isSidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
         SidebarFooter.Visibility = _isSidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void OnChangeAdminPasswordClick(object sender, RoutedEventArgs e)
+    {
+        var admin = _session.AdminUser;
+        if (admin is null)
+        {
+            return;
+        }
+
+        using (_session.BeginAdminScope())
+        {
+            var dialog = new ChangePasswordWindow(_authService, admin.Id, forced: false)
+            {
+                Owner = this
+            };
+            if (dialog.ShowDialog() == true)
+            {
+                MessageBox.Show("管理员密码已修改，下次登录请使用新密码。", "修改密码", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
     }
 
     private void OnExitAdminClick(object sender, RoutedEventArgs e)

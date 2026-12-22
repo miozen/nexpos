@@ -46,6 +46,19 @@ public sealed record MemberProfilePageState(
     string OrderBy,
     string OrderDirection);
 
+public sealed record UserManagementPageState(
+    string Keyword,
+    int StatusFilterIndex,
+    int Page,
+    int PageSize);
+
+public sealed record RoleManagementPageState(
+    string CodeKeyword,
+    string NameKeyword,
+    int StatusFilterIndex,
+    int Page,
+    int PageSize);
+
 /// <summary>
 /// 后台左侧多级树形导航节点（支持一级 / 二级 / 三级菜单及同时展开，UI-008 / R2-001）。
 /// </summary>
