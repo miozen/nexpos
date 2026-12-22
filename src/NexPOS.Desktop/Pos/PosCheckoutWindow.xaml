@@ -19,7 +19,7 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd"
                                 Background="{TemplateBinding Background}"
-                                CornerRadius="10"
+                                CornerRadius="8"
                                 Padding="6">
                             <ContentPresenter HorizontalAlignment="Center"
                                               VerticalAlignment="Center"
@@ -230,7 +230,7 @@
         </Border>
 
         <!-- ===== 底部控制台（旧版 BottomConsole：会员区 24% + 扫码/金额区 54% + 按钮区 22%） ===== -->
-        <Border Grid.Row="3" Background="{StaticResource PosDarkSurfaceBrush}" Margin="10,0,10,10" CornerRadius="8" Padding="10">
+        <Border Grid.Row="3" Background="{StaticResource PosDarkSurfaceBrush}" Margin="10,0,10,10" CornerRadius="10" Padding="10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="24*" />
@@ -239,7 +239,7 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- 会员信息区 -->
-                <Border Background="{StaticResource PosDarkCardBrush}" BorderBrush="{StaticResource PosDarkBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,8,0">
+                <Border Background="{StaticResource PosDarkCardBrush}" BorderBrush="{StaticResource PosDarkBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,8,0">
                     <Grid>
                         <StackPanel x:Name="MemberPanel">
                             <DockPanel Margin="0,0,0,8" HorizontalAlignment="Left">
@@ -298,7 +298,7 @@
                 </Border>
 
                 <!-- 流水号/时间/扫码框/金额区 -->
-                <Border Grid.Column="1" Background="{StaticResource PosDarkCardBrush}" BorderBrush="{StaticResource PosDarkBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,8,0">
+                <Border Grid.Column="1" Background="{StaticResource PosDarkCardBrush}" BorderBrush="{StaticResource PosDarkBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,8,0">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
