@@ -5,63 +5,62 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Margin="0,0,0,8" />
-
         <!-- 全局统一模糊搜索栏（D-031 / UI-022） -->
-        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,8">
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
             <WrapPanel VerticalAlignment="Center">
-                <controls:UnifiedSearchBox x:Name="KeywordBox" Width="300" Margin="0,0,12,0"
-                                           Placeholder="搜索品牌名称 / 描述 / 开放等级..." />
+                <controls:UnifiedSearchBox x:Name="KeywordBox" Width="320" Margin="0,0,12,0"
+                                           Placeholder="搜索品牌名称 / 描述 / 开放会员等级..." />
                 <Button x:Name="SearchButton" Content="搜索" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Click="OnSearchClick" />
                 <Button x:Name="ResetButton" Content="重置" Style="{StaticResource OutlineButton}" Click="OnResetClick" />
             </WrapPanel>
         </Border>
 
-        <!-- 操作工具栏 -->
-        <Border Grid.Row="2" Style="{StaticResource SurfaceCard}" Padding="12,8" Margin="0,0,0,8">
-            <DockPanel LastChildFill="False">
-                <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
-                    <Button x:Name="AddBrandButton" Content="新增品牌" Style="{StaticResource SoftPrimaryButton}" Height="32" Margin="0,0,8,0" Click="OnAddBrandClick" />
-                    <Button x:Name="EditBrandButton" Content="修改 / 定价策略" Style="{StaticResource SoftWarningButton}" Height="32" Margin="0,0,8,0" Click="OnEditBrandClick" />
-                    <Button x:Name="DeleteBrandButton" Content="删除" Style="{StaticResource SoftDangerButton}" Height="32" Margin="0,0,12,0" Click="OnDeleteBrandClick" />
-                    <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Height="32" Click="OnRefreshClick" />
-                </WrapPanel>
-                <TextBlock DockPanel.Dock="Right" Text="右侧同步维护会员等级字典（D-021），供品牌定价策略与商品价格矩阵复用"
-                           FontSize="12" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
-            </DockPanel>
-        </Border>
-
-        <!-- 左：品牌档案列表 / 右：会员等级字典维护 -->
-        <Grid Grid.Row="3">
+        <!-- 左右双栏独立工作区：左「品牌管理」 / 右「品牌会员等级」，按钮统一置顶 -->
+        <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="62*" />
-                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="12" />
                 <ColumnDefinition Width="38*" />
             </Grid.ColumnDefinitions>
 
-            <Border Grid.Column="0" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6">
+            <!-- 左栏：品牌管理 -->
+            <Border Grid.Column="0" Style="{StaticResource SurfaceCard}" Padding="0">
                 <Grid>
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <DataGrid x:Name="BrandsGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
+
+                    <!-- 左栏顶部标题与操作栏 -->
+                    <Border BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,0,0,1" Padding="14,10">
+                        <DockPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
+                                <Border Width="4" Height="16" CornerRadius="2" Background="{StaticResource BrandPrimaryBrush}" Margin="0,0,8,0" />
+                                <TextBlock Text="品牌管理" Style="{StaticResource SectionTitleText}" FontSize="15" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Button x:Name="AddBrandButton" Content="新增品牌" Style="{StaticResource SoftPrimaryButton}" Height="30" Padding="12,0" Margin="0,0,8,0" Click="OnAddBrandClick" />
+                                <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Height="30" Padding="10,0" Click="OnRefreshClick" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <DataGrid x:Name="BrandsGrid" Grid.Row="1" Style="{StaticResource AppDataGrid}" BorderThickness="0">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="品牌名称" Binding="{Binding Name}" Width="120" />
+                            <DataGridTextColumn Header="品牌名称" Binding="{Binding Name}" Width="110" />
                             <DataGridTextColumn Header="描述" Binding="{Binding Description}" Width="*" />
-                            <DataGridTextColumn Header="商品数" Binding="{Binding GoodsCount}" Width="72" />
-                            <DataGridTextColumn Header="价+券" Binding="{Binding CouponModeText}" Width="66" />
-                            <DataGridTextColumn Header="开放等级" Binding="{Binding LevelCodesText}" Width="160" />
-                            <DataGridTemplateColumn Header="操作" Width="130">
+                            <DataGridTextColumn Header="商品数" Binding="{Binding GoodsCount}" Width="68" />
+                            <DataGridTextColumn Header="价+券" Binding="{Binding CouponModeText}" Width="64" />
+                            <DataGridTextColumn Header="开放等级" Binding="{Binding LevelNamesText}" Width="180" />
+                            <DataGridTemplateColumn Header="操作" Width="120">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Content="定价策略" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource WarningBrush}" Margin="0,0,8,0" Click="OnEditRowClick" />
+                                            <Button Content="定价策略" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource WarningBrush}" Margin="0,0,10,0" Click="OnEditRowClick" />
                                             <Button Content="删除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnDeleteRowClick" />
                                         </StackPanel>
                                     </DataTemplate>
@@ -69,35 +68,48 @@
                             </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <controls:StateOverlay x:Name="GridStateOverlay" Grid.Row="0" />
-                    <controls:PaginationBar x:Name="Pager" Grid.Row="1" />
+
+                    <controls:StateOverlay x:Name="GridStateOverlay" Grid.Row="1" />
+                    <controls:PaginationBar x:Name="Pager" Grid.Row="2" />
                 </Grid>
             </Border>
 
-            <!-- 右侧：会员等级字典（D-021） -->
-            <Border Grid.Column="2" Style="{StaticResource SurfaceCard}" Padding="12">
+            <!-- 右栏：品牌会员等级 -->
+            <Border Grid.Column="2" Style="{StaticResource SurfaceCard}" Padding="0">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <TextBlock Text="会员等级字典" Style="{StaticResource SectionTitleText}" FontSize="15" Margin="0,0,0,8" />
-                    <DataGrid x:Name="LevelsGrid" Grid.Row="1" Style="{StaticResource AppDataGrid}">
+
+                    <!-- 右栏顶部标题与操作栏（与左栏顶部对齐） -->
+                    <Border BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,0,0,1" Padding="14,10">
+                        <DockPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
+                                <Border Width="4" Height="16" CornerRadius="2" Background="{StaticResource BrandSecondaryBrush}" Margin="0,0,8,0" />
+                                <TextBlock Text="品牌会员等级" Style="{StaticResource SectionTitleText}" FontSize="15" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Button x:Name="AddLevelButton" Content="新增等级" Style="{StaticResource SoftPrimaryButton}" Height="30" Padding="10,0" Margin="0,0,6,0" Click="OnAddLevelClick" />
+                                <Button x:Name="EditLevelButton" Content="修改" Style="{StaticResource OutlineButton}" Height="30" Padding="8,0" Margin="0,0,6,0" Click="OnEditLevelClick" />
+                                <Button x:Name="ToggleLevelButton" Content="启停" Style="{StaticResource OutlineButton}" Height="30" Padding="8,0" Margin="0,0,6,0" Click="OnToggleLevelClick" />
+                                <Button x:Name="DeleteLevelButton" Content="删除" Style="{StaticResource SoftDangerButton}" Height="30" Padding="8,0" Click="OnDeleteLevelClick" />
+                            </WrapPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <DataGrid x:Name="LevelsGrid" Grid.Row="1" Style="{StaticResource AppDataGrid}" BorderThickness="0">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="等级码" Binding="{Binding LevelCode}" Width="100" />
-                            <DataGridTextColumn Header="名称" Binding="{Binding DisplayName}" Width="*" />
-                            <DataGridTextColumn Header="状态" Binding="{Binding StatusText}" Width="60" />
+                            <DataGridTextColumn Header="等级名称" Binding="{Binding DisplayName}" Width="*" />
+                            <DataGridTextColumn Header="内部等级码" Binding="{Binding LevelCode}" Width="105" />
+                            <DataGridTextColumn Header="状态" Binding="{Binding StatusText}" Width="62" />
                         </DataGrid.Columns>
                     </DataGrid>
-                    <WrapPanel Grid.Row="2" Margin="0,10,0,0">
-                        <Button x:Name="AddLevelButton" Content="新增等级" Style="{StaticResource SoftPrimaryButton}" Height="30" Padding="10,0" Margin="0,0,6,0" Click="OnAddLevelClick" />
-                        <Button x:Name="EditLevelButton" Content="修改" Style="{StaticResource OutlineButton}" Height="30" Padding="10,0" Margin="0,0,6,0" Click="OnEditLevelClick" />
-                        <Button x:Name="ToggleLevelButton" Content="启停" Style="{StaticResource OutlineButton}" Height="30" Padding="10,0" Margin="0,0,6,0" Click="OnToggleLevelClick" />
-                        <Button x:Name="DeleteLevelButton" Content="删除" Style="{StaticResource SoftDangerButton}" Height="30" Padding="10,0" Click="OnDeleteLevelClick" />
-                    </WrapPanel>
                 </Grid>
             </Border>
         </Grid>
+
+        <!-- 顶部浮动提醒条（不占用布局高度） -->
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="2" />
     </Grid>
 </UserControl>

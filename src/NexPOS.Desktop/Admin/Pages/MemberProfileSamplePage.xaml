@@ -13,7 +13,7 @@
         </Grid.RowDefinitions>
 
         <!-- 非阻塞反馈条（UI-020） -->
-        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Margin="0,0,0,8" />
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="6" />
 
         <!-- 全局统一模糊搜索栏（D-031 / UI-022） -->
         <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,8">

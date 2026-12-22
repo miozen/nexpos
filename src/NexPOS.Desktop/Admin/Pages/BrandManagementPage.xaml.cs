@@ -9,7 +9,7 @@ using NexPOS.Domain.System;
 namespace NexPOS.Desktop.Admin.Pages;
 
 /// <summary>
-/// R3.2 品牌档案与定价策略 + 会员等级字典维护工作区页（D-021 / D-031）。
+/// R3.2 品牌管理与品牌会员等级双栏工作区页（D-021 / D-031）。
 /// </summary>
 public partial class BrandManagementPage : UserControl, IAdminPage
 {
@@ -19,6 +19,7 @@ public partial class BrandManagementPage : UserControl, IAdminPage
 
     private List<ProductBrandView> _allBrands = [];
     private List<MemberLevelView> _allLevels = [];
+    private Dictionary<string, string> _levelNameMap = new(StringComparer.OrdinalIgnoreCase);
     private int _currentPage = 1;
     private int _pageSize = 50;
 
@@ -71,7 +72,7 @@ public partial class BrandManagementPage : UserControl, IAdminPage
     private void ApplyPermissions()
     {
         SearchButton.IsEnabled = RefreshButton.IsEnabled = CanView;
-        AddBrandButton.IsEnabled = EditBrandButton.IsEnabled = DeleteBrandButton.IsEnabled =
+        AddBrandButton.IsEnabled =
             AddLevelButton.IsEnabled = EditLevelButton.IsEnabled = ToggleLevelButton.IsEnabled = DeleteLevelButton.IsEnabled = CanEdit;
     }
 
@@ -86,6 +87,11 @@ public partial class BrandManagementPage : UserControl, IAdminPage
                 _allBrands = catalog.Brands.ToList();
                 _allLevels = (await _goodsService.ListMemberLevelsAsync()).ToList();
             }
+
+            _levelNameMap = _allLevels.ToDictionary(
+                x => x.LevelCode,
+                x => x.DisplayName,
+                StringComparer.OrdinalIgnoreCase);
 
             LevelsGrid.ItemsSource = _allLevels.Select(x => new LevelGridRow(x)).ToList();
             BindBrands();
@@ -107,13 +113,15 @@ public partial class BrandManagementPage : UserControl, IAdminPage
     private void BindBrands()
     {
         var kw = KeywordBox.Text.Trim();
-        IEnumerable<ProductBrandView> query = _allBrands;
+        var mapped = _allBrands.Select(b => new BrandGridRow(b, FormatOpenLevelNames(b.LevelCodes))).ToList();
+        IEnumerable<BrandGridRow> query = mapped;
         if (!string.IsNullOrWhiteSpace(kw))
         {
             query = query.Where(x =>
                 x.Name.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
-                (!string.IsNullOrWhiteSpace(x.Description) && x.Description.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
-                (!string.IsNullOrWhiteSpace(x.LevelCodes) && x.LevelCodes.Contains(kw, StringComparison.OrdinalIgnoreCase)));
+                x.Description.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                x.LevelNamesText.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(x.Brand.LevelCodes) && x.Brand.LevelCodes.Contains(kw, StringComparison.OrdinalIgnoreCase)));
         }
 
         var filtered = query.ToList();
@@ -124,7 +132,6 @@ public partial class BrandManagementPage : UserControl, IAdminPage
         var rows = filtered
             .Skip((_currentPage - 1) * _pageSize)
             .Take(_pageSize)
-            .Select(x => new BrandGridRow(x))
             .ToList();
 
         BrandsGrid.ItemsSource = rows;
@@ -139,6 +146,19 @@ public partial class BrandManagementPage : UserControl, IAdminPage
         {
             GridStateOverlay.Hide();
         }
+    }
+
+    private string FormatOpenLevelNames(string? levelCodes)
+    {
+        if (string.IsNullOrWhiteSpace(levelCodes))
+        {
+            return string.Empty;
+        }
+
+        var parts = levelCodes
+            .Split([',', '，', ';', '；'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(code => _levelNameMap.TryGetValue(code, out var displayName) ? displayName : code);
+        return string.Join("、", parts);
     }
 
     private void OnPageChanged(int page, int pageSize)
@@ -176,17 +196,6 @@ public partial class BrandManagementPage : UserControl, IAdminPage
         }, "品牌及定价策略已新增。");
     }
 
-    private async void OnEditBrandClick(object sender, RoutedEventArgs e)
-    {
-        if (BrandsGrid.SelectedItem is not BrandGridRow row)
-        {
-            FeedbackBar.Show(FeedbackLevel.Warning, "请先选择要修改的品牌。", autoHide: true);
-            return;
-        }
-
-        await EditBrandAsync(row.Brand);
-    }
-
     private async void OnEditRowClick(object sender, RoutedEventArgs e)
     {
         if (sender is Button btn && btn.DataContext is BrandGridRow row)
@@ -205,17 +214,6 @@ public partial class BrandManagementPage : UserControl, IAdminPage
             await _goodsService.UpdateBrandAsync(brand.Id, editor.UpdateRequest);
             await _goodsService.SetBrandPricingAsync(brand.Id, editor.PricingRequest);
         }, $"品牌「{brand.Name}」及定价策略已更新。");
-    }
-
-    private async void OnDeleteBrandClick(object sender, RoutedEventArgs e)
-    {
-        if (BrandsGrid.SelectedItem is not BrandGridRow row)
-        {
-            FeedbackBar.Show(FeedbackLevel.Warning, "请先选择要删除的品牌。", autoHide: true);
-            return;
-        }
-
-        await DeleteBrandAsync(row.Brand);
     }
 
     private async void OnDeleteRowClick(object sender, RoutedEventArgs e)
@@ -237,7 +235,7 @@ public partial class BrandManagementPage : UserControl, IAdminPage
         await ExecuteScopedAsync(() => _goodsService.RemoveBrandAsync(brand.Id), $"品牌「{brand.Name}」已删除。");
     }
 
-    // ---------- 会员等级字典 ----------
+    // ---------- 品牌会员等级 ----------
 
     private async void OnAddLevelClick(object sender, RoutedEventArgs e)
     {
@@ -280,13 +278,13 @@ public partial class BrandManagementPage : UserControl, IAdminPage
             return;
         }
 
-        if (MessageBox.Show($"确认删除会员等级「{row.Level.LevelCode}」吗？已被品牌开放或商品引用时将拒绝删除。", "删除确认",
+        if (MessageBox.Show($"确认删除会员等级「{row.Level.DisplayName}」吗？已被品牌开放或商品引用时将拒绝删除。", "删除确认",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
         {
             return;
         }
 
-        await ExecuteScopedAsync(() => _goodsService.RemoveMemberLevelAsync(row.Level.Id), $"会员等级「{row.Level.LevelCode}」已删除。");
+        await ExecuteScopedAsync(() => _goodsService.RemoveMemberLevelAsync(row.Level.Id), $"会员等级「{row.Level.DisplayName}」已删除。");
     }
 
     private async Task ExecuteScopedAsync(Func<Task> action, string successMessage)
@@ -311,14 +309,14 @@ public partial class BrandManagementPage : UserControl, IAdminPage
         }
     }
 
-    private sealed class BrandGridRow(ProductBrandView brand)
+    private sealed class BrandGridRow(ProductBrandView brand, string levelNamesText)
     {
         public ProductBrandView Brand { get; } = brand;
         public string Name => Brand.Name;
-        public string Description => string.IsNullOrWhiteSpace(Brand.Description) ? "—" : Brand.Description;
+        public string Description => string.IsNullOrWhiteSpace(Brand.Description) ? string.Empty : Brand.Description;
         public int GoodsCount => Brand.GoodsCount;
         public string CouponModeText => Brand.CouponEnabled ? "开启" : "关闭";
-        public string LevelCodesText => string.IsNullOrWhiteSpace(Brand.LevelCodes) ? "—" : Brand.LevelCodes;
+        public string LevelNamesText { get; } = levelNamesText;
     }
 
     private sealed class LevelGridRow(MemberLevelView level)
