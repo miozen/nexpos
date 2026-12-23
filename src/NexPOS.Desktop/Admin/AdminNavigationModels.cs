@@ -351,9 +351,9 @@ public static class AdminMenuTreeBuilder
         members.Children.Add(Leaf(KeyMemberRank, "会员排行", "首页 / 会员管理 / 会员排行", "R3.3", true, memberPerms));
         members.Children.Add(Leaf(KeyMemberLog, "资金流水", "首页 / 会员管理 / 资金流水", "R3.3", true, memberPerms));
         members.Children.Add(Leaf(KeyMemberStatus, "会员状态", "首页 / 会员管理 / 会员状态", "R3.3", true, memberPerms));
-        members.Children.Add(Leaf(KeyMemberBenefits, "会员权益", "首页 / 会员管理 / 会员权益", "R3.6", false, memberPerms));
-        members.Children.Add(Leaf(KeyBenefitTiers, "权益档位管理", "首页 / 会员管理 / 权益档位管理", "R3.6", false, memberPerms));
-        members.Children.Add(Leaf(KeyAmountPackages, "金额权益包管理", "首页 / 会员管理 / 金额权益包管理", "R3.6", false, memberPerms));
+        members.Children.Add(Leaf(KeyMemberBenefits, "会员权益", "首页 / 会员管理 / 会员权益", "R3.6", true, memberPerms));
+        members.Children.Add(Leaf(KeyBenefitTiers, "权益档位管理", "首页 / 会员管理 / 权益档位管理", "R3.6", true, memberPerms));
+        members.Children.Add(Leaf(KeyAmountPackages, "金额权益包管理", "首页 / 会员管理 / 金额权益包管理", "R3.6", true, memberPerms));
 
         var goods = new AdminMenuNode
         {

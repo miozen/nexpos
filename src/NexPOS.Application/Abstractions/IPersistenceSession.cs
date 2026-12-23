@@ -168,6 +168,49 @@ public interface IPersistenceSession : IAsyncDisposable
     Task<List<ProductCombo>> ListCombosByGoodsIdsAsync(IReadOnlyCollection<long> comboGoodsIds, CancellationToken ct = default);
     /// <summary>批量按主键查询商品快照（用于扣/回库后读取最新库存）。</summary>
     Task<List<Product>> FindProductsByIdsAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default);
+
+    // R3.6 会员资产与复杂权益
+    Task<RechargeOrder?> FindRechargeOrderByNoAsync(string orderNo, CancellationToken ct = default);
+    Task AddRechargeOrderAsync(RechargeOrder order, CancellationToken ct = default);
+    Task<List<MemberCoupon>> ListMemberCouponsBySourceOrderNoAsync(string sourceOrderNo, CancellationToken ct = default);
+    Task<List<MemberCoupon>> ListUnusedMemberCouponsByRuleAsync(long memberId, long ruleId, int take, CancellationToken ct = default);
+
+    Task<List<CouponRule>> ListCouponRulesAsync(CancellationToken ct = default);
+    Task<CouponRule?> FindCouponRuleByIdAsync(long id, CancellationToken ct = default);
+    Task AddCouponRuleAsync(CouponRule rule, CancellationToken ct = default);
+
+    Task<List<BrandBenefitTier>> ListBrandBenefitTiersAsync(CancellationToken ct = default);
+    Task<BrandBenefitTier?> FindBrandBenefitTierByIdAsync(long id, CancellationToken ct = default);
+    Task AddBrandBenefitTierAsync(BrandBenefitTier tier, CancellationToken ct = default);
+    Task RemoveBrandBenefitTierAsync(BrandBenefitTier tier, CancellationToken ct = default);
+
+    Task<List<BrandAmountPackage>> ListBrandAmountPackagesAsync(CancellationToken ct = default);
+    Task<BrandAmountPackage?> FindBrandAmountPackageByIdAsync(long id, CancellationToken ct = default);
+    Task AddBrandAmountPackageAsync(BrandAmountPackage pkg, CancellationToken ct = default);
+    Task RemoveBrandAmountPackageAsync(BrandAmountPackage pkg, CancellationToken ct = default);
+
+    Task<MemberQuantityRight?> FindMemberQuantityRightByIdAsync(long id, CancellationToken ct = default);
+    Task<MemberQuantityRight?> FindMemberQuantityRightByRequestNoAsync(string requestNo, CancellationToken ct = default);
+    Task AddMemberQuantityRightAsync(MemberQuantityRight right, CancellationToken ct = default);
+    Task AddMemberQuantityRightLogAsync(MemberQuantityRightLog log, CancellationToken ct = default);
+    Task<List<MemberQuantityRightLog>> ListMemberQuantityRightLogsAsync(long rightId, CancellationToken ct = default);
+    Task<MemberQuantityPickup?> FindMemberQuantityPickupByIdAsync(long id, CancellationToken ct = default);
+    Task<List<MemberQuantityPickup>> ListMemberQuantityPickupsAsync(long? rightId = null, CancellationToken ct = default);
+    Task AddMemberQuantityPickupAsync(MemberQuantityPickup pickup, CancellationToken ct = default);
+
+    Task<MemberAmountRight?> FindMemberAmountRightByIdAsync(long id, CancellationToken ct = default);
+    Task<MemberAmountRight?> FindMemberAmountRightByRequestNoAsync(string requestNo, CancellationToken ct = default);
+    Task AddMemberAmountRightAsync(MemberAmountRight right, CancellationToken ct = default);
+    Task AddMemberAmountRightLogAsync(MemberAmountRightLog log, CancellationToken ct = default);
+    Task<List<MemberAmountRightLog>> ListMemberAmountRightLogsAsync(long rightId, CancellationToken ct = default);
+    Task<MemberAmountPickup?> FindMemberAmountPickupByIdAsync(long id, CancellationToken ct = default);
+    Task<List<MemberAmountPickup>> ListMemberAmountPickupsAsync(long? rightId = null, CancellationToken ct = default);
+    Task AddMemberAmountPickupAsync(MemberAmountPickup pickup, CancellationToken ct = default);
+
+    Task<MemberTargetPlan?> FindMemberTargetPlanByIdAsync(long id, CancellationToken ct = default);
+    Task AddMemberTargetPlanAsync(MemberTargetPlan plan, CancellationToken ct = default);
+    Task AddMemberTargetProgressLogAsync(MemberTargetProgressLog log, CancellationToken ct = default);
+    Task<List<MemberTargetProgressLog>> ListMemberTargetProgressLogsAsync(long planId, CancellationToken ct = default);
 }
 
 /// <summary>

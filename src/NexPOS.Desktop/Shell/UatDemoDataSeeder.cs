@@ -23,6 +23,7 @@ public static class UatDemoDataSeeder
         var goodsService = services.GetRequiredService<GoodsManagementService>();
         var inventoryService = services.GetRequiredService<InventoryManagementService>();
         var memberService = services.GetRequiredService<MemberManagementService>();
+        var assetService = services.GetRequiredService<MemberAssetBenefitService>();
         var roleService = services.GetRequiredService<RoleManagementService>();
         var userService = services.GetRequiredService<UserManagementService>();
 
@@ -53,6 +54,7 @@ public static class UatDemoDataSeeder
                 await SeedCashierAccountAsync(roleService, userService, logger);
                 await SeedGoodsAndInventoryAsync(goodsService, inventoryService, logger);
                 await SeedMembersAsync(memberService, goodsService, logger);
+                await SeedMemberAssetsAndBenefitsAsync(assetService, memberService, goodsService, logger);
             }
         }
         finally
@@ -227,5 +229,92 @@ public static class UatDemoDataSeeder
         await memberService.UpsertAsync(new MemberUpsertRequest(null, "孙嘉禾", "MEMBER", "13500135005", "", "", "", "", 0m, "新客建档", hgLevels));
 
         logger.LogInformation("UAT 预置 5 位演示会员档案完成。");
+    }
+
+    private static async Task SeedMemberAssetsAndBenefitsAsync(
+        MemberAssetBenefitService assetService,
+        MemberManagementService memberService,
+        GoodsManagementService goodsService,
+        ILogger logger)
+    {
+        var rules = await assetService.ListCouponRulesAsync();
+        long rule100Id;
+        if (rules.Count == 0)
+        {
+            var r1 = await assetService.CreateCouponRuleAsync("满100减10通用满减券", 100m, 10m, 365, "UAT 默认满减券规则");
+            await assetService.CreateCouponRuleAsync("满200减25专享满减券", 200m, 25m, 365, "UAT 高阶满减券规则");
+            rule100Id = r1.Id;
+        }
+        else
+        {
+            rule100Id = rules[0].Id;
+        }
+
+        var catalog = await goodsService.GetCatalogAsync();
+        var lyBrand = catalog.Brands.FirstOrDefault(b => b.Name == "绿叶") ?? catalog.Brands.FirstOrDefault();
+        var wyBrand = catalog.Brands.FirstOrDefault(b => b.Name == "宛伊") ?? lyBrand;
+        if (lyBrand is null || wyBrand is null) return;
+
+        var tiers = await assetService.ListBenefitTiersAsync();
+        if (tiers.Count == 0)
+        {
+            await assetService.SaveBenefitTierAsync(new SaveBenefitTierRequest(
+                null, lyBrand.Id, NexPOS.Domain.Members.BrandBenefitTier.TypeQuantity,
+                "绿叶洗护10件囤货卡", 10m, 0m, 260m, null, true, 10, "随时分批到店提货"));
+            await assetService.SaveBenefitTierAsync(new SaveBenefitTierRequest(
+                null, wyBrand.Id, NexPOS.Domain.Members.BrandBenefitTier.TypeTarget,
+                "宛伊累计满1000晋升钻石", 0m, 1000m, 0m, "WY-ZS", true, 20, "累计达标自动升级"));
+        }
+
+        var packages = await assetService.ListAmountPackagesAsync();
+        if (packages.Count == 0)
+        {
+            await assetService.SaveAmountPackageAsync(new SaveAmountPackageRequest(
+                null, wyBrand.Id, "宛伊1000元尊享提货包", 1000m, 880m, true, 10, "实付880享1000提货额度"));
+            await assetService.SaveAmountPackageAsync(new SaveAmountPackageRequest(
+                null, lyBrand.Id, "绿叶500元家庭提货包", 500m, 450m, true, 20, "实付450享500提货额度"));
+        }
+
+        var members = await memberService.ListMembersAsync(new MemberQuery(null, null, null, null, 1, 10));
+        var lin = members.Items.FirstOrDefault(m => m.Name == "林清韵") ?? members.Items.FirstOrDefault();
+        var zhou = members.Items.FirstOrDefault(m => m.Name == "周明轩") ?? lin;
+        if (lin is null) return;
+
+        // 幂等补齐初始充值（仅当余额与会员券均为 0 时）
+        if (lin.Balance == 0m && lin.Coupon == 0m)
+        {
+            await assetService.RechargeAsync(new MemberRechargeRequest(lin.Id, "BALANCE", 500m, GiftCoupon: 200m, RealAmount: 500m, Remark: "UAT 演示充值余额+赠券", OperatorName: "admin"));
+            await assetService.RechargeAsync(new MemberRechargeRequest(lin.Id, "VOUCHER", 0m, RuleId: rule100Id, Quantity: 3, Remark: "UAT 演示发放满减券", OperatorName: "admin"));
+        }
+
+        if (zhou is not null && zhou.Id != lin.Id && zhou.Balance == 0m && zhou.Coupon == 0m)
+        {
+            await assetService.RechargeAsync(new MemberRechargeRequest(zhou.Id, "COUPON", 300m, RealAmount: 280m, Remark: "UAT 演示直充会员券", OperatorName: "admin"));
+        }
+
+        // 幂等补齐三类示例权益
+        var qtyRights = await assetService.ListQuantityRightsAsync();
+        if (qtyRights.Count == 0)
+        {
+            await assetService.PurchaseQuantityRightAsync(new PurchaseQuantityRightRequest(
+                lin.Id, lyBrand.Id, null, "绿叶洗护10件囤货卡", null, 10m, 260m, 260m, "UAT-QR-001", "UAT 示例数量权益", "admin"));
+        }
+
+        var amtRights = await assetService.ListAmountRightsAsync();
+        if (amtRights.Count == 0)
+        {
+            await assetService.PurchaseAmountRightAsync(new PurchaseAmountRightRequest(
+                lin.Id, wyBrand.Id, null, "宛伊1000元尊享提货包", 1000m, 880m, 880m, "UAT-AR-001", "UAT 示例金额权益包", "admin"));
+        }
+
+        var plans = await assetService.ListTargetPlansAsync();
+        if (plans.Count == 0 && zhou is not null)
+        {
+            var planId = await assetService.CreateTargetPlanAsync(new CreateTargetPlanRequest(
+                zhou.Id, wyBrand.Id, null, "宛伊累计满1000晋升钻石", 1000m, "WY-ZS", "UAT 示例目标升级计划", "admin"));
+            await assetService.RecordTargetContributionAsync(new RecordTargetContributionRequest(planId, 420m, "UAT-INIT-001", "初始消费进度", "admin"));
+        }
+
+        logger.LogInformation("UAT 预置 R3.6 满减券规则、权益档位、金额权益包与初始充值/权益记录完成。");
     }
 }

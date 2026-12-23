@@ -41,6 +41,7 @@ public static class InfrastructureServiceCollectionExtensions
             options.UseSqlite(
                 $"Data Source={storage.DatabasePath};Pooling=True;",
                 sqlite => sqlite.MigrationsAssembly(typeof(WanxiangDbContext).Assembly.FullName));
+            options.ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));
             options.AddInterceptors(interceptor);
         });
 
@@ -58,6 +59,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<GoodsManagementService>();
         services.AddSingleton<InventoryManagementService>();
         services.AddSingleton<MemberManagementService>();
+        services.AddSingleton<MemberAssetBenefitService>();
         services.AddSingleton<PosCashierService>();
         services.AddSingleton<OrderRefundService>();
         services.AddSingleton<OrderQueryService>();

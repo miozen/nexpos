@@ -1,0 +1,120 @@
+<Window x:Class="NexPOS.Desktop.Members.MemberBenefitActionWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="会员权益业务办理"
+        Width="520"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource SurfaceCanvasBrush}">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border x:Name="HeaderCard" Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="14,10" Margin="0,0,0,12" Visibility="Collapsed">
+            <StackPanel>
+                <TextBlock x:Name="HeaderTitleText" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                <TextBlock x:Name="HeaderSubText" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="16,14">
+            <StackPanel x:Name="FormPanel">
+                <!-- 会员选择 -->
+                <Grid x:Name="MemberRow" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="选择会员 *" Style="{StaticResource FieldLabelText}" />
+                    <ComboBox x:Name="MemberCombo" Grid.Column="1" Style="{StaticResource AppComboBox}" DisplayMemberPath="DisplayText" />
+                </Grid>
+
+                <!-- 品牌选择 -->
+                <Grid x:Name="BrandRow" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="所属品牌 *" Style="{StaticResource FieldLabelText}" />
+                    <ComboBox x:Name="BrandCombo" Grid.Column="1" Style="{StaticResource AppComboBox}" DisplayMemberPath="Name" SelectionChanged="OnBrandChanged" />
+                </Grid>
+
+                <!-- 档位 / 权益包选择 -->
+                <Grid x:Name="TemplateRow" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="TemplateLabel" Text="权益档位" Style="{StaticResource FieldLabelText}" />
+                    <ComboBox x:Name="TemplateCombo" Grid.Column="1" Style="{StaticResource AppComboBox}" DisplayMemberPath="DisplayText" SelectionChanged="OnTemplateChanged" />
+                </Grid>
+
+                <!-- 提货商品选择 -->
+                <Grid x:Name="GoodsRow" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="提货商品 *" Style="{StaticResource FieldLabelText}" />
+                    <ComboBox x:Name="GoodsCombo" Grid.Column="1" Style="{StaticResource AppComboBox}" DisplayMemberPath="DisplayText" SelectionChanged="OnGoodsChanged" />
+                </Grid>
+
+                <!-- 名称 / 计划名 -->
+                <Grid x:Name="NameRow" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="NameLabel" Text="权益名称 *" Style="{StaticResource FieldLabelText}" />
+                    <TextBox x:Name="NameBox" Grid.Column="1" Style="{StaticResource AppTextBox}" />
+                </Grid>
+
+                <!-- 数量 / 金额主数值 -->
+                <Grid x:Name="PrimaryValueRow" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="84" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="PrimaryLabel" Text="数量 *" Style="{StaticResource FieldLabelText}" />
+                    <TextBox x:Name="PrimaryBox" Grid.Column="1" Style="{StaticResource AppTextBox}" Text="1" Margin="0,0,10,0" TextChanged="OnPrimaryChanged" />
+                    <TextBlock x:Name="SecondaryLabel" Grid.Column="2" Text="实付金额" Style="{StaticResource FieldLabelText}" />
+                    <TextBox x:Name="SecondaryBox" Grid.Column="3" Style="{StaticResource AppTextBox}" Text="0.00" />
+                </Grid>
+
+                <!-- 目标等级 / 补差支付方式 -->
+                <Grid x:Name="ExtraSelectRow" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="ExtraSelectLabel" Text="升级等级 *" Style="{StaticResource FieldLabelText}" />
+                    <ComboBox x:Name="ExtraSelectCombo" Grid.Column="1" Style="{StaticResource AppComboBox}" DisplayMemberPath="DisplayText" />
+                </Grid>
+
+                <!-- 备注 -->
+                <Grid Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="备注" Style="{StaticResource FieldLabelText}" />
+                    <TextBox x:Name="RemarkBox" Grid.Column="1" Style="{StaticResource AppTextBox}" />
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <DockPanel Grid.Row="2" Margin="0,14,0,0">
+            <TextBlock x:Name="ErrorText" DockPanel.Dock="Left" VerticalAlignment="Center" Foreground="{StaticResource DangerBrush}" FontSize="12" MaxWidth="290" TextWrapping="Wrap" />
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="取消" Style="{StaticResource OutlineButton}" Width="84" Margin="0,0,10,0" IsCancel="True" />
+                <Button x:Name="SubmitButton" Content="确认办理" Style="{StaticResource PrimaryButton}" Width="106" IsDefault="True" Click="OnSubmitClick" />
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>

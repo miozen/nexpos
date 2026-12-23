@@ -24,6 +24,7 @@ public partial class AdminWorkbenchWindow : Window
     private readonly AuthenticationService _authService;
     private readonly CurrentUserSession _session;
     private readonly MemberManagementService _memberService;
+    private readonly MemberAssetBenefitService? _assetService;
     private readonly GoodsManagementService _goodsService;
     private readonly InventoryManagementService _inventoryService;
     private readonly OrderQueryService _orderQueryService;
@@ -57,12 +58,14 @@ public partial class AdminWorkbenchWindow : Window
         StoreConfigService storeConfigService,
         CustomerDisplayConfigService displayConfigService,
         BackupOperationService backupService,
-        Action onExited)
+        Action onExited,
+        MemberAssetBenefitService? assetService = null)
     {
         InitializeComponent();
         _authService = authService;
         _session = session;
         _memberService = memberService;
+        _assetService = assetService;
         _goodsService = goodsService;
         _inventoryService = inventoryService;
         _orderQueryService = orderQueryService;
@@ -192,7 +195,7 @@ public partial class AdminWorkbenchWindow : Window
     {
         if (string.Equals(node.Key, AdminMenuTreeBuilder.KeyMemberProfile, StringComparison.Ordinal))
         {
-            return new MemberProfileSamplePage(_memberService, _session, _stateStore);
+            return new MemberProfileSamplePage(_memberService, _session, _stateStore, _assetService);
         }
 
         return node.Key switch
@@ -201,10 +204,19 @@ public partial class AdminWorkbenchWindow : Window
                 new MemberRankPage(_memberService, _session, _stateStore),
 
             AdminMenuTreeBuilder.KeyMemberLog =>
-                new MemberLogPage(_memberService, _session, _stateStore),
+                new MemberLogPage(_memberService, _session, _stateStore, _assetService),
 
             AdminMenuTreeBuilder.KeyMemberStatus =>
                 new MemberStatusPage(_memberService, _session, _stateStore),
+
+            AdminMenuTreeBuilder.KeyMemberBenefits when _assetService is not null =>
+                new MemberBenefitPage(_assetService, _memberService, _goodsService, _session, _stateStore),
+
+            AdminMenuTreeBuilder.KeyBenefitTiers when _assetService is not null =>
+                new BenefitTierPage(_assetService, _goodsService, _session, _stateStore),
+
+            AdminMenuTreeBuilder.KeyAmountPackages when _assetService is not null =>
+                new AmountPackagePage(_assetService, _goodsService, _session, _stateStore),
 
             AdminMenuTreeBuilder.KeyGoodsList =>
                 new GoodsManagementPage(_goodsService, _session, _stateStore, _inventoryService),

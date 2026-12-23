@@ -15,6 +15,7 @@ namespace NexPOS.Desktop.Admin.Pages;
 public partial class MemberLogPage : UserControl, IAdminPage
 {
     private readonly MemberManagementService _memberService;
+    private readonly MemberAssetBenefitService? _assetService;
     private readonly CurrentUserSession _session;
     private readonly AdminWorkspaceStateStore _stateStore;
 
@@ -26,10 +27,12 @@ public partial class MemberLogPage : UserControl, IAdminPage
     public MemberLogPage(
         MemberManagementService memberService,
         CurrentUserSession session,
-        AdminWorkspaceStateStore stateStore)
+        AdminWorkspaceStateStore stateStore,
+        MemberAssetBenefitService? assetService = null)
     {
         InitializeComponent();
         _memberService = memberService;
+        _assetService = assetService;
         _session = session;
         _stateStore = stateStore;
 
@@ -43,16 +46,29 @@ public partial class MemberLogPage : UserControl, IAdminPage
             LogsGrid,
             item =>
             {
-                if (CanView && item is MemberLogGridRow row && row.MemberId > 0)
+                if (!CanView || item is not MemberLogGridRow row) return;
+                if (_assetService is not null && !string.IsNullOrWhiteSpace(row.OrderNo) && row.OrderNo.StartsWith("RC", StringComparison.OrdinalIgnoreCase))
+                {
+                    OpenRechargeAudit(row.OrderNo);
+                }
+                else if (row.MemberId > 0)
                 {
                     OpenProfile(row.MemberId);
                 }
             },
             item =>
             {
-                if (!CanView || item is not MemberLogGridRow row || row.MemberId <= 0) return null;
-                return DataGridRowInteractions.CreateMenu(
-                    DataGridRowInteractions.CreateItem("查看会员画像", () => OpenProfile(row.MemberId)));
+                if (!CanView || item is not MemberLogGridRow row) return null;
+                var items = new List<MenuItem>();
+                if (_assetService is not null && !string.IsNullOrWhiteSpace(row.OrderNo) && row.OrderNo.StartsWith("RC", StringComparison.OrdinalIgnoreCase))
+                {
+                    items.Add(DataGridRowInteractions.CreateItem("充值单据审计 / 红冲", () => OpenRechargeAudit(row.OrderNo)));
+                }
+                if (row.MemberId > 0)
+                {
+                    items.Add(DataGridRowInteractions.CreateItem("查看会员画像", () => OpenProfile(row.MemberId)));
+                }
+                return items.Count > 0 ? DataGridRowInteractions.CreateMenu(items.ToArray()) : null;
             });
 
         Loaded += async (_, _) =>
@@ -77,6 +93,21 @@ public partial class MemberLogPage : UserControl, IAdminPage
     }
 
     public void DisposePage() => Pager.PageChanged -= OnPageChanged;
+
+    private void OpenRechargeAudit(string orderNo)
+    {
+        if (_assetService is null) return;
+        var win = new RechargeOrderDetailWindow(_assetService, _session, orderNo)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        win.ShowDialog();
+        if (win.WasVoided)
+        {
+            FeedbackBar.Show(FeedbackLevel.Success, $"充值单【{orderNo}】已完成红冲。");
+            _ = LoadAsync();
+        }
+    }
 
     private void RestoreState()
     {

@@ -1,0 +1,75 @@
+<Window x:Class="NexPOS.Desktop.Members.BenefitTierEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="权益档位配置"
+        Width="520"
+        Height="470"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource SurfaceCanvasBrush}">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="16,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="90" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="86" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="所属品牌 *" Style="{StaticResource FieldLabelText}" />
+                <ComboBox x:Name="BrandCombo" Grid.Row="0" Grid.Column="1" Style="{StaticResource AppComboBox}" DisplayMemberPath="Name" Margin="0,0,10,0" />
+
+                <TextBlock Grid.Row="0" Grid.Column="2" Text="权益类型 *" Style="{StaticResource FieldLabelText}" />
+                <ComboBox x:Name="TypeCombo" Grid.Row="0" Grid.Column="3" Style="{StaticResource AppComboBox}" SelectionChanged="OnTypeChanged">
+                    <ComboBoxItem Content="数量权益" Tag="QUANTITY" IsSelected="True" />
+                    <ComboBoxItem Content="目标升级" Tag="TARGET" />
+                </ComboBox>
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="档位名称 *" Style="{StaticResource FieldLabelText}" Margin="0,12,0,0" />
+                <TextBox x:Name="NameBox" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Style="{StaticResource AppTextBox}" Margin="0,12,0,0" />
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="包含件数" Style="{StaticResource FieldLabelText}" Margin="0,12,0,0" />
+                <TextBox x:Name="QtyBox" Grid.Row="2" Grid.Column="1" Style="{StaticResource AppTextBox}" Text="10" Margin="0,12,10,0" />
+
+                <TextBlock Grid.Row="2" Grid.Column="2" Text="达标金额" Style="{StaticResource FieldLabelText}" Margin="0,12,0,0" />
+                <TextBox x:Name="TargetAmountBox" Grid.Row="2" Grid.Column="3" Style="{StaticResource AppTextBox}" Text="0.00" Margin="0,12,0,0" />
+
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="档位售价" Style="{StaticResource FieldLabelText}" Margin="0,12,0,0" />
+                <TextBox x:Name="SalePriceBox" Grid.Row="3" Grid.Column="1" Style="{StaticResource AppTextBox}" Text="0.00" Margin="0,12,10,0" />
+
+                <TextBlock Grid.Row="3" Grid.Column="2" Text="升级等级" Style="{StaticResource FieldLabelText}" Margin="0,12,0,0" />
+                <ComboBox x:Name="LevelCombo" Grid.Row="3" Grid.Column="3" Style="{StaticResource AppComboBox}" DisplayMemberPath="DisplayName" Margin="0,12,0,0" />
+
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="排序值" Style="{StaticResource FieldLabelText}" Margin="0,12,0,0" />
+                <TextBox x:Name="SortBox" Grid.Row="4" Grid.Column="1" Style="{StaticResource AppTextBox}" Text="10" Margin="0,12,10,0" />
+
+                <CheckBox x:Name="EnabledCheck" Grid.Row="4" Grid.Column="2" Grid.ColumnSpan="2" Content="启用此档位" IsChecked="True" VerticalAlignment="Center" Margin="0,12,0,0" />
+
+                <TextBlock Grid.Row="5" Grid.Column="0" Text="备注" Style="{StaticResource FieldLabelText}" Margin="0,12,0,0" />
+                <TextBox x:Name="RemarkBox" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Style="{StaticResource AppTextBox}" Margin="0,12,0,0" />
+            </Grid>
+        </Border>
+
+        <DockPanel Grid.Row="1" Margin="0,14,0,0">
+            <TextBlock x:Name="ErrorText" DockPanel.Dock="Left" VerticalAlignment="Center" Foreground="{StaticResource DangerBrush}" FontSize="12" MaxWidth="290" TextWrapping="Wrap" />
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="取消" Style="{StaticResource OutlineButton}" Width="84" Margin="0,0,10,0" IsCancel="True" />
+                <Button x:Name="SaveButton" Content="保存" Style="{StaticResource PrimaryButton}" Width="96" IsDefault="True" Click="OnSaveClick" />
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>

@@ -1,0 +1,66 @@
+<UserControl x:Class="NexPOS.Desktop.Admin.Pages.BenefitTierPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
+            <DockPanel LastChildFill="False">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <controls:UnifiedSearchBox x:Name="KeywordBox" Width="260" Margin="0,0,8,0"
+                                               Placeholder="搜索档位名称 / 品牌 / 升级等级..." />
+                    <ComboBox x:Name="BrandFilterCombo" Style="{StaticResource AppComboBox}" Width="135" Margin="0,0,8,0"
+                              SelectionChanged="OnFilterChanged" />
+                    <ComboBox x:Name="TypeFilterCombo" Style="{StaticResource AppComboBox}" Width="120" Margin="0,0,8,0"
+                              SelectionChanged="OnFilterChanged">
+                        <ComboBoxItem Content="全部类型" Tag="" IsSelected="True" />
+                        <ComboBoxItem Content="数量权益" Tag="QUANTITY" />
+                        <ComboBoxItem Content="目标升级" Tag="TARGET" />
+                    </ComboBox>
+                    <Button x:Name="SearchButton" Content="搜索" Style="{StaticResource PrimaryButton}" Click="OnSearchClick" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <Button x:Name="AddButton" Content="新增" Style="{StaticResource SoftPrimaryButton}" Margin="0,0,8,0" Click="OnAddClick" />
+                    <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6">
+            <Grid>
+                <DataGrid x:Name="TiersGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="所属品牌" Binding="{Binding BrandName}" Width="120" />
+                        <DataGridTextColumn Header="档位名称" Binding="{Binding Name}" Width="*" MinWidth="150" />
+                        <DataGridTextColumn Header="权益类型" Binding="{Binding BenefitTypeText}" Width="95" />
+                        <DataGridTextColumn Header="包含件数" Binding="{Binding TargetQuantityText}" Width="90" />
+                        <DataGridTextColumn Header="目标金额" Binding="{Binding TargetAmountText}" Width="105" />
+                        <DataGridTextColumn Header="档位售价" Binding="{Binding SalePriceText}" Width="100" />
+                        <DataGridTextColumn Header="达标等级" Binding="{Binding UpgradeLevelName}" Width="110" />
+                        <DataGridTextColumn Header="状态" Binding="{Binding EnabledText}" Width="75" />
+                        <DataGridTemplateColumn Header="操作" Width="115">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="编辑" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,0,10,0" Click="OnEditRowClick" />
+                                        <Button Content="删除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnDeleteRowClick" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <controls:StateOverlay x:Name="GridStateOverlay" />
+            </Grid>
+        </Border>
+
+        <controls:PaginationBar x:Name="Pager" Grid.Row="2" Margin="0,8,0,0" />
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="3" />
+    </Grid>
+</UserControl>

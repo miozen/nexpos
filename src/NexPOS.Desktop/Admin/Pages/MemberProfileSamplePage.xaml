@@ -55,10 +55,11 @@
                         <DataGridTextColumn Header="会员券" Binding="{Binding Coupon, StringFormat=N2}" Width="105" />
                         <DataGridTextColumn Header="满减券" Binding="{Binding VoucherCount}" Width="80" />
                         <DataGridTextColumn Header="备注" Binding="{Binding Remark}" Width="160" />
-                        <DataGridTemplateColumn Header="操作" Width="210">
+                        <DataGridTemplateColumn Header="操作" Width="250">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="充值" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource SuccessBrush}" Margin="0,0,10,0" Click="OnRechargeRowClick" />
                                         <Button Content="详情" Style="{StaticResource TableLinkButton}" Margin="0,0,10,0" Click="OnProfileRowClick" />
                                         <Button Content="编辑" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,0,10,0" Click="OnEditRowClick" />
                                         <Button Content="合并" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource WarningBrush}" Margin="0,0,10,0" Click="OnMergeRowClick" />

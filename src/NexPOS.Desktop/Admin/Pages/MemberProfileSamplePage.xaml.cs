@@ -18,6 +18,7 @@ namespace NexPOS.Desktop.Admin.Pages;
 public partial class MemberProfileSamplePage : UserControl, IAdminPage
 {
     private readonly MemberManagementService _memberService;
+    private readonly MemberAssetBenefitService? _assetService;
     private readonly CurrentUserSession _session;
     private readonly AdminWorkspaceStateStore _stateStore;
 
@@ -33,10 +34,12 @@ public partial class MemberProfileSamplePage : UserControl, IAdminPage
     public MemberProfileSamplePage(
         MemberManagementService memberService,
         CurrentUserSession session,
-        AdminWorkspaceStateStore stateStore)
+        AdminWorkspaceStateStore stateStore,
+        MemberAssetBenefitService? assetService = null)
     {
         InitializeComponent();
         _memberService = memberService;
+        _assetService = assetService;
         _session = session;
         _stateStore = stateStore;
 
@@ -66,6 +69,10 @@ public partial class MemberProfileSamplePage : UserControl, IAdminPage
 
                 if (CanEdit)
                 {
+                    if (_assetService is not null)
+                    {
+                        items.Add(DataGridRowInteractions.CreateItem("充值 / 扣减", () => OpenRecharge(row)));
+                    }
                     items.Add(DataGridRowInteractions.CreateItem("编辑", () => _ = EditMemberAsync(row.Id)));
                     items.Add(DataGridRowInteractions.CreateItem("合并", () => _ = MergeMemberAsync(row.Id)));
                 }
@@ -103,6 +110,38 @@ public partial class MemberProfileSamplePage : UserControl, IAdminPage
     public void DisposePage()
     {
         Pager.PageChanged -= OnPageChanged;
+    }
+
+    private void OnRechargeRowClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: MemberRow row })
+        {
+            OpenRecharge(row);
+        }
+    }
+
+    private void OpenRecharge(MemberRow row)
+    {
+        if (_assetService is null)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "会员资产服务未注入，无法办理充值。");
+            return;
+        }
+
+        if (!ConfirmDiscardUnsavedNote())
+        {
+            return;
+        }
+
+        var win = new MemberRechargeWindow(_assetService, _session, row.Id, row.Name, row.Phone, row.Balance, row.Coupon, row.VoucherCount)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        if (win.ShowDialog() == true && win.Result is not null)
+        {
+            FeedbackBar.Show(FeedbackLevel.Success, $"办理成功（单号 {win.Result.OrderNo}），余额 ¥{win.Result.AfterBalance:0.00} / 券 ¥{win.Result.AfterCoupon:0.00} / 满减券 {win.Result.AfterUnusedVoucherCount} 张。");
+            _ = LoadPageAsync();
+        }
     }
 
     private void RestoreState()

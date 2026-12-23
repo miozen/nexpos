@@ -54,4 +54,15 @@ public sealed class MemberBrandLevel
         level.UpdateTime = updateTime;
         return level;
     }
+
+    public void UpdateLevel(string levelCode, DateTime utcNow)
+    {
+        if (string.IsNullOrWhiteSpace(levelCode) || levelCode.Trim().Length > 50)
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "等级编码不能为空且不得超过 50 个字符。");
+        }
+
+        LevelCode = levelCode.Trim();
+        UpdateTime = utcNow;
+    }
 }

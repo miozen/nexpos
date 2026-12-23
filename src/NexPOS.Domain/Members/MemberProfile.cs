@@ -188,6 +188,34 @@ public sealed class MemberProfile
 
     public bool HasNonZeroBalanceOrCoupon() => Balance != 0m || Coupon != 0m;
 
+    /// <summary>R3.6 / D-036：余额变动（支持正数充值与负数扣减，变动后余额不得小于 0）。</summary>
+    public void ApplyBalanceDelta(decimal delta, string operatorName, DateTime utcNow)
+    {
+        var next = PosMath.RoundHalfUp(Balance + delta, PosMath.MoneyScale);
+        if (next < 0m)
+        {
+            throw new BusinessException(BizErrorCode.InsufficientBalance, $"会员余额不足：当前 {Balance:0.00}，扣减 {Math.Abs(delta):0.00}。");
+        }
+
+        Balance = next;
+        UpdateBy = operatorName ?? string.Empty;
+        UpdateTime = utcNow;
+    }
+
+    /// <summary>R3.6 / D-036：会员券变动（支持正数充值/赠送与负数扣减，变动后券额不得小于 0）。</summary>
+    public void ApplyCouponDelta(decimal delta, string operatorName, DateTime utcNow)
+    {
+        var next = PosMath.RoundHalfUp(Coupon + delta, PosMath.MoneyScale);
+        if (next < 0m)
+        {
+            throw new BusinessException(BizErrorCode.CouponNotEnough, $"会员券不足：当前 {Coupon:0.00}，扣减 {Math.Abs(delta):0.00}。");
+        }
+
+        Coupon = next;
+        UpdateBy = operatorName ?? string.Empty;
+        UpdateTime = utcNow;
+    }
+
     private static void ValidateProfile(string name, string type, string phone, string remark)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 24)

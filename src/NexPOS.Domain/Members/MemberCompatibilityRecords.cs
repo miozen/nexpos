@@ -14,21 +14,24 @@ public sealed class MemberCoupon
     public DateTime GetTime { get; private set; }
     public string? OrderNo { get; private set; }
     public DateTime? UseTime { get; private set; }
+    /// <summary>D-05 精准红冲：记录发券来源充值单号，红冲时仅作废本单发放的未用券。</summary>
+    public string? SourceOrderNo { get; private set; }
 
     private MemberCoupon() { }
 
-    public static MemberCoupon Create(long memberId, long ruleId, DateTime getTime) => new()
+    public static MemberCoupon Create(long memberId, long ruleId, DateTime getTime, string? sourceOrderNo = null) => new()
     {
         MemberId = memberId,
         RuleId = ruleId,
         Status = "UNUSED",
-        GetTime = getTime
+        GetTime = getTime,
+        SourceOrderNo = string.IsNullOrWhiteSpace(sourceOrderNo) ? null : sourceOrderNo.Trim()
     };
 
     public static MemberCoupon Restore(long id, long memberId, long ruleId, string status, DateTime getTime,
-        string? orderNo = null, DateTime? useTime = null)
+        string? orderNo = null, DateTime? useTime = null, string? sourceOrderNo = null)
     {
-        var coupon = Create(memberId, ruleId, getTime);
+        var coupon = Create(memberId, ruleId, getTime, sourceOrderNo);
         coupon.Id = id;
         coupon.Status = status;
         coupon.OrderNo = orderNo;
@@ -37,10 +40,19 @@ public sealed class MemberCoupon
     }
 
     public void TransferTo(long memberId) => MemberId = memberId;
+
+    public void MarkVoided() => Status = "VOID";
 }
 
 public sealed class RechargeOrder
 {
+    public const string StatusPaid = "PAID";
+    public const string StatusVoid = "VOID";
+
+    public const string TypeBalance = "BALANCE";
+    public const string TypeCoupon = "COUPON";
+    public const string TypeVoucher = "VOUCHER";
+
     public long Id { get; private set; }
     public string OrderNo { get; private set; } = string.Empty;
     public long MemberId { get; private set; }
@@ -53,6 +65,35 @@ public sealed class RechargeOrder
     public DateTime CreateTime { get; private set; }
 
     private RechargeOrder() { }
+
+    public static RechargeOrder Create(
+        string orderNo,
+        long memberId,
+        string type,
+        decimal amount,
+        decimal giftCoupon,
+        decimal realAmount,
+        string? remark,
+        DateTime createTime)
+    {
+        if (string.IsNullOrWhiteSpace(orderNo) || orderNo.Trim().Length > 64)
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.ValidationFailed, "充值单号无效。");
+        }
+
+        return new RechargeOrder
+        {
+            OrderNo = orderNo.Trim(),
+            MemberId = memberId,
+            Type = type.Trim().ToUpperInvariant(),
+            Amount = Shared.PosMath.RoundHalfUp(amount, Shared.PosMath.MoneyScale),
+            GiftCoupon = Shared.PosMath.RoundHalfUp(giftCoupon, Shared.PosMath.MoneyScale),
+            RealAmount = Shared.PosMath.RoundHalfUp(realAmount, Shared.PosMath.MoneyScale),
+            Status = StatusPaid,
+            Remark = string.IsNullOrWhiteSpace(remark) ? null : remark.Trim()[..Math.Min(remark.Trim().Length, 255)],
+            CreateTime = createTime
+        };
+    }
 
     public static RechargeOrder Restore(long id, string orderNo, long memberId, string type, decimal amount,
         decimal giftCoupon, decimal realAmount, string status, string? remark, DateTime createTime) => new()
@@ -68,13 +109,46 @@ public sealed class RechargeOrder
         Remark = remark,
         CreateTime = createTime
     };
+
+    public void MarkVoid(string? reason)
+    {
+        if (Status == StatusVoid)
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.StateConflict, "该充值单已红冲，请勿重复操作。");
+        }
+
+        Status = StatusVoid;
+        if (!string.IsNullOrWhiteSpace(reason))
+        {
+            var note = string.IsNullOrWhiteSpace(Remark) ? $"[红冲] {reason.Trim()}" : $"{Remark} | [红冲] {reason.Trim()}";
+            Remark = note.Length <= 255 ? note : note[..255];
+        }
+    }
 }
 
 public sealed class MemberQuantityRight
 {
+    public const string StatusActive = "ACTIVE";
+    public const string StatusExhausted = "EXHAUSTED";
+    public const string StatusCancelled = "CANCELLED";
+
     public long Id { get; private set; }
     public long MemberId { get; private set; }
-    public string Status { get; private set; } = string.Empty;
+    public string Status { get; private set; } = StatusActive;
+    public long BrandId { get; private set; }
+    public long? TierId { get; private set; }
+    public string TierName { get; private set; } = string.Empty;
+    public long? GoodsId { get; private set; }
+    public string GoodsName { get; private set; } = string.Empty;
+    public decimal TotalQty { get; private set; }
+    public decimal RemainingQty { get; private set; }
+    public decimal SalePrice { get; private set; }
+    public decimal PayAmount { get; private set; }
+    public string? RequestNo { get; private set; }
+    public string? Remark { get; private set; }
+    public string OperatorName { get; private set; } = string.Empty;
+    public DateTime CreateTime { get; private set; }
+    public DateTime UpdateTime { get; private set; }
 
     private MemberQuantityRight() { }
 
@@ -82,15 +156,132 @@ public sealed class MemberQuantityRight
     {
         Id = id,
         MemberId = memberId,
-        Status = status
+        Status = status,
+        CreateTime = DateTime.UtcNow,
+        UpdateTime = DateTime.UtcNow
     };
+
+    public static MemberQuantityRight Create(
+        long memberId,
+        long brandId,
+        long? tierId,
+        string tierName,
+        long? goodsId,
+        string? goodsName,
+        decimal totalQty,
+        decimal salePrice,
+        decimal payAmount,
+        string? requestNo,
+        string? remark,
+        string operatorName,
+        DateTime utcNow)
+    {
+        if (totalQty <= 0m)
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.ValidationFailed, "购买数量权益必须大于 0。");
+        }
+
+        var qty = Shared.PosMath.RoundHalfUp(totalQty, Shared.PosMath.QuantityScale);
+        return new MemberQuantityRight
+        {
+            MemberId = memberId,
+            BrandId = brandId,
+            TierId = tierId,
+            TierName = string.IsNullOrWhiteSpace(tierName) ? "数量权益" : tierName.Trim(),
+            GoodsId = goodsId,
+            GoodsName = goodsName?.Trim() ?? string.Empty,
+            TotalQty = qty,
+            RemainingQty = qty,
+            SalePrice = Shared.PosMath.RoundHalfUp(salePrice),
+            PayAmount = Shared.PosMath.RoundHalfUp(payAmount),
+            RequestNo = string.IsNullOrWhiteSpace(requestNo) ? null : requestNo.Trim(),
+            Remark = string.IsNullOrWhiteSpace(remark) ? null : remark.Trim(),
+            OperatorName = operatorName ?? string.Empty,
+            Status = StatusActive,
+            CreateTime = utcNow,
+            UpdateTime = utcNow
+        };
+    }
+
+    public void Pickup(decimal qty, DateTime utcNow)
+    {
+        if (Status != StatusActive)
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.StateConflict, "当前数量权益状态不可提货。");
+        }
+
+        var rounded = Shared.PosMath.RoundHalfUp(qty, Shared.PosMath.QuantityScale);
+        if (rounded <= 0m || rounded > RemainingQty)
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.ValidationFailed, $"提货数量超出可用余额（当前剩余 {RemainingQty:0.##}）。");
+        }
+
+        RemainingQty = Shared.PosMath.RoundHalfUp(RemainingQty - rounded, Shared.PosMath.QuantityScale);
+        if (RemainingQty == 0m)
+        {
+            Status = StatusExhausted;
+        }
+        UpdateTime = utcNow;
+    }
+
+    public void ReturnQty(decimal qty, DateTime utcNow)
+    {
+        if (Status == StatusCancelled)
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.StateConflict, "已作废的数量权益不可退回。");
+        }
+
+        var rounded = Shared.PosMath.RoundHalfUp(qty, Shared.PosMath.QuantityScale);
+        if (rounded <= 0m || RemainingQty + rounded > TotalQty)
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.ValidationFailed, "退回数量超过已提货数量。");
+        }
+
+        RemainingQty = Shared.PosMath.RoundHalfUp(RemainingQty + rounded, Shared.PosMath.QuantityScale);
+        if (RemainingQty > 0m)
+        {
+            Status = StatusActive;
+        }
+        UpdateTime = utcNow;
+    }
+
+    public void Cancel(string? reason, DateTime utcNow)
+    {
+        if (Status == StatusCancelled)
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.StateConflict, "该数量权益已作废。");
+        }
+
+        Status = StatusCancelled;
+        if (!string.IsNullOrWhiteSpace(reason))
+        {
+            Remark = string.IsNullOrWhiteSpace(Remark) ? $"[作废] {reason.Trim()}" : $"{Remark} | [作废] {reason.Trim()}";
+        }
+        UpdateTime = utcNow;
+    }
 }
 
 public sealed class MemberAmountRight
 {
+    public const string StatusActive = "ACTIVE";
+    public const string StatusExhausted = "EXHAUSTED";
+    public const string StatusCancelled = "CANCELLED";
+
     public long Id { get; private set; }
     public long MemberId { get; private set; }
-    public string Status { get; private set; } = string.Empty;
+    public string Status { get; private set; } = StatusActive;
+    public long BrandId { get; private set; }
+    public long? PackageId { get; private set; }
+    public string PackageName { get; private set; } = string.Empty;
+    public decimal TotalAmount { get; private set; }
+    public decimal RemainingAmount { get; private set; }
+    public decimal SalePrice { get; private set; }
+    public decimal PayAmount { get; private set; }
+    public string? RequestNo { get; private set; }
+    public string? Remark { get; private set; }
+    public string OperatorName { get; private set; } = string.Empty;
+    public DateTime CreateTime { get; private set; }
+    public DateTime UpdateTime { get; private set; }
 
     private MemberAmountRight() { }
 
@@ -98,15 +289,127 @@ public sealed class MemberAmountRight
     {
         Id = id,
         MemberId = memberId,
-        Status = status
+        Status = status,
+        CreateTime = DateTime.UtcNow,
+        UpdateTime = DateTime.UtcNow
     };
+
+    public static MemberAmountRight Create(
+        long memberId,
+        long brandId,
+        long? packageId,
+        string packageName,
+        decimal totalAmount,
+        decimal salePrice,
+        decimal payAmount,
+        string? requestNo,
+        string? remark,
+        string operatorName,
+        DateTime utcNow)
+    {
+        if (totalAmount <= 0m)
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.ValidationFailed, "金额权益包面额必须大于 0。");
+        }
+
+        var amt = Shared.PosMath.RoundHalfUp(totalAmount);
+        return new MemberAmountRight
+        {
+            MemberId = memberId,
+            BrandId = brandId,
+            PackageId = packageId,
+            PackageName = string.IsNullOrWhiteSpace(packageName) ? "金额权益包" : packageName.Trim(),
+            TotalAmount = amt,
+            RemainingAmount = amt,
+            SalePrice = Shared.PosMath.RoundHalfUp(salePrice),
+            PayAmount = Shared.PosMath.RoundHalfUp(payAmount),
+            RequestNo = string.IsNullOrWhiteSpace(requestNo) ? null : requestNo.Trim(),
+            Remark = string.IsNullOrWhiteSpace(remark) ? null : remark.Trim(),
+            OperatorName = operatorName ?? string.Empty,
+            Status = StatusActive,
+            CreateTime = utcNow,
+            UpdateTime = utcNow
+        };
+    }
+
+    public void Consume(decimal deductAmount, DateTime utcNow)
+    {
+        if (Status != StatusActive)
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.StateConflict, "当前金额权益包状态不可提货核销。");
+        }
+
+        var rounded = Shared.PosMath.RoundHalfUp(deductAmount);
+        if (rounded <= 0m || rounded > RemainingAmount)
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.InsufficientBalance, $"金额权益余额不足（当前剩余 ¥{RemainingAmount:0.00}）。");
+        }
+
+        RemainingAmount = Shared.PosMath.RoundHalfUp(RemainingAmount - rounded);
+        if (RemainingAmount == 0m)
+        {
+            Status = StatusExhausted;
+        }
+        UpdateTime = utcNow;
+    }
+
+    public void RestoreAmount(decimal amount, DateTime utcNow)
+    {
+        if (Status == StatusCancelled)
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.StateConflict, "已作废的金额权益包不可退回。");
+        }
+
+        var rounded = Shared.PosMath.RoundHalfUp(amount);
+        if (rounded <= 0m || RemainingAmount + rounded > TotalAmount)
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.ValidationFailed, "退回金额超过已核销额度。");
+        }
+
+        RemainingAmount = Shared.PosMath.RoundHalfUp(RemainingAmount + rounded);
+        if (RemainingAmount > 0m)
+        {
+            Status = StatusActive;
+        }
+        UpdateTime = utcNow;
+    }
+
+    public void Cancel(string? reason, DateTime utcNow)
+    {
+        if (Status == StatusCancelled)
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.StateConflict, "该金额权益包已作废。");
+        }
+
+        Status = StatusCancelled;
+        if (!string.IsNullOrWhiteSpace(reason))
+        {
+            Remark = string.IsNullOrWhiteSpace(Remark) ? $"[作废] {reason.Trim()}" : $"{Remark} | [作废] {reason.Trim()}";
+        }
+        UpdateTime = utcNow;
+    }
 }
 
 public sealed class MemberTargetPlan
 {
+    public const string StatusActive = "ACTIVE";
+    public const string StatusAchieved = "ACHIEVED";
+    public const string StatusCancelled = "CANCELLED";
+
     public long Id { get; private set; }
     public long MemberId { get; private set; }
-    public string Status { get; private set; } = string.Empty;
+    public string Status { get; private set; } = StatusActive;
+    public long BrandId { get; private set; }
+    public long? TierId { get; private set; }
+    public string PlanName { get; private set; } = string.Empty;
+    public decimal TargetAmount { get; private set; }
+    public decimal CurrentAmount { get; private set; }
+    public string UpgradeLevelCode { get; private set; } = string.Empty;
+    public string? Remark { get; private set; }
+    public string OperatorName { get; private set; } = string.Empty;
+    public DateTime? AchievedTime { get; private set; }
+    public DateTime CreateTime { get; private set; }
+    public DateTime UpdateTime { get; private set; }
 
     private MemberTargetPlan() { }
 
@@ -114,8 +417,89 @@ public sealed class MemberTargetPlan
     {
         Id = id,
         MemberId = memberId,
-        Status = status
+        Status = status,
+        CreateTime = DateTime.UtcNow,
+        UpdateTime = DateTime.UtcNow
     };
+
+    public static MemberTargetPlan Create(
+        long memberId,
+        long brandId,
+        long? tierId,
+        string planName,
+        decimal targetAmount,
+        string upgradeLevelCode,
+        string? remark,
+        string operatorName,
+        DateTime utcNow)
+    {
+        if (targetAmount <= 0m)
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.ValidationFailed, "升级目标金额必须大于 0。");
+        }
+
+        if (string.IsNullOrWhiteSpace(upgradeLevelCode))
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.ValidationFailed, "目标升级等级不能为空。");
+        }
+
+        return new MemberTargetPlan
+        {
+            MemberId = memberId,
+            BrandId = brandId,
+            TierId = tierId,
+            PlanName = string.IsNullOrWhiteSpace(planName) ? "累计消费升级计划" : planName.Trim(),
+            TargetAmount = Shared.PosMath.RoundHalfUp(targetAmount),
+            CurrentAmount = 0m,
+            UpgradeLevelCode = upgradeLevelCode.Trim(),
+            Remark = string.IsNullOrWhiteSpace(remark) ? null : remark.Trim(),
+            OperatorName = operatorName ?? string.Empty,
+            Status = StatusActive,
+            CreateTime = utcNow,
+            UpdateTime = utcNow
+        };
+    }
+
+    /// <summary>记录累计消费进度；若本笔触发达标，返回 true 供应用层自动晋升会员品牌等级。</summary>
+    public bool AddContribution(decimal delta, DateTime utcNow)
+    {
+        if (Status != StatusActive)
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.StateConflict, "当前升级计划已结束或已作废，无法继续累计。");
+        }
+
+        var rounded = Shared.PosMath.RoundHalfUp(delta);
+        if (rounded <= 0m)
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.ValidationFailed, "累计进度金额必须大于 0。");
+        }
+
+        CurrentAmount = Shared.PosMath.RoundHalfUp(CurrentAmount + rounded);
+        UpdateTime = utcNow;
+        if (CurrentAmount >= TargetAmount)
+        {
+            Status = StatusAchieved;
+            AchievedTime = utcNow;
+            return true;
+        }
+
+        return false;
+    }
+
+    public void Cancel(string? reason, DateTime utcNow)
+    {
+        if (Status == StatusCancelled)
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.StateConflict, "该升级计划已作废。");
+        }
+
+        Status = StatusCancelled;
+        if (!string.IsNullOrWhiteSpace(reason))
+        {
+            Remark = string.IsNullOrWhiteSpace(Remark) ? $"[作废] {reason.Trim()}" : $"{Remark} | [作废] {reason.Trim()}";
+        }
+        UpdateTime = utcNow;
+    }
 }
 
 /// <summary>
