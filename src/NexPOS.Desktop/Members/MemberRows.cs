@@ -47,10 +47,24 @@ internal sealed class MemberLogRow
 
     public static MemberLogRow From(MemberLogView view) => new()
     {
-        CreateTime = view.CreateTime,
+        CreateTime = view.CreateTime.ToLocalTime(),
         MemberName = view.MemberName ?? string.Empty,
-        Type = view.Type,
-        OperateType = view.OperateType,
+        Type = view.Type switch
+        {
+            "BALANCE" => "余额",
+            "COUPON" => "会员券",
+            "VOUCHER" => "满减券",
+            _ => view.Type
+        },
+        OperateType = view.OperateType switch
+        {
+            "RECHARGE" => "充值",
+            "CONSUME" => "消费",
+            "REFUND" => "退款",
+            "VOID" => "红冲",
+            "ADJUST" => "调整",
+            _ => view.OperateType
+        },
         Amount = view.Amount,
         AfterAmount = view.AfterAmount,
         OrderNo = view.OrderNo,

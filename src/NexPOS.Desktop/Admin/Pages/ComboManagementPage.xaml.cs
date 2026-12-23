@@ -158,7 +158,7 @@ public partial class ComboManagementPage : UserControl, IAdminPage
 
         if (rows.Count == 0)
         {
-            GridStateOverlay.ShowEmpty("暂无组合套餐", "点击“新增套餐”创建并勾选“组合套餐”，再通过“配置组合子品”维护明细。");
+            GridStateOverlay.ShowEmpty("暂无组合套餐", "点击“新增”创建并勾选“组合套餐”，再通过“配置子品”维护明细。");
         }
         else
         {

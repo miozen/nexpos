@@ -83,6 +83,11 @@ public partial class App : System.Windows.Application
             var startupService = _serviceProvider.GetRequiredService<StartupRuntimeService>();
             var summary = await startupService.InitializeRuntimeAsync();
 
+            if (launchOptions.SeedUatDemoData && !string.IsNullOrWhiteSpace(launchOptions.ExplicitDataDirectory))
+            {
+                await UatDemoDataSeeder.SeedAsync(_serviceProvider, logger);
+            }
+
             var displayState = _serviceProvider.GetRequiredService<PosDisplayState>();
             displayState.StoreName = summary.StoreProfile.StoreName;
             displayState.StoreCode = summary.StoreProfile.StoreCode;

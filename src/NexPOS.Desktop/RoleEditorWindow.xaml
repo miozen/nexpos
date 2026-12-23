@@ -14,14 +14,14 @@
         <StackPanel>
             <TextBlock x:Name="TitleText" FontSize="18" FontWeight="SemiBold" Foreground="#0F172A" />
 
-            <TextBlock Text="角色编码" Margin="0,16,0,6" Foreground="#475569" />
-            <TextBox x:Name="RoleCodeBox" Height="32" Padding="7" VerticalContentAlignment="Center" />
+            <TextBlock Text="角色编码" Margin="0,16,0,6" Style="{StaticResource FieldLabelText}" />
+            <TextBox x:Name="RoleCodeBox" Style="{StaticResource AppTextBox}" />
 
-            <TextBlock Text="角色名称" Margin="0,12,0,6" Foreground="#475569" />
-            <TextBox x:Name="RoleNameBox" Height="32" Padding="7" VerticalContentAlignment="Center" />
+            <TextBlock Text="角色名称" Margin="0,12,0,6" Style="{StaticResource FieldLabelText}" />
+            <TextBox x:Name="RoleNameBox" Style="{StaticResource AppTextBox}" />
 
-            <TextBlock Text="说明" Margin="0,12,0,6" Foreground="#475569" />
-            <TextBox x:Name="DescriptionBox" Height="52" Padding="7" TextWrapping="Wrap" AcceptsReturn="True" />
+            <TextBlock Text="角色说明" Margin="0,12,0,6" Style="{StaticResource FieldLabelText}" />
+            <TextBox x:Name="DescriptionBox" Style="{StaticResource AppTextBox}" />
 
             <TextBlock x:Name="ErrorText" Margin="0,10,0,0" Foreground="#DC2626" TextWrapping="Wrap" MinHeight="28" />
 

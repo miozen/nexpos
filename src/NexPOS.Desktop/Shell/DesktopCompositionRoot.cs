@@ -16,7 +16,8 @@ public sealed record DesktopLaunchOptions(
     string MutexName,
     int HeartbeatIntervalSeconds,
     WanxiangStorageOptions Storage,
-    LogLevel MinimumLogLevel);
+    LogLevel MinimumLogLevel,
+    bool SeedUatDemoData = false);
 
 /// <summary>
 /// 桌面端配置解析与 DI 组合根：支持命令行 --data-dir / 环境变量 / appsettings.json 优先级隔离。
@@ -42,6 +43,7 @@ public static class DesktopCompositionRoot
         var smokeHoldRaw = ReadArgValue(args, "--smoke-hold-ms");
         var smokeHoldMs = int.TryParse(smokeHoldRaw, out var parsedHold) && parsedHold > 0 ? parsedHold : 0;
         var captureR30Dir = ReadArgValue(args, "--capture-r30");
+        var seedUatDemoData = args.Any(a => string.Equals(a, "--seed-uat", StringComparison.OrdinalIgnoreCase));
 
         var configEnv = config["WanxiangPOS:Environment"];
         var envName = FirstNonEmpty(
@@ -88,7 +90,8 @@ public static class DesktopCompositionRoot
             MutexName: mutexName,
             HeartbeatIntervalSeconds: heartbeatSeconds,
             Storage: storage,
-            MinimumLogLevel: minLevel);
+            MinimumLogLevel: minLevel,
+            SeedUatDemoData: seedUatDemoData);
     }
 
     public static ServiceProvider BuildServiceProvider(DesktopLaunchOptions options)

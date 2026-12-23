@@ -15,14 +15,14 @@
             <TextBlock x:Name="TitleText" FontSize="18" FontWeight="SemiBold" Foreground="#0F172A" />
 
             <TextBlock Text="登录账号" Margin="0,16,0,6" Foreground="#475569" />
-            <TextBox x:Name="UsernameBox" Height="32" Padding="7" VerticalContentAlignment="Center" />
+            <TextBox x:Name="UsernameBox" Style="{StaticResource AppTextBox}" />
 
-            <TextBlock Text="员工姓名" Margin="0,12,0,6" Foreground="#475569" />
-            <TextBox x:Name="DisplayNameBox" Height="32" Padding="7" VerticalContentAlignment="Center" />
+            <TextBlock Text="员工姓名" Margin="0,12,0,6" Style="{StaticResource FieldLabelText}" />
+            <TextBox x:Name="DisplayNameBox" Style="{StaticResource AppTextBox}" />
 
             <StackPanel x:Name="PasswordPanel">
-                <TextBlock Text="初始密码" Margin="0,12,0,6" Foreground="#475569" />
-                <PasswordBox x:Name="PasswordBox" Height="32" Padding="7" VerticalContentAlignment="Center" />
+                <TextBlock Text="初始密码" Margin="0,12,0,6" Style="{StaticResource FieldLabelText}" />
+                <PasswordBox x:Name="PasswordBox" Style="{StaticResource AppPasswordBox}" />
             </StackPanel>
 
             <TextBlock Text="角色" Margin="0,14,0,6" Foreground="#475569" />
