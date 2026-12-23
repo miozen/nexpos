@@ -574,9 +574,25 @@ public partial class App : System.Windows.Application
         await WaitForUiIdleAsync(250);
         CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "11-admin-member-status.png"));
 
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeyStockInbound);
+        await WaitForUiIdleAsync(250);
+        CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "12-admin-stock-inbound.png"));
+
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeyStockLog);
+        await WaitForUiIdleAsync(250);
+        CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "13-admin-stock-log.png"));
+
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeyStockAnalysis);
+        await WaitForUiIdleAsync(250);
+        CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "14-admin-stock-analysis.png"));
+
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeyTurnoverWarning);
+        await WaitForUiIdleAsync(250);
+        CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "15-admin-turnover-warning.png"));
+
         _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeyMemberProfile);
         await WaitForUiIdleAsync(150);
-        var pageSwitchMs = switchWatch.ElapsedMilliseconds / 9;
+        var pageSwitchMs = switchWatch.ElapsedMilliseconds / 13;
 
         // 5. Verify admin logout releases admin session while cashier remains intact
         _adminWindow.Close();

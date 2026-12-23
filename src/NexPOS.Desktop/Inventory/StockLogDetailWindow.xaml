@@ -3,7 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:inv="clr-namespace:NexPOS.Desktop.Inventory"
         Title="单据审计" Width="920" Height="560"
-        WindowStartupLocation="CenterOwner" Background="#F6F8FB"
+        MinWidth="780" MinHeight="460"
+        WindowStartupLocation="CenterOwner" Background="{StaticResource AdminBackgroundBrush}"
         FontFamily="{StaticResource DefaultFont}">
     <Grid Margin="18">
         <Grid.RowDefinitions>
@@ -11,43 +12,45 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <TextBlock x:Name="TitleText" FontSize="17" FontWeight="SemiBold" Foreground="#0F172A" />
-        <Border Grid.Row="1" Margin="0,10,0,8" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="6">
-            <DataGrid x:Name="DetailGrid" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
-                      RowHeaderWidth="0" BorderThickness="0" Background="White">
+
+        <TextBlock x:Name="TitleText" Style="{StaticResource SectionTitleText}" FontSize="17" Margin="2,0,0,10" />
+
+        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="4" Margin="0,0,0,10">
+            <DataGrid x:Name="DetailGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="#" Width="50" Binding="{Binding RelativeSource={RelativeSource AncestorType=DataGridRow}, Path=Index}" />
-                    <DataGridTextColumn Header="商品信息" Width="*" Binding="{Binding GoodsName}" />
-                    <DataGridTextColumn Header="成本快照" Width="130" Binding="{Binding CostText}" />
-                    <DataGridTemplateColumn Header="数量变动" Width="120">
+                    <DataGridTextColumn Header="#" Width="48" Binding="{Binding RelativeSource={RelativeSource AncestorType=DataGridRow}, Path=Index}" />
+                    <DataGridTextColumn Header="商品信息" Width="*" MinWidth="160" Binding="{Binding GoodsName}" />
+                    <DataGridTextColumn Header="成本快照" Width="120" Binding="{Binding CostText}" />
+                    <DataGridTemplateColumn Header="数量变动" Width="110">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <TextBlock Text="{Binding QuantityText}" Foreground="{Binding QuantityBrush}" FontWeight="Bold" HorizontalAlignment="Center" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="资产影响 (盈亏)" Width="150">
+                    <DataGridTemplateColumn Header="资产影响 (盈亏)" Width="140">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <TextBlock Text="{Binding ImpactText}" Foreground="{Binding ImpactBrush}" FontWeight="Bold" HorizontalAlignment="Right" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="备注" Width="*" Binding="{Binding Remark}" />
+                    <DataGridTextColumn Header="备注" Width="*" MinWidth="120" Binding="{Binding Remark}" />
                 </DataGrid.Columns>
             </DataGrid>
         </Border>
+
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock Text="{x:Static inv:InventoryUiText.StockLogFootnote}"
-                       FontSize="11" Foreground="#64748B" TextWrapping="Wrap" />
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="本次合计盈亏：" />
-                <TextBlock x:Name="TotalImpactText" FontWeight="Bold" FontSize="18" Margin="8,0,14,0" />
-                <Button Content="关闭" Width="80" Height="30" Click="OnCloseClick" />
+                       FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                <TextBlock Text="本次合计盈亏：" Style="{StaticResource FieldLabelText}" />
+                <TextBlock x:Name="TotalImpactText" FontWeight="Bold" FontSize="17" Margin="6,0,14,0" VerticalAlignment="Center" />
+                <Button Content="关闭" Style="{StaticResource OutlineButton}" Width="86" Click="OnCloseClick" IsCancel="True" />
             </StackPanel>
         </Grid>
     </Grid>

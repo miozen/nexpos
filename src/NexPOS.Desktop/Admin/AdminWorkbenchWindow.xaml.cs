@@ -224,15 +224,23 @@ public partial class AdminWorkbenchWindow : Window
                     "打开销售单据窗口（管理员会话）",
                     () => OpenScopedDialog(() => new OrderManagementWindow(_orderQueryService, _orderRefundService, _receiptPrint))),
 
-            AdminMenuTreeBuilder.KeyStockInbound or AdminMenuTreeBuilder.KeyStockCheck or AdminMenuTreeBuilder.KeyStockOutbound
-                or AdminMenuTreeBuilder.KeyStockLog or AdminMenuTreeBuilder.KeyStockAnalysis or AdminMenuTreeBuilder.KeyTurnoverWarning =>
-                new UnmigratedModulePage(
-                    node.Key,
-                    node.Title,
-                    node.PlannedStage,
-                    "库存、盘点、流水与周转预警将在 R3.4 整合进后台工作区。当前可在独立管理员会话下打开已有进销存窗口。",
-                    "打开进销存窗口（管理员会话）",
-                    () => OpenScopedDialog(() => new InventoryManagementWindow(_inventoryService, _session))),
+            AdminMenuTreeBuilder.KeyStockInbound =>
+                new InventoryDocPage(InventoryDocMode.Inbound, _inventoryService, _session),
+
+            AdminMenuTreeBuilder.KeyStockCheck =>
+                new InventoryDocPage(InventoryDocMode.Check, _inventoryService, _session),
+
+            AdminMenuTreeBuilder.KeyStockOutbound =>
+                new InventoryDocPage(InventoryDocMode.Outbound, _inventoryService, _session),
+
+            AdminMenuTreeBuilder.KeyStockLog =>
+                new StockLogPage(_inventoryService, _session, _stateStore),
+
+            AdminMenuTreeBuilder.KeyStockAnalysis =>
+                new StockAnalysisPage(_inventoryService, _session, _stateStore),
+
+            AdminMenuTreeBuilder.KeyTurnoverWarning =>
+                new TurnoverWarningPage(_inventoryService, _session, _stateStore),
 
             AdminMenuTreeBuilder.KeySysUsers =>
                 new UserManagementPage(_userService, _session, _stateStore),

@@ -1,0 +1,93 @@
+<UserControl x:Class="NexPOS.Desktop.Admin.Pages.StockAnalysisPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 4 项进销存核心汇总 KPI 卡片 -->
+        <UniformGrid Grid.Row="0" Columns="4" Margin="0,0,0,10">
+            <Border Style="{StaticResource SurfaceCard}" Margin="0,0,8,0" Padding="14,10">
+                <StackPanel>
+                    <TextBlock Text="期间采购入库" Style="{StaticResource MutedText}" FontSize="12" />
+                    <TextBlock x:Name="KpiInboundText" Text="0" FontSize="20" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource SurfaceCard}" Margin="0,0,8,0" Padding="14,10">
+                <StackPanel>
+                    <TextBlock Text="期间销售出库" Style="{StaticResource MutedText}" FontSize="12" />
+                    <TextBlock x:Name="KpiSaleText" Text="0" FontSize="20" FontWeight="Bold" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource SurfaceCard}" Margin="0,0,8,0" Padding="14,10">
+                <StackPanel>
+                    <TextBlock Text="库存净变动" Style="{StaticResource MutedText}" FontSize="12" />
+                    <TextBlock x:Name="KpiNetText" Text="0 件" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource SurfaceCard}" Margin="0" Padding="14,10">
+                <StackPanel>
+                    <TextBlock Text="期间损耗金额" Style="{StaticResource MutedText}" FontSize="12" />
+                    <TextBlock x:Name="KpiLossText" Text="¥0.00" FontSize="20" FontWeight="Bold" Foreground="{StaticResource DangerBrush}" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+
+        <!-- 单行紧凑工具栏 -->
+        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
+            <DockPanel LastChildFill="False">
+                <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <controls:UnifiedSearchBox x:Name="KeywordBox" Width="230" Margin="0,0,10,0"
+                                               Placeholder="搜索商品名称 / 条码..." />
+                    <DatePicker x:Name="StartDatePicker" Width="126" Height="34" VerticalContentAlignment="Center" Margin="0,0,6,0" />
+                    <TextBlock Text="至" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <DatePicker x:Name="EndDatePicker" Width="126" Height="34" VerticalContentAlignment="Center" Margin="0,0,8,0" />
+                    <Button x:Name="SearchButton" Content="搜索" Style="{StaticResource PrimaryButton}" Click="OnSearchClick" />
+                </WrapPanel>
+
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <Button x:Name="ExportButton" Content="导出数据" Style="{StaticResource SoftPrimaryButton}" Margin="0,0,8,0"
+                            ToolTip="导出进销存分析报表（Excel）" Click="OnExportClick" />
+                    <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- 进销存分析数据表 -->
+        <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6">
+            <Grid>
+                <DataGrid x:Name="ReportGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="商品名称" Width="*" MinWidth="150">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Source.GoodsName}" ToolTip="{Binding Source.GoodsName}"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="条码" Binding="{Binding Source.GoodsBarcode}" Width="115" />
+                        <DataGridTextColumn Header="采购入库" Binding="{Binding InboundText}" Width="78" />
+                        <DataGridTextColumn Header="销售退货" Binding="{Binding ReturnText}" Width="78" />
+                        <DataGridTextColumn Header="销售出库" Binding="{Binding SaleText}" Width="78" />
+                        <DataGridTextColumn Header="报损出库" Binding="{Binding ScrapText}" Width="78" />
+                        <DataGridTextColumn Header="盘点盈亏" Binding="{Binding CheckText}" Width="88" />
+                        <DataGridTextColumn Header="净变动" Binding="{Binding NetText}" Width="82" />
+                        <DataGridTextColumn Header="进价" Binding="{Binding PurchasePriceText}" Width="86" />
+                        <DataGridTextColumn Header="损耗金额" Binding="{Binding LossText}" Width="96" />
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <controls:StateOverlay x:Name="GridStateOverlay" />
+            </Grid>
+        </Border>
+
+        <controls:PaginationBar x:Name="Pager" Grid.Row="3" Margin="0,8,0,0" />
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="4" />
+    </Grid>
+</UserControl>

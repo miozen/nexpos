@@ -1,0 +1,164 @@
+<UserControl x:Class="NexPOS.Desktop.Admin.Pages.InventoryDocPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:NexPOS.Desktop.Controls"
+             xmlns:inv="clr-namespace:NexPOS.Desktop.Inventory">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 顶部扫码/选品工具栏 -->
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <inv:SmartGoodsSelector x:Name="GoodsSelector" Width="340" Margin="0,0,12,0"
+                                            Placeholder="扫码或输入商品名称 / 条码 / 拼音加入清单..." />
+                    <TextBlock x:Name="ModeHintText" Style="{StaticResource MutedText}" FontSize="12" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="ClearButton" Content="清空清单" Style="{StaticResource OutlineButton}" Margin="0,0,8,0" Click="OnClearClick" />
+                    <Button x:Name="SubmitButton" Content="提交单据" Style="{StaticResource PrimaryButton}" Click="OnSubmitClick" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- 单据明细表格（按模式切换对应列） -->
+        <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6">
+            <Grid>
+                <!-- 采购入库明细 -->
+                <DataGrid x:Name="InboundGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0" IsReadOnly="False" Visibility="Collapsed">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="#" Binding="{Binding Index}" Width="48" IsReadOnly="True" />
+                        <DataGridTextColumn Header="条码" Binding="{Binding Barcode}" Width="130" IsReadOnly="True" />
+                        <DataGridTemplateColumn Header="商品名称" Width="*" MinWidth="160" IsReadOnly="True">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="当前库存" Binding="{Binding CurrentStock, StringFormat=N2}" Width="96" IsReadOnly="True" />
+                        <DataGridTemplateColumn Header="本次入库价" Width="120">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBox Style="{StaticResource AppTextBox}" Height="28"
+                                             Text="{Binding Price, UpdateSourceTrigger=PropertyChanged, StringFormat=0.00}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="入库数量" Width="100">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBox Style="{StaticResource AppTextBox}" Height="28"
+                                             Text="{Binding Qty, UpdateSourceTrigger=PropertyChanged}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="金额小计" Binding="{Binding SubTotal, StringFormat=N2}" Width="110" IsReadOnly="True" />
+                        <DataGridTemplateColumn Header="操作" Width="76" IsReadOnly="True">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Content="移除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnRemoveRowClick" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- 库存盘点明细 -->
+                <DataGrid x:Name="CheckGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0" IsReadOnly="False" Visibility="Collapsed">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="#" Binding="{Binding Index}" Width="48" IsReadOnly="True" />
+                        <DataGridTextColumn Header="条码" Binding="{Binding Barcode}" Width="130" IsReadOnly="True" />
+                        <DataGridTemplateColumn Header="商品名称" Width="*" MinWidth="160" IsReadOnly="True">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="系统库存" Binding="{Binding CurrentStock, StringFormat=N2}" Width="100" IsReadOnly="True" />
+                        <DataGridTemplateColumn Header="货架实盘数" Width="116">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBox Style="{StaticResource AppTextBox}" Height="28"
+                                             Text="{Binding Qty, UpdateSourceTrigger=PropertyChanged}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="盈亏差额" Width="110" IsReadOnly="True">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding DifferenceText}" Foreground="{Binding DifferenceBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="操作" Width="76" IsReadOnly="True">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Content="移除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnRemoveRowClick" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- 报损出库明细 -->
+                <DataGrid x:Name="OutboundGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0" IsReadOnly="False" Visibility="Collapsed">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="#" Binding="{Binding Index}" Width="48" IsReadOnly="True" />
+                        <DataGridTextColumn Header="条码" Binding="{Binding Barcode}" Width="130" IsReadOnly="True" />
+                        <DataGridTemplateColumn Header="商品名称" Width="*" MinWidth="160" IsReadOnly="True">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="当前库存" Binding="{Binding CurrentStock, StringFormat=N2}" Width="100" IsReadOnly="True" />
+                        <DataGridTemplateColumn Header="报损数量" Width="108">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBox Style="{StaticResource AppTextBox}" Height="28"
+                                             Text="{Binding Qty, UpdateSourceTrigger=PropertyChanged}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="成本快照" Binding="{Binding Price, StringFormat=N2}" Width="100" IsReadOnly="True" />
+                        <DataGridTextColumn Header="报损金额" Binding="{Binding SubTotal, StringFormat=N2}" Width="110" IsReadOnly="True" />
+                        <DataGridTemplateColumn Header="操作" Width="76" IsReadOnly="True">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Content="移除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnRemoveRowClick" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <controls:StateOverlay x:Name="GridStateOverlay" />
+            </Grid>
+        </Border>
+
+        <!-- 底部备注/报损原因与汇总栏 -->
+        <Border Grid.Row="2" Style="{StaticResource SurfaceCard}" Padding="14,10" Margin="0,10,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="RemarkLabel" Text="单据备注" Style="{StaticResource FieldLabelText}" Margin="0,0,10,0" />
+                <TextBox x:Name="RemarkBox" Grid.Column="1" Style="{StaticResource AppTextBox}" Margin="0,0,16,0" MaxLength="200" />
+                <TextBlock x:Name="SummaryText" Grid.Column="2" FontSize="13" FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="3" />
+    </Grid>
+</UserControl>

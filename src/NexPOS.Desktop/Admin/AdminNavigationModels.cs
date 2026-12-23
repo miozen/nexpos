@@ -63,6 +63,21 @@ public sealed record MemberStatusPageState(
     int Page,
     int PageSize);
 
+public sealed record StockLogPageState(
+    string Keyword,
+    int TypeIndex,
+    int Page,
+    int PageSize);
+
+public sealed record StockAnalysisPageState(
+    string Keyword,
+    DateTime? StartDate,
+    DateTime? EndDate,
+    int Page,
+    int PageSize);
+
+public sealed record TurnoverWarningPageState(string Keyword);
+
 public sealed record UserManagementPageState(
     string Keyword,
     int StatusFilterIndex,
