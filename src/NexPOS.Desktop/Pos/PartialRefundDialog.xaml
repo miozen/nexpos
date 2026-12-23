@@ -3,17 +3,24 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="部分退款" Width="560" SizeToContent="Height" MaxHeight="640"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
-        Background="#F6F8FB" FontFamily="{StaticResource DefaultFont}">
-    <Grid Margin="16">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-        <TextBlock Text="填写各明细退货数量（正整数，不超过可退数量）" Foreground="#334155" FontSize="13" Margin="0,0,0,8" />
-        <ItemsControl x:Name="LineList" Grid.Row="0" />
-        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
-            <Button Content="取消" Click="OnCancel" Padding="14,6" Margin="0,0,8,0" />
-            <Button Content="确定退货" Click="OnConfirm" Padding="14,6" Background="#2563EB" Foreground="White" />
-        </StackPanel>
-    </Grid>
+        Background="{StaticResource AdminBackgroundBrush}" FontFamily="{StaticResource DefaultFont}">
+    <Border Margin="18" Style="{StaticResource SurfaceCard}" Padding="20">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock Text="部分商品退货" Style="{StaticResource SectionTitleText}" FontSize="15" Margin="0,0,0,4" />
+            <TextBlock Grid.Row="1" Text="填写各明细退货数量（正整数，不超过剩余可退数量）" Style="{StaticResource MutedText}" FontSize="12" Margin="0,0,0,12" />
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" MaxHeight="360">
+                <ItemsControl x:Name="LineList" />
+            </ScrollViewer>
+            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                <Button Content="取消" Style="{StaticResource OutlineButton}" Width="86" Margin="0,0,8,0" IsCancel="True" Click="OnCancel" />
+                <Button Content="确定退货" Style="{StaticResource DangerButton}" Width="96" IsDefault="True" Click="OnConfirm" />
+            </StackPanel>
+        </Grid>
+    </Border>
 </Window>

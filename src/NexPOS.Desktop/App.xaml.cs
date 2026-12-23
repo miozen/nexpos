@@ -595,9 +595,13 @@ public partial class App : System.Windows.Application
         await WaitForUiIdleAsync(250);
         CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "15-admin-turnover-warning.png"));
 
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeySalesOrders);
+        await WaitForUiIdleAsync(250);
+        CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "16-admin-sales-orders.png"));
+
         _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeyMemberProfile);
         await WaitForUiIdleAsync(150);
-        var pageSwitchMs = switchWatch.ElapsedMilliseconds / 13;
+        var pageSwitchMs = switchWatch.ElapsedMilliseconds / 14;
 
         // 5. Verify admin logout releases admin session while cashier remains intact
         _adminWindow.Close();

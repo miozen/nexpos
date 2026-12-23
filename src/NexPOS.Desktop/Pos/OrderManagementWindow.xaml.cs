@@ -57,12 +57,10 @@ public partial class OrderManagementWindow : Window
                 return;
             }
 
-            var lines = string.Join("\n", detail.Lines.Select(x =>
-                $"{x.GoodsName}  单价{x.GoodsPrice:N2} × {x.Quantity:N0}  已退{x.ReturnQuantity:N0}"));
-            var pays = string.Join("\n", detail.Payments.Select(x =>
-                $"{x.PayMethodName}{(string.IsNullOrWhiteSpace(x.PayTag) ? "" : $"({x.PayTag})")}  {x.OriginalAmount:N2}"));
-            MessageBox.Show($"订单号：{detail.Header.OrderNo}\n状态：{detail.Header.Status}\n实付：¥{detail.Header.PayAmount:N2}\n\n明细：\n{lines}\n\n支付：\n{pays}",
-                "订单详情", MessageBoxButton.OK, MessageBoxImage.Information);
+            new OrderDetailWindow(detail, no => _receiptPrint.ReprintAsync(no))
+            {
+                Owner = this
+            }.ShowDialog();
         }
         catch (BusinessException ex)
         {

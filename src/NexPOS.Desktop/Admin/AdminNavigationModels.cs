@@ -78,6 +78,14 @@ public sealed record StockAnalysisPageState(
 
 public sealed record TurnoverWarningPageState(string Keyword);
 
+public sealed record SalesOrderPageState(
+    string Keyword,
+    int StatusIndex,
+    DateTime? StartDate,
+    DateTime? EndDate,
+    int Page,
+    int PageSize);
+
 public sealed record UserManagementPageState(
     string Keyword,
     int StatusFilterIndex,

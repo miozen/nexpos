@@ -216,13 +216,7 @@ public partial class AdminWorkbenchWindow : Window
                 new ComboManagementPage(_goodsService, _session, _stateStore),
 
             AdminMenuTreeBuilder.KeySalesOrders =>
-                new UnmigratedModulePage(
-                    node.Key,
-                    node.Title,
-                    node.PlannedStage,
-                    "销售单据与退款管理将在 R3.5 复验并整合进后台工作区。当前可在独立管理员会话下打开已有订单窗口。",
-                    "打开销售单据窗口（管理员会话）",
-                    () => OpenScopedDialog(() => new OrderManagementWindow(_orderQueryService, _orderRefundService, _receiptPrint))),
+                new SalesOrderPage(_orderQueryService, _orderRefundService, _receiptPrint, _session, _stateStore),
 
             AdminMenuTreeBuilder.KeyStockInbound =>
                 new InventoryDocPage(InventoryDocMode.Inbound, _inventoryService, _session),
