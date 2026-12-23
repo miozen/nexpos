@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 using NexPOS.Application.Members;
 using NexPOS.Application.System;
 using NexPOS.Desktop.Controls;
@@ -10,19 +12,21 @@ using NexPOS.Domain.System;
 namespace NexPOS.Desktop.Admin.Pages;
 
 /// <summary>
-/// R3.3 会员状态（沉睡会员预警）工作区页（复用 MemberManagementService.GetDormantAsync）。
+/// R3.3 会员状态（1:1 对齐旧版沉睡召回雷达：30 / 90 / 180 / 365 天四档切换 + 历史消费总额 LTV）。
 /// </summary>
 public partial class MemberStatusPage : UserControl, IAdminPage
 {
+    private static readonly int[] ThresholdDays = [30, 90, 180, 365];
+
     private readonly MemberManagementService _memberService;
     private readonly CurrentUserSession _session;
     private readonly AdminWorkspaceStateStore _stateStore;
 
     private MemberCatalogView _catalog = new([], []);
     private List<MemberView> _allDormant = [];
+    private int _selectedDaysIndex;
     private int _currentPage = 1;
     private int _pageSize = 50;
-    private bool _suppressFilters;
 
     public MemberStatusPage(
         MemberManagementService memberService,
@@ -35,6 +39,7 @@ public partial class MemberStatusPage : UserControl, IAdminPage
         _stateStore = stateStore;
 
         RestoreState();
+        UpdateCardSelectionVisuals();
         KeywordBox.SearchSubmitted += () => { _currentPage = 1; BindFiltered(); };
         KeywordBox.Cleared += () => { _currentPage = 1; BindFiltered(); };
         Pager.PageChanged += OnPageChanged;
@@ -82,7 +87,7 @@ public partial class MemberStatusPage : UserControl, IAdminPage
     {
         store.Set(PageKey, new MemberStatusPageState(
             KeywordBox.Text.Trim(),
-            DaysCombo.SelectedIndex,
+            _selectedDaysIndex,
             _currentPage,
             _pageSize));
     }
@@ -93,12 +98,10 @@ public partial class MemberStatusPage : UserControl, IAdminPage
     {
         var saved = _stateStore.Get<MemberStatusPageState>(PageKey);
         if (saved is null) return;
-        _suppressFilters = true;
         KeywordBox.Text = saved.Keyword;
-        DaysCombo.SelectedIndex = Math.Clamp(saved.DaysIndex, 0, 3);
+        _selectedDaysIndex = Math.Clamp(saved.DaysIndex, 0, ThresholdDays.Length - 1);
         _currentPage = Math.Max(1, saved.Page);
         _pageSize = PaginationBar.DefaultPageSizeOptions.Contains(saved.PageSize) ? saved.PageSize : 50;
-        _suppressFilters = false;
     }
 
     private bool CanView => _session.HasAdminPermission(PermissionCatalog.MemberView);
@@ -109,12 +112,40 @@ public partial class MemberStatusPage : UserControl, IAdminPage
         SearchButton.IsEnabled = RefreshButton.IsEnabled = CanView;
     }
 
-    private int SelectedDays =>
-        int.TryParse((DaysCombo.SelectedItem as ComboBoxItem)?.Tag as string, out var days) ? days : 30;
+    private int SelectedDays => ThresholdDays[Math.Clamp(_selectedDaysIndex, 0, ThresholdDays.Length - 1)];
+
+    private void UpdateCardSelectionVisuals()
+    {
+        var cards = new[] { Card30, Card90, Card180, Card365 };
+        var activeBorder = TryFindResource("BrandPrimaryBrush") as Brush ?? Brushes.SteelBlue;
+        var activeBg = TryFindResource("NavSelectedBrush") as Brush ?? Brushes.AliceBlue;
+        var normalBorder = TryFindResource("BorderLightBrush") as Brush ?? Brushes.LightGray;
+        var normalBg = TryFindResource("SurfaceBrush") as Brush ?? Brushes.White;
+
+        for (var i = 0; i < cards.Length; i++)
+        {
+            var isSelected = i == _selectedDaysIndex;
+            cards[i].BorderBrush = isSelected ? activeBorder : normalBorder;
+            cards[i].BorderThickness = new Thickness(isSelected ? 2 : 1);
+            cards[i].Background = isSelected ? activeBg : normalBg;
+        }
+    }
+
+    private void OnRadarCardClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not Border border || !int.TryParse(border.Tag?.ToString(), out var days)) return;
+        var idx = Array.IndexOf(ThresholdDays, days);
+        if (idx < 0 || idx == _selectedDaysIndex) return;
+
+        _selectedDaysIndex = idx;
+        _currentPage = 1;
+        UpdateCardSelectionVisuals();
+        _ = LoadAsync();
+    }
 
     private async Task LoadAsync()
     {
-        GridStateOverlay.ShowLoading("正在加载沉睡会员列表...");
+        GridStateOverlay.ShowLoading($"正在扫描 {SelectedDays} 天未到店沉睡会员...");
         try
         {
             using (_session.BeginAdminScope())
@@ -165,19 +196,12 @@ public partial class MemberStatusPage : UserControl, IAdminPage
 
         if (rows.Count == 0)
         {
-            GridStateOverlay.ShowEmpty("暂无沉睡会员", $"当前近 {SelectedDays} 天内无沉睡预警会员。");
+            GridStateOverlay.ShowEmpty("暂无沉睡会员", $"当前没有 {SelectedDays} 天未到店的流失预警会员。");
         }
         else
         {
             GridStateOverlay.Hide();
         }
-    }
-
-    private void OnDaysChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_suppressFilters || !IsLoaded) return;
-        _currentPage = 1;
-        _ = LoadAsync();
     }
 
     private void OnPageChanged(int page, int pageSize)
@@ -277,14 +301,12 @@ public partial class MemberStatusPage : UserControl, IAdminPage
         public long Id => member.Id;
         public string Name => member.Name;
         public string Phone => member.Phone;
-        public string BrandLevelsText => member.BrandLevelDesc.Count == 0
-            ? string.Empty
-            : string.Join("、", member.BrandLevelDesc.Select(kv => $"{kv.Key}:{kv.Value}"));
+        public decimal ConsumeAmount => member.ConsumeAmount;
         public decimal Balance => member.Balance;
         public decimal Coupon => member.Coupon;
         public int ConsumeTimes => member.ConsumeTimes;
         public string LastVisitText => member.LastVisitTime.HasValue
             ? member.LastVisitTime.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
-            : string.Empty;
+            : "从未到店";
     }
 }

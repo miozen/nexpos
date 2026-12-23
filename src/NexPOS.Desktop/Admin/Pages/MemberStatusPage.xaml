@@ -5,56 +5,78 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- 单行紧凑工具栏（C-01 / C-04 / C-09） -->
-        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
+        <!-- 1:1 对齐旧版沉睡召回雷达：30天 / 90天 / 180天 / 365天 四档卡片切换 -->
+        <UniformGrid Grid.Row="0" Columns="4" Margin="0,0,0,10">
+            <Border x:Name="Card30" Style="{StaticResource SurfaceCard}" Margin="0,0,8,0" Padding="14,10" Cursor="Hand"
+                    Tag="30" MouseLeftButtonUp="OnRadarCardClick">
+                <StackPanel>
+                    <TextBlock Text="30 天未到店" FontSize="14" FontWeight="SemiBold" Foreground="#D97706" />
+                    <TextBlock Text="流失风险高，建议立即触达" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+            <Border x:Name="Card90" Style="{StaticResource SurfaceCard}" Margin="0,0,8,0" Padding="14,10" Cursor="Hand"
+                    Tag="90" MouseLeftButtonUp="OnRadarCardClick">
+                <StackPanel>
+                    <TextBlock Text="3 个月未到店" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" />
+                    <TextBlock Text="已形成沉睡，适合定向回访" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+            <Border x:Name="Card180" Style="{StaticResource SurfaceCard}" Margin="0,0,8,0" Padding="14,10" Cursor="Hand"
+                    Tag="180" MouseLeftButtonUp="OnRadarCardClick">
+                <StackPanel>
+                    <TextBlock Text="半年未到店" FontSize="14" FontWeight="SemiBold" Foreground="#764BA2" />
+                    <TextBlock Text="深度沉睡，需重点权益激活" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+            <Border x:Name="Card365" Style="{StaticResource SurfaceCard}" Margin="0" Padding="14,10" Cursor="Hand"
+                    Tag="365" MouseLeftButtonUp="OnRadarCardClick">
+                <StackPanel>
+                    <TextBlock Text="1 年以上未到店" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock Text="长期流失客户，定期清理或召回" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+
+        <!-- 单行紧凑工具栏 -->
+        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
             <DockPanel LastChildFill="False">
                 <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
-                    <controls:UnifiedSearchBox x:Name="KeywordBox" Width="250" Margin="0,0,10,0"
+                    <controls:UnifiedSearchBox x:Name="KeywordBox" Width="260" Margin="0,0,10,0"
                                                Placeholder="搜索沉睡会员名称 / 手机号 / 备注..." />
-                    <ComboBox x:Name="DaysCombo" Style="{StaticResource AppComboBox}" Width="136" Margin="0,0,8,0"
-                              SelectionChanged="OnDaysChanged">
-                        <ComboBoxItem Content="30 天未消费" Tag="30" IsSelected="True" />
-                        <ComboBoxItem Content="60 天未消费" Tag="60" />
-                        <ComboBoxItem Content="90 天未消费" Tag="90" />
-                        <ComboBoxItem Content="180 天未消费" Tag="180" />
-                    </ComboBox>
                     <Button x:Name="SearchButton" Content="搜索" Style="{StaticResource PrimaryButton}" Click="OnSearchClick" />
                 </WrapPanel>
 
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <TextBlock Text="注：定向群发满减券挽回功能将在 R3.7 营销规则接入"
+                               Style="{StaticResource MutedText}" FontSize="12" VerticalAlignment="Center" Margin="0,0,12,0" />
                     <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
                 </StackPanel>
             </DockPanel>
         </Border>
 
-        <!-- 沉睡会员状态表格 -->
-        <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6">
+        <!-- 沉睡会员列表（含历史消费总额 LTV 列） -->
+        <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6">
             <Grid>
                 <DataGrid x:Name="DormantGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="会员名称" Width="*" MinWidth="150">
+                        <DataGridTemplateColumn Header="会员名称" Width="*" MinWidth="140">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="手机号码" Binding="{Binding Phone}" Width="130" />
-                        <DataGridTemplateColumn Header="品牌身份" Width="170">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding BrandLevelsText}" ToolTip="{Binding BrandLevelsText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="手机号码" Binding="{Binding Phone}" Width="125" />
+                        <DataGridTextColumn Header="最近到店" Binding="{Binding LastVisitText}" Width="140" />
+                        <DataGridTextColumn Header="历史消费总额" Binding="{Binding ConsumeAmount, StringFormat=N2}" Width="110" />
                         <DataGridTextColumn Header="余额" Binding="{Binding Balance, StringFormat=N2}" Width="90" />
                         <DataGridTextColumn Header="会员券" Binding="{Binding Coupon, StringFormat=N2}" Width="90" />
-                        <DataGridTextColumn Header="消费次数" Binding="{Binding ConsumeTimes}" Width="82" />
-                        <DataGridTextColumn Header="最近到店" Binding="{Binding LastVisitText}" Width="140" />
+                        <DataGridTextColumn Header="消费次数" Binding="{Binding ConsumeTimes}" Width="80" />
                         <DataGridTemplateColumn Header="操作" Width="110">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
@@ -72,7 +94,7 @@
             </Grid>
         </Border>
 
-        <controls:PaginationBar x:Name="Pager" Grid.Row="2" Margin="0,8,0,0" />
-        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="3" />
+        <controls:PaginationBar x:Name="Pager" Grid.Row="3" Margin="0,8,0,0" />
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="4" />
     </Grid>
 </UserControl>

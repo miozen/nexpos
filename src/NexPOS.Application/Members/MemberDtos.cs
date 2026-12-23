@@ -53,7 +53,7 @@ public sealed record MemberCatalogView(
     List<MemberBrandOptionView> Brands,
     List<MemberLevelOptionView> Levels);
 
-public sealed record MemberBrandOptionView(string Id, string Name);
+public sealed record MemberBrandOptionView(string Id, string Name, IReadOnlyList<string>? OpenLevelCodes = null);
 
 public sealed record MemberLevelOptionView(string Code, string DisplayName, bool Enabled);
 

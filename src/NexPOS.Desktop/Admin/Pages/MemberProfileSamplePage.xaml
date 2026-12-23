@@ -22,9 +22,12 @@
                 <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
                     <Button x:Name="AddButton" Content="新增" Style="{StaticResource SoftPrimaryButton}" Margin="0,0,8,0" Click="OnAddClick" />
                     <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Margin="0,0,8,0" Click="OnRefreshClick" />
-                    <Button x:Name="TemplateButton" Content="下载模板" Style="{StaticResource OutlineButton}" Margin="0,0,8,0" Click="OnTemplateClick" />
-                    <Button x:Name="ImportButton" Content="导入老会员" Style="{StaticResource SoftSuccessButton}" Margin="0,0,8,0" Click="OnImportClick" />
-                    <Button x:Name="ExportButton" Content="一键导出资产" Style="{StaticResource SoftPrimaryButton}" Click="OnExportClick" />
+                    <Button x:Name="TemplateButton" Content="下载模板" Style="{StaticResource OutlineButton}" Margin="0,0,8,0"
+                            ToolTip="下载标准 Excel 会员导入模板" Click="OnTemplateClick" />
+                    <Button x:Name="ImportButton" Content="批量导入" Style="{StaticResource SoftSuccessButton}" Margin="0,0,8,0"
+                            ToolTip="通过 Excel 模板批量导入会员档案与初始资产" Click="OnImportClick" />
+                    <Button x:Name="ExportButton" Content="导出数据" Style="{StaticResource SoftPrimaryButton}"
+                            ToolTip="导出全量会员档案与资产汇总表（Excel）" Click="OnExportClick" />
                 </WrapPanel>
             </DockPanel>
         </Border>

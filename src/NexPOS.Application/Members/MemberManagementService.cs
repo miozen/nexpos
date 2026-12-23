@@ -47,7 +47,7 @@ public sealed class MemberManagementService
             var levels = await session.ListMemberLevelsAsync(ct);
             return new MemberCatalogView(
                 brands.OrderBy(x => x.Name, StringComparer.Ordinal)
-                    .Select(x => new MemberBrandOptionView(x.Id.ToString(), x.Name)).ToList(),
+                    .Select(x => new MemberBrandOptionView(x.Id.ToString(), x.Name, x.GetOpenLevels().ToList())).ToList(),
                 levels.OrderBy(x => x.SortOrder).ThenBy(x => x.LevelCode, StringComparer.Ordinal)
                     .Select(x => new MemberLevelOptionView(x.LevelCode, x.DisplayName, x.Enabled)).ToList());
         }, ct);

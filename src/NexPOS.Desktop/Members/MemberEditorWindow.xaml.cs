@@ -7,6 +7,7 @@ namespace NexPOS.Desktop.Members;
 public partial class MemberEditorWindow : Window
 {
     private static readonly Regex PhoneRegex = new("^1[3-9]\\d{9}$", RegexOptions.Compiled);
+    private const string NoOpenLevelsLabel = "（未开放等级）";
 
     private readonly MemberView? _member;
     private readonly MemberCatalogView _catalog;
@@ -16,6 +17,7 @@ public partial class MemberEditorWindow : Window
         InitializeComponent();
         _member = member;
         _catalog = catalog;
+        Title = member is null ? "新增会员" : $"编辑会员：{member.Name}";
         BuildBrandLevelRows();
 
         if (member is not null)
@@ -30,37 +32,67 @@ public partial class MemberEditorWindow : Window
 
     private void BuildBrandLevelRows()
     {
-        var names = _catalog.Levels
-            .Where(x => x.Enabled)
-            .Select(x => x.DisplayName)
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-
-        if (_member is not null)
+        if (_catalog.Brands.Count == 0)
         {
-            names.AddRange(_member.BrandLevelDesc.Values);
-            names = names.Distinct(StringComparer.Ordinal).ToList();
+            EmptyBrandsHint.Visibility = Visibility.Visible;
+            BrandLevelsItems.ItemsSource = Array.Empty<MemberBrandLevelEditRow>();
+            return;
         }
 
-        var options = new List<string> { MemberUiText.NoLevelSelection };
-        options.AddRange(names);
+        EmptyBrandsHint.Visibility = Visibility.Collapsed;
+        var enabledLevels = _catalog.Levels.Where(x => x.Enabled).ToList();
 
         var rows = _catalog.Brands.Select(brand =>
         {
-            var code = _member is not null && _member.BrandLevels.TryGetValue(brand.Id, out var existing)
-                ? existing
+            var existingCode = _member is not null && _member.BrandLevels.TryGetValue(brand.Id, out var code)
+                ? code
                 : null;
-            var display = code is not null && _member is not null &&
-                          _member.BrandLevelDesc.TryGetValue(brand.Name, out var label)
+            var existingDisplay = existingCode is not null && _member is not null &&
+                                  _member.BrandLevelDesc.TryGetValue(brand.Name, out var label)
                 ? label
                 : null;
+
+            // 按该品牌开放的启用会员等级过滤；若未传 OpenLevelCodes 则回退全部启用等级
+            var allowedLevels = brand.OpenLevelCodes is null
+                ? enabledLevels
+                : enabledLevels
+                    .Where(l => brand.OpenLevelCodes.Contains(l.Code, StringComparer.OrdinalIgnoreCase))
+                    .ToList();
+
+            var optionNames = allowedLevels
+                .Select(x => x.DisplayName)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            if (!string.IsNullOrWhiteSpace(existingDisplay) && !optionNames.Contains(existingDisplay, StringComparer.Ordinal))
+            {
+                optionNames.Add(existingDisplay);
+            }
+
+            if (optionNames.Count == 0)
+            {
+                return new MemberBrandLevelEditRow
+                {
+                    BrandId = brand.Id,
+                    BrandName = brand.Name,
+                    LevelOptions = [NoOpenLevelsLabel],
+                    SelectedLevel = NoOpenLevelsLabel,
+                    HasOptions = false,
+                    HintToolTip = $"品牌「{brand.Name}」暂未配置开放会员等级，请在「商品管理 → 品牌」中配置。"
+                };
+            }
+
+            var options = new List<string> { MemberUiText.NoLevelSelection };
+            options.AddRange(optionNames);
 
             return new MemberBrandLevelEditRow
             {
                 BrandId = brand.Id,
                 BrandName = brand.Name,
                 LevelOptions = options,
-                SelectedLevel = display ?? MemberUiText.NoLevelSelection
+                SelectedLevel = existingDisplay ?? MemberUiText.NoLevelSelection,
+                HasOptions = true,
+                HintToolTip = $"选择该会员在「{brand.Name}」品牌下的专属等级"
             };
         }).ToList();
 
@@ -86,8 +118,10 @@ public partial class MemberEditorWindow : Window
         var brandLevels = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var row in (IEnumerable<MemberBrandLevelEditRow>)BrandLevelsItems.ItemsSource)
         {
-            if (string.IsNullOrWhiteSpace(row.SelectedLevel) ||
-                string.Equals(row.SelectedLevel, MemberUiText.NoLevelSelection, StringComparison.Ordinal))
+            if (!row.HasOptions ||
+                string.IsNullOrWhiteSpace(row.SelectedLevel) ||
+                string.Equals(row.SelectedLevel, MemberUiText.NoLevelSelection, StringComparison.Ordinal) ||
+                string.Equals(row.SelectedLevel, NoOpenLevelsLabel, StringComparison.Ordinal))
             {
                 continue;
             }
@@ -109,8 +143,8 @@ public partial class MemberEditorWindow : Window
             _member?.City ?? string.Empty,
             _member?.District ?? string.Empty,
             _member?.Address ?? string.Empty,
-            Coupon: 0m,
-            RemarkBox.Text,
+            Coupon: _member?.Coupon ?? 0m,
+            RemarkBox.Text.Trim(),
             brandLevels);
 
         DialogResult = true;
@@ -129,5 +163,7 @@ public partial class MemberEditorWindow : Window
         public string BrandName { get; init; } = string.Empty;
         public IReadOnlyList<string> LevelOptions { get; init; } = Array.Empty<string>();
         public string? SelectedLevel { get; set; }
+        public bool HasOptions { get; init; } = true;
+        public string? HintToolTip { get; init; }
     }
 }
