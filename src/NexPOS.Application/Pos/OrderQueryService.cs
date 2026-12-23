@@ -31,7 +31,7 @@ public sealed class OrderQueryService
                 .Take(size)
                 .Select(x => new OrderHeaderView(
                     x.Id, x.OrderNo, x.MemberName, x.Status, x.FinalSalesAmount,
-                    x.PayAmount, x.PaymentTime, x.RefundReason))
+                    x.PayAmount, x.PaymentTime, x.RefundReason, x.CostAmount))
                 .ToList();
         }, ct);
     }
@@ -53,7 +53,7 @@ public sealed class OrderQueryService
             return new OrderDetailView(
                 new OrderHeaderView(
                     order.Id, order.OrderNo, order.MemberName, order.Status, order.FinalSalesAmount,
-                    order.PayAmount, order.PaymentTime, order.RefundReason),
+                    order.PayAmount, order.PaymentTime, order.RefundReason, order.CostAmount),
                 lines.Select(x => new OrderDetailLineView(
                     x.Id, x.GoodsName, x.GoodsBarcode, x.GoodsPrice, x.Quantity, x.ReturnQuantity, x.Coupon)).ToList(),
                 pays.Select(x => new PaymentView(

@@ -2,11 +2,11 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2026-12-23（R3.4 验收通过并推送 `origin/dev@9eac0f6`；R3.5 销售单据工作区页与星云订单详情/退款弹窗已实施并通过 180/180 测试与 16 张实机截图核验，提交 R3.5 人工验收）
-**当前阶段**：`R3_5_READY_FOR_USER_ACCEPTANCE` — R0~R3.4 已验收通过并推送；R3.5（普通收银联动复验 + 后台「销售单据」工作区页 + `OrderDetailWindow` + 退款弹窗星云化）已就绪，等待用户基于持久 UAT 库 `nexpos-uat` 完成人工验收后方可进入 R3.6（会员资产与复杂权益）
-**当前分支与提交**：当前位于 `dev`（本地新增 R3.5 实施提交，最新 SHA 以 `git log -1 --format=%H` 为准；暂未推送，待用户验收或指示后推送）；历史基线标签 `baseline/wanxiang-pos-pre-rename` 仍保留在 `81d2797`
-**代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **180/180 通过**（Domain 72 / Desktop 58 / Integration 50，`Category!=RealBackup`）；统一发布程序 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-publish\NexPOS.exe`，持久复用 UAT 数据目录 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-uat`（账号 `admin`/`123` 免改密、`cashier01`/`123`）；16 张截图位于 `D:\30_Data\WanxiangPOS-Dev\test\r35-captures-20261223\`；旧版只读参考仓 `D:\20_Projects\money-pos`
-**下一步**：等待用户使用持久 UAT 库按 `docs/R3_5_POS_AND_ORDERS_REPORT.md` 完成 **R3.5 人工验收**；验收通过并获授权后再推送并启动 **R3.6（会员资产与复杂权益）**。
+**快照时间**：2026-12-23（修复收银台点击收款崩溃、改数量不刷新、挂单免弹窗，并 1:1 补齐销售单据「今天/近7天/近30天/本月」与销售额/成本/利润汇总，重新发布提交 R3.5 复验）
+**当前阶段**：`R3_5_READY_FOR_USER_ACCEPTANCE` — R0~R3.4 已验收通过并推送；R3.5 缺陷修复版已通过 180/180 测试（含 `CheckoutDialog` 回归断言）与实机截图核验，等待用户复验 R3.5 后再进入 R3.6
+**当前分支与提交**：当前位于 `dev`（本地最新提交以 `git log -1 --format=%H` 为准；暂未推送，待用户复验通过后推送）；历史基线标签 `baseline/wanxiang-pos-pre-rename` 仍保留在 `81d2797`
+**代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **180/180 通过**（Domain 72 / Desktop 58 / Integration 50，`Category!=RealBackup`）；统一发布程序 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-publish\NexPOS.exe`，持久复用 UAT 数据目录 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-uat`（账号 `admin`/`123` 免改密）；16 张复验截图位于 `D:\30_Data\WanxiangPOS-Dev\test\r35-captures-20261223-v2\`；旧版只读参考仓 `D:\20_Projects\money-pos`
+**下一步**：等待用户使用持久 UAT 库按 `docs/R3_5_POS_AND_ORDERS_REPORT.md` 完成 **R3.5 复验**；通过并获授权后再推送并启动 **R3.6（会员资产与复杂权益）**。
 
 ---
 

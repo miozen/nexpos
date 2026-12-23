@@ -39,3 +39,12 @@
 - [ ] **星云订单详情与重打小票**：双击订单行或点击「详情」打开 `OrderDetailWindow`，核对商品明细与支付构成；点击「重打小票」确认不触发开钱箱。
 - [ ] **部分退款与整单退款**：测试部分退货（校验退货数量上限 + 录入退款原因）与整单全额退款，确认退款后订单状态更新为「部分退款」/「已退款」，且「库存流水」出现对应 `RETURN` 回库流水。
 - [ ] **权限隔离**：无 `order.return` 权限的后台账号不可执行整单/部分退款操作。
+
+---
+
+## 四、R3.5 实机缺陷修复与 1:1 补齐（2026-12-23）
+
+1. **修复点击「收款」闪退崩溃（根因修复）**：`CheckoutDialog.xaml` 中 `ManualDeductBox` 的 `TextChanged` 在 XAML 构造阶段早于 `TotalPaidText` / `ChangeText` 触发导致 `NullReferenceException`；已加 `_ready` 初始化守卫，将 `CheckoutDialog` 全面升级为星云风格（中文支付方式下拉 + 实收/找零实时联动），并在 `R30GlobalUiFrameworkTests` 补充大额构造回归断言；同时为 `PosCheckoutWindow.OnCheckout` 增加外层异常兜底与焦点数量框提交。
+2. **修复收银台修改数量后金额不刷新/卡顿**：修复 `OnQtyLostFocus` 因 `TwoWay` 绑定先行写入导致跳过 `RefreshCart()` / `ScheduleTrial()` 的缺陷，新增 `OnQtyTextChanged` 实时联动小计与防抖试算，并补齐收银购物车单元格垂直居中。
+3. **挂单取消阻塞确认弹窗**：挂单直接落盘清空购物车并更新挂单角标，改用顶部居中浮动 `FeedbackBanner` 非阻塞提示。
+4. **销售单据 1:1 对齐旧版 `oms/order/index.vue`**：补齐「今天 / 近 7 天 / 近 30 天 / 本月 / 全部」快捷时间切换，汇总 KPI 与列表列对齐旧版「销售额（实付）/ 成本 / 利润 / 订单数」。

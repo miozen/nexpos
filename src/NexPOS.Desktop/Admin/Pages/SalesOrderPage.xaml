@@ -10,57 +10,74 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- 4 项销售单据汇总 KPI -->
+        <!-- 1:1 对齐旧版 oms/order/index.vue 汇总统计：销售额 / 成本 / 利润 / 筛选单数 -->
         <UniformGrid Grid.Row="0" Columns="4" Margin="0,0,0,10">
             <Border Style="{StaticResource SurfaceCard}" Margin="0,0,8,0" Padding="14,10">
                 <StackPanel>
-                    <TextBlock Text="当前筛选单数" Style="{StaticResource MutedText}" FontSize="12" />
-                    <TextBlock x:Name="KpiOrderCount" Text="0 单" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0" />
-                </StackPanel>
-            </Border>
-            <Border Style="{StaticResource SurfaceCard}" Margin="0,0,8,0" Padding="14,10">
-                <StackPanel>
-                    <TextBlock Text="实付总额" Style="{StaticResource MutedText}" FontSize="12" />
+                    <TextBlock Text="销售额（实付）" Style="{StaticResource MutedText}" FontSize="12" />
                     <TextBlock x:Name="KpiPayTotal" Text="¥0.00" FontSize="20" FontWeight="Bold" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,4,0,0" />
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource SurfaceCard}" Margin="0,0,8,0" Padding="14,10">
                 <StackPanel>
-                    <TextBlock Text="已支付单数" Style="{StaticResource MutedText}" FontSize="12" />
-                    <TextBlock x:Name="KpiPaidCount" Text="0 单" FontSize="20" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0" />
+                    <TextBlock Text="成本" Style="{StaticResource MutedText}" FontSize="12" />
+                    <TextBlock x:Name="KpiCostTotal" Text="¥0.00" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource SurfaceCard}" Margin="0,0,8,0" Padding="14,10">
+                <StackPanel>
+                    <TextBlock Text="利润" Style="{StaticResource MutedText}" FontSize="12" />
+                    <TextBlock x:Name="KpiProfitTotal" Text="¥0.00" FontSize="20" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0" />
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource SurfaceCard}" Margin="0" Padding="14,10">
                 <StackPanel>
-                    <TextBlock Text="含退款单数" Style="{StaticResource MutedText}" FontSize="12" />
-                    <TextBlock x:Name="KpiRefundedCount" Text="0 单" FontSize="20" FontWeight="Bold" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0" />
+                    <TextBlock Text="订单数（含退单）" Style="{StaticResource MutedText}" FontSize="12" />
+                    <TextBlock x:Name="KpiOrderCount" Text="0 单" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0" />
                 </StackPanel>
             </Border>
         </UniformGrid>
 
-        <!-- 单行紧凑工具栏（C-01 / C-04 / C-09 / C-12） -->
+        <!-- 紧凑筛选工具栏：支持旧版「今天 / 近7天 / 近30天 / 本月 / 全部」快捷日期 + 自定义日期 + 统一搜索 -->
         <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
-            <DockPanel LastChildFill="False">
-                <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
-                    <controls:UnifiedSearchBox x:Name="KeywordBox" Width="230" Margin="0,0,10,0"
-                                               Placeholder="搜索订单号 / 会员 / 退款原因..." />
-                    <ComboBox x:Name="StatusCombo" Style="{StaticResource AppComboBox}" Width="114" Margin="0,0,8,0"
-                              SelectionChanged="OnFilterChanged">
-                        <ComboBoxItem Content="全部状态" Tag="" IsSelected="True" />
-                        <ComboBoxItem Content="已支付" Tag="PAID" />
-                        <ComboBoxItem Content="部分退款" Tag="PARTIAL_REFUNDED" />
-                        <ComboBoxItem Content="已退款" Tag="REFUNDED" />
-                    </ComboBox>
-                    <DatePicker x:Name="StartDatePicker" Style="{StaticResource AppDatePicker}" Width="122" Margin="0,0,6,0" />
-                    <TextBlock Text="至" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                    <DatePicker x:Name="EndDatePicker" Style="{StaticResource AppDatePicker}" Width="122" Margin="0,0,8,0" />
-                    <Button x:Name="SearchButton" Content="搜索" Style="{StaticResource PrimaryButton}" Click="OnSearchClick" />
-                </WrapPanel>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                    <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
+                <DockPanel Grid.Row="0" LastChildFill="False">
+                    <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                        <controls:UnifiedSearchBox x:Name="KeywordBox" Width="230" Margin="0,0,10,0"
+                                                   Placeholder="搜索订单号 / 会员 / 退款原因..." />
+                        <ComboBox x:Name="StatusCombo" Style="{StaticResource AppComboBox}" Width="114" Margin="0,0,8,0"
+                                  SelectionChanged="OnFilterChanged">
+                            <ComboBoxItem Content="全部状态" Tag="" IsSelected="True" />
+                            <ComboBoxItem Content="已支付" Tag="PAID" />
+                            <ComboBoxItem Content="部分退款" Tag="PARTIAL_REFUNDED" />
+                            <ComboBoxItem Content="已退款" Tag="REFUNDED" />
+                        </ComboBox>
+                        <DatePicker x:Name="StartDatePicker" Style="{StaticResource AppDatePicker}" Width="122" Margin="0,0,6,0" />
+                        <TextBlock Text="至" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <DatePicker x:Name="EndDatePicker" Style="{StaticResource AppDatePicker}" Width="122" Margin="0,0,8,0" />
+                        <Button x:Name="SearchButton" Content="搜索" Style="{StaticResource PrimaryButton}" Click="OnSearchClick" />
+                    </WrapPanel>
+
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                        <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
+                    </StackPanel>
+                </DockPanel>
+
+                <!-- 日期快捷切换（1:1 对齐旧版 shortcuts） -->
+                <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="快捷时间：" Style="{StaticResource MutedText}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <Button x:Name="QuickTodayButton" Content="今天" Style="{StaticResource OutlineButton}" Height="26" Padding="10,0" FontSize="12" Margin="0,0,6,0" Tag="today" Click="OnQuickDateClick" />
+                    <Button x:Name="Quick7DaysButton" Content="近 7 天" Style="{StaticResource OutlineButton}" Height="26" Padding="10,0" FontSize="12" Margin="0,0,6,0" Tag="7d" Click="OnQuickDateClick" />
+                    <Button x:Name="Quick30DaysButton" Content="近 30 天" Style="{StaticResource OutlineButton}" Height="26" Padding="10,0" FontSize="12" Margin="0,0,6,0" Tag="30d" Click="OnQuickDateClick" />
+                    <Button x:Name="QuickMonthButton" Content="本月" Style="{StaticResource OutlineButton}" Height="26" Padding="10,0" FontSize="12" Margin="0,0,6,0" Tag="month" Click="OnQuickDateClick" />
+                    <Button x:Name="QuickAllButton" Content="全部" Style="{StaticResource SoftPrimaryButton}" Height="26" Padding="10,0" FontSize="12" Tag="all" Click="OnQuickDateClick" />
                 </StackPanel>
-            </DockPanel>
+            </Grid>
         </Border>
 
         <!-- 销售单据表格（C-11 双击详情 + 右键快捷菜单） -->
@@ -68,7 +85,7 @@
             <Grid>
                 <DataGrid x:Name="OrdersGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="订单号" Width="185" MinWidth="160">
+                        <DataGridTemplateColumn Header="订单号" Width="178" MinWidth="156">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Button Content="{Binding OrderNo}" ToolTip="{Binding OrderNo}"
@@ -76,8 +93,8 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="会员" Binding="{Binding MemberName}" Width="105" />
-                        <DataGridTemplateColumn Header="状态" Width="88">
+                        <DataGridTextColumn Header="会员" Binding="{Binding MemberName}" Width="92" />
+                        <DataGridTemplateColumn Header="状态" Width="82">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Border CornerRadius="10" Padding="8,2" HorizontalAlignment="Left" Background="{Binding StatusBackground}">
@@ -86,9 +103,11 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="实付金额" Binding="{Binding PayAmount, StringFormat=N2}" Width="92" />
-                        <DataGridTextColumn Header="支付时间" Binding="{Binding PaymentTimeText}" Width="148" />
-                        <DataGridTemplateColumn Header="退款原因" Width="*" MinWidth="120">
+                        <DataGridTextColumn Header="实付" Binding="{Binding PayAmount, StringFormat=N2}" Width="82" />
+                        <DataGridTextColumn Header="成本" Binding="{Binding CostAmount, StringFormat=N2}" Width="76" />
+                        <DataGridTextColumn Header="利润" Binding="{Binding ProfitAmount, StringFormat=N2}" Width="76" />
+                        <DataGridTextColumn Header="支付时间" Binding="{Binding PaymentTimeText}" Width="142" />
+                        <DataGridTemplateColumn Header="退款原因" Width="*" MinWidth="100">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding RefundReason}" ToolTip="{Binding RefundReason}"
@@ -96,7 +115,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="操作" Width="220">
+                        <DataGridTemplateColumn Header="操作" Width="210">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

@@ -340,6 +340,25 @@ public partial class PosCheckoutWindow : Window
         ScanBox.Focus();
     }
 
+    private void OnQtyTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (sender is not TextBox box || box.DataContext is not CartRow row || !box.IsKeyboardFocusWithin)
+        {
+            return;
+        }
+
+        if (decimal.TryParse(box.Text.Trim(), out var parsed) && parsed >= 1m)
+        {
+            var clamped = Math.Min(9999m, Math.Floor(parsed));
+            if (row.Quantity != clamped)
+            {
+                row.Quantity = clamped;
+                ShowStockNotice();
+                ScheduleTrial();
+            }
+        }
+    }
+
     private void OnQtyLostFocus(object sender, RoutedEventArgs e)
     {
         if (sender is not TextBox box || box.DataContext is not CartRow row)
@@ -347,18 +366,12 @@ public partial class PosCheckoutWindow : Window
             return;
         }
 
-        if (!decimal.TryParse(box.Text, out var qty) || qty < 1m)
+        if (!decimal.TryParse(box.Text.Trim(), out var qty) || qty < 1m)
         {
             qty = 1m;
         }
 
         qty = Math.Min(9999m, Math.Floor(qty));
-        if (row.Quantity == qty)
-        {
-            box.Text = qty.ToString("0");
-            return;
-        }
-
         row.Quantity = qty;
         box.Text = qty.ToString("0");
         RefreshCart();
@@ -781,6 +794,15 @@ public partial class PosCheckoutWindow : Window
         CheckoutButton.IsEnabled = false;
         try
         {
+            // 若焦点仍在数量输入框内，先强制提交当前编辑的数量再试算
+            if (Keyboard.FocusedElement is TextBox activeBox && activeBox.DataContext is CartRow activeRow)
+            {
+                if (decimal.TryParse(activeBox.Text.Trim(), out var parsedQty) && parsedQty >= 1m)
+                {
+                    activeRow.Quantity = Math.Min(9999m, Math.Floor(parsedQty));
+                }
+            }
+
             _trialTimer.Stop();
             var trial = await CalculateTrialAsync();
             if (trial is null)
@@ -806,6 +828,10 @@ public partial class PosCheckoutWindow : Window
             }
 
             await CheckoutAsync(dialogResult);
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(NexPOS.Desktop.Controls.FeedbackLevel.Error, $"收款过程发生异常：{ex.Message}");
         }
         finally
         {
@@ -904,7 +930,7 @@ public partial class PosCheckoutWindow : Window
         ResetTotals();
         ResetDisplayOrderNo();
         UpdateSuspendCount();
-        MessageBox.Show("订单已挂起并安全落盘。", "挂单", MessageBoxButton.OK, MessageBoxImage.Information);
+        FeedbackBar.Show(NexPOS.Desktop.Controls.FeedbackLevel.Success, "订单已挂起，可随时点击「挂单」取回。", autoHide: true);
         ScanBox.Focus();
     }
 

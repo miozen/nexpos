@@ -219,6 +219,10 @@ public sealed class R30GlobalUiFrameworkTests
 
         var placeholder = new UnmigratedModulePage("test", "测试模块", "R3.6", "尚未迁移");
         Assert.False(placeholder.HasUnsavedChanges);
+
+        // R3.5 回归断言：收款弹窗在大额订单下必须正常构造，不得在 XAML 初始化阶段抛 NullReferenceException
+        var checkoutDialog = new CheckoutDialog(12888.50m, 0L);
+        Assert.Equal("¥12,888.50", checkoutDialog.FinalPayText);
     });
 
     private static void RunOnSta(Action action)

@@ -170,10 +170,14 @@ public partial class SalesOrderPage : UserControl, IAdminPage
         }
 
         var filtered = query.ToList();
-        KpiOrderCount.Text = $"{filtered.Count} 单";
-        KpiPayTotal.Text = $"¥{filtered.Sum(x => x.PayAmount):N2}";
-        KpiPaidCount.Text = $"{filtered.Count(x => string.Equals(x.Status, "PAID", StringComparison.OrdinalIgnoreCase))} 单";
-        KpiRefundedCount.Text = $"{filtered.Count(x => x.Status.Contains("REFUND", StringComparison.OrdinalIgnoreCase) || x.Status.Contains("RETURN", StringComparison.OrdinalIgnoreCase))} 单";
+        var paySum = filtered.Sum(x => x.PayAmount);
+        var costSum = filtered.Sum(x => x.CostAmount);
+        var profitSum = paySum - costSum;
+        var refundedCount = filtered.Count(x => x.Status.Contains("REFUND", StringComparison.OrdinalIgnoreCase) || x.Status.Contains("RETURN", StringComparison.OrdinalIgnoreCase));
+        KpiPayTotal.Text = $"¥{paySum:N2}";
+        KpiCostTotal.Text = $"¥{costSum:N2}";
+        KpiProfitTotal.Text = $"¥{profitSum:N2}";
+        KpiOrderCount.Text = refundedCount > 0 ? $"{filtered.Count} 单（退 {refundedCount}）" : $"{filtered.Count} 单";
 
         var total = filtered.Count;
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)_pageSize));
@@ -216,7 +220,51 @@ public partial class SalesOrderPage : UserControl, IAdminPage
     private void OnSearchClick(object sender, RoutedEventArgs e)
     {
         _currentPage = 1;
+        HighlightQuickButton(null);
         BindFiltered();
+    }
+
+    private void OnQuickDateClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string tag) return;
+        var today = DateTime.Today;
+        switch (tag)
+        {
+            case "today":
+                StartDatePicker.SelectedDate = today;
+                EndDatePicker.SelectedDate = today;
+                break;
+            case "7d":
+                StartDatePicker.SelectedDate = today.AddDays(-6);
+                EndDatePicker.SelectedDate = today;
+                break;
+            case "30d":
+                StartDatePicker.SelectedDate = today.AddDays(-29);
+                EndDatePicker.SelectedDate = today;
+                break;
+            case "month":
+                StartDatePicker.SelectedDate = new DateTime(today.Year, today.Month, 1);
+                EndDatePicker.SelectedDate = today;
+                break;
+            default:
+                StartDatePicker.SelectedDate = null;
+                EndDatePicker.SelectedDate = null;
+                break;
+        }
+
+        HighlightQuickButton(btn);
+        _currentPage = 1;
+        BindFiltered();
+    }
+
+    private void HighlightQuickButton(Button? active)
+    {
+        var softStyle = TryFindResource("SoftPrimaryButton") as Style;
+        var outlineStyle = TryFindResource("OutlineButton") as Style;
+        foreach (var btn in new[] { QuickTodayButton, Quick7DaysButton, Quick30DaysButton, QuickMonthButton, QuickAllButton })
+        {
+            btn.Style = ReferenceEquals(btn, active) ? softStyle : outlineStyle;
+        }
     }
 
     private void OnRefreshClick(object sender, RoutedEventArgs e) => _ = LoadOrdersAsync();
@@ -401,6 +449,8 @@ public partial class SalesOrderPage : UserControl, IAdminPage
             OrderNo = order.OrderNo;
             MemberName = string.IsNullOrWhiteSpace(order.MemberName) ? "散客" : order.MemberName;
             PayAmount = order.PayAmount;
+            CostAmount = order.CostAmount;
+            ProfitAmount = order.PayAmount - order.CostAmount;
             PaymentTimeText = order.PaymentTime.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
             RefundReason = order.RefundReason ?? string.Empty;
 
@@ -419,6 +469,8 @@ public partial class SalesOrderPage : UserControl, IAdminPage
         public Brush StatusBackground { get; }
         public Brush StatusForeground { get; }
         public decimal PayAmount { get; }
+        public decimal CostAmount { get; }
+        public decimal ProfitAmount { get; }
         public string PaymentTimeText { get; }
         public string RefundReason { get; }
         public bool CanRefund { get; }

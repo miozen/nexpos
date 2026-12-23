@@ -113,7 +113,8 @@ public sealed record OrderHeaderView(
     decimal FinalSalesAmount,
     decimal PayAmount,
     DateTime PaymentTime,
-    string? RefundReason);
+    string? RefundReason,
+    decimal CostAmount = 0m);
 
 /// <summary>订单明细查询视图。</summary>
 public sealed record OrderDetailLineView(
