@@ -9,6 +9,40 @@
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource AdminBackgroundBrush}"
         FontFamily="{StaticResource DefaultFont}">
+    <Window.Resources>
+        <Style x:Key="NebulaTabItem" TargetType="TabItem">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Bd"
+                                Background="White"
+                                BorderBrush="{StaticResource BorderLightBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="16,7">
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource NavSelectedBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BrandPrimaryBrush}" />
+                                <Setter Property="Foreground" Value="{StaticResource BrandPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BrandPrimaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
     <Grid Margin="18">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -18,12 +52,12 @@
 
         <Border Style="{StaticResource SurfaceCard}" Padding="16,14">
             <TextBlock x:Name="DetailText" Text="会员详情加载中…" TextWrapping="Wrap" FontSize="13"
-                       Foreground="{StaticResource TextPrimaryBrush}" LineHeight="22" />
+                       Foreground="{StaticResource TextPrimaryBrush}" LineHeight="24" />
         </Border>
 
-        <TabControl Grid.Row="1" Margin="0,12,0,12" Background="Transparent" BorderThickness="0">
-            <TabItem Header="商品 Top20" Padding="14,6">
-                <Border Style="{StaticResource SurfaceCard}" Padding="0" Margin="0,8,0,0">
+        <TabControl Grid.Row="1" Margin="0,12,0,12" Background="Transparent" BorderThickness="0" Padding="0">
+            <TabItem Header="商品 Top20" Style="{StaticResource NebulaTabItem}">
+                <Border Style="{StaticResource SurfaceCard}" Padding="4" Margin="0,8,0,0" CornerRadius="6">
                     <DataGrid x:Name="TopGoodsGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="商品名称" Binding="{Binding GoodsName}" Width="*" MinWidth="200" />
@@ -32,8 +66,8 @@
                     </DataGrid>
                 </Border>
             </TabItem>
-            <TabItem Header="资产与权益流水" Padding="14,6">
-                <Border Style="{StaticResource SurfaceCard}" Padding="0" Margin="0,8,0,0">
+            <TabItem Header="资产与权益流水" Style="{StaticResource NebulaTabItem}">
+                <Border Style="{StaticResource SurfaceCard}" Padding="4" Margin="0,8,0,0" CornerRadius="6">
                     <DataGrid x:Name="LogsGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="时间" Binding="{Binding CreateTime, StringFormat=yyyy-MM-dd HH:mm}" Width="148" />
