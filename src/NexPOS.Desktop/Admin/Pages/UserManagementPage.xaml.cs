@@ -37,6 +37,37 @@ public partial class UserManagementPage : UserControl, IAdminPage
         KeywordBox.Cleared += () => { _currentPage = 1; BindFilteredPage(); };
         Pager.PageChanged += OnPageChanged;
         GridStateOverlay.RetryRequested += () => _ = LoadUsersAsync();
+
+        DataGridRowInteractions.Attach(
+            UsersGrid,
+            item =>
+            {
+                if (CanEdit && item is UserGridRow row)
+                {
+                    _ = EditUserAsync(row.User);
+                }
+            },
+            item =>
+            {
+                if (item is not UserGridRow row) return null;
+                var items = new List<object>();
+                if (CanEdit)
+                {
+                    var toggleLabel = row.User.Enabled ? "停用" : "启用";
+                    var canToggle = !string.Equals(row.User.Username, "admin", StringComparison.OrdinalIgnoreCase);
+                    items.Add(DataGridRowInteractions.CreateItem("编辑", () => _ = EditUserAsync(row.User)));
+                    items.Add(DataGridRowInteractions.CreateItem(toggleLabel, () => _ = ToggleUserAsync(row.User), isEnabled: canToggle));
+                }
+
+                if (CanResetPassword)
+                {
+                    if (items.Count > 0) items.Add(DataGridRowInteractions.CreateSeparator());
+                    items.Add(DataGridRowInteractions.CreateItem("重置密码", () => _ = ResetPasswordAsync(row.User), isDanger: true));
+                }
+
+                return items.Count > 0 ? DataGridRowInteractions.CreateMenu(items.ToArray()) : null;
+            });
+
         Loaded += async (_, _) =>
         {
             ApplyPermissions();

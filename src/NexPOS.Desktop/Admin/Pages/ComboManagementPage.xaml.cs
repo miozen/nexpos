@@ -38,6 +38,25 @@ public partial class ComboManagementPage : UserControl, IAdminPage
         Pager.PageChanged += OnPageChanged;
         GridStateOverlay.RetryRequested += () => _ = LoadAsync();
 
+        DataGridRowInteractions.Attach(
+            CombosGrid,
+            item =>
+            {
+                if (CanEdit && item is ComboGridRow row)
+                {
+                    _ = EditComboAsync(row.Product);
+                }
+            },
+            item =>
+            {
+                if (!CanEdit || item is not ComboGridRow row) return null;
+                return DataGridRowInteractions.CreateMenu(
+                    DataGridRowInteractions.CreateItem("编辑", () => _ = EditComboAsync(row.Product)),
+                    DataGridRowInteractions.CreateItem("配置子品", () => OpenComboEditor(row.Product)),
+                    DataGridRowInteractions.CreateSeparator(),
+                    DataGridRowInteractions.CreateItem("删除", () => _ = DeleteComboAsync(row.Product), isDanger: true));
+            });
+
         Loaded += async (_, _) =>
         {
             ApplyPermissions();

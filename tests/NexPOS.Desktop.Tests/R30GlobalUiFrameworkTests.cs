@@ -180,10 +180,19 @@ public sealed class R30GlobalUiFrameworkTests
         Assert.True(controls.Contains("PrimaryButton"));
         Assert.True(controls.Contains("AppDataGrid"));
         Assert.True(controls.Contains("AppComboBox"));
+        Assert.True(controls.Contains("AppTextBox"));
+        Assert.True(controls.Contains("AppContextMenu"));
+        Assert.True(controls.Contains("AppMenuItem"));
 
         var appResources = System.Windows.Application.Current!.Resources;
         appResources.MergedDictionaries.Add(colors);
         appResources.MergedDictionaries.Add(controls);
+
+        var textBox = new System.Windows.Controls.TextBox
+        {
+            Style = (Style)controls["AppTextBox"]
+        };
+        Assert.True(InputBehaviors.GetSelectAllOnFocus(textBox));
 
         var pager = new PaginationBar();
         Assert.Equal(50, pager.PageSize);

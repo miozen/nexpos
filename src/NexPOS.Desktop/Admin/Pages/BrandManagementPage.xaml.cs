@@ -40,6 +40,24 @@ public partial class BrandManagementPage : UserControl, IAdminPage
         Pager.PageChanged += OnPageChanged;
         GridStateOverlay.RetryRequested += () => _ = LoadAsync();
 
+        DataGridRowInteractions.Attach(
+            BrandsGrid,
+            item =>
+            {
+                if (CanEdit && item is BrandGridRow row)
+                {
+                    _ = EditBrandAsync(row.Brand);
+                }
+            },
+            item =>
+            {
+                if (!CanEdit || item is not BrandGridRow row) return null;
+                return DataGridRowInteractions.CreateMenu(
+                    DataGridRowInteractions.CreateItem("编辑", () => _ = EditBrandAsync(row.Brand)),
+                    DataGridRowInteractions.CreateSeparator(),
+                    DataGridRowInteractions.CreateItem("删除", () => _ = DeleteBrandAsync(row.Brand), isDanger: true));
+            });
+
         Loaded += async (_, _) =>
         {
             ApplyPermissions();
@@ -230,29 +248,42 @@ public partial class BrandManagementPage : UserControl, IAdminPage
 
     private async void OnEditRowClick(object sender, RoutedEventArgs e)
     {
+        if (sender is Button btn && btn.DataContext is BrandGridRow row)
+        {
+            await EditBrandAsync(row.Brand);
+        }
+    }
+
+    private async Task EditBrandAsync(ProductBrandView brand)
+    {
         if (!CanEdit)
         {
             FeedbackBar.Show(FeedbackLevel.Warning, "当前账号没有编辑商品资料的权限。", autoHide: true);
             return;
         }
 
-        if (sender is Button btn && btn.DataContext is BrandGridRow row)
+        var editor = new BrandEditorWindow(brand, _allLevels, QuickAddLevelAsync, ManageLevelsAsync)
         {
-            var editor = new BrandEditorWindow(row.Brand, _allLevels, QuickAddLevelAsync, ManageLevelsAsync)
-            {
-                Owner = Window.GetWindow(this)
-            };
-            if (editor.ShowDialog() != true) return;
+            Owner = Window.GetWindow(this)
+        };
+        if (editor.ShowDialog() != true) return;
 
-            await ExecuteScopedAsync(async () =>
-            {
-                await _goodsService.UpdateBrandAsync(row.Brand.Id, editor.UpdateRequest);
-                await _goodsService.SetBrandPricingAsync(row.Brand.Id, editor.PricingRequest);
-            }, $"品牌「{row.Brand.Name}」已更新。");
-        }
+        await ExecuteScopedAsync(async () =>
+        {
+            await _goodsService.UpdateBrandAsync(brand.Id, editor.UpdateRequest);
+            await _goodsService.SetBrandPricingAsync(brand.Id, editor.PricingRequest);
+        }, $"品牌「{brand.Name}」已更新。");
     }
 
     private async void OnDeleteRowClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.DataContext is BrandGridRow row)
+        {
+            await DeleteBrandAsync(row.Brand);
+        }
+    }
+
+    private async Task DeleteBrandAsync(ProductBrandView brand)
     {
         if (!CanEdit)
         {
@@ -260,15 +291,13 @@ public partial class BrandManagementPage : UserControl, IAdminPage
             return;
         }
 
-        if (sender is not Button btn || btn.DataContext is not BrandGridRow row) return;
-
-        if (MessageBox.Show($"确认删除品牌「{row.Brand.Name}」吗？若该品牌下仍有商品将被拒绝删除。", "删除确认",
+        if (MessageBox.Show($"确认删除品牌「{brand.Name}」吗？若该品牌下仍有商品将被拒绝删除。", "删除确认",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
         {
             return;
         }
 
-        await ExecuteScopedAsync(() => _goodsService.RemoveBrandAsync(row.Brand.Id), $"品牌「{row.Brand.Name}」已删除。");
+        await ExecuteScopedAsync(() => _goodsService.RemoveBrandAsync(brand.Id), $"品牌「{brand.Name}」已删除。");
     }
 
     private async Task ExecuteScopedAsync(Func<Task> action, string successMessage)

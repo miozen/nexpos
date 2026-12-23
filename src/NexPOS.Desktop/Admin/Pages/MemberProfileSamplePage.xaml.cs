@@ -45,6 +45,39 @@ public partial class MemberProfileSamplePage : UserControl, IAdminPage
         KeywordBox.Cleared += () => { if (ConfirmDiscardUnsavedNote()) { _currentPage = 1; _ = LoadPageAsync(); } };
         Pager.PageChanged += OnPageChanged;
         GridStateOverlay.RetryRequested += () => _ = LoadPageAsync();
+
+        DataGridRowInteractions.Attach(
+            MembersGrid,
+            item =>
+            {
+                if (CanEdit && item is MemberRow row)
+                {
+                    _ = EditMemberAsync(row.Id);
+                }
+            },
+            item =>
+            {
+                if (item is not MemberRow row) return null;
+                var items = new List<object>();
+                if (CanView)
+                {
+                    items.Add(DataGridRowInteractions.CreateItem("详情", () => OpenMemberProfile(row.Id)));
+                }
+
+                if (CanEdit)
+                {
+                    items.Add(DataGridRowInteractions.CreateItem("编辑", () => _ = EditMemberAsync(row.Id)));
+                }
+
+                if (CanDelete)
+                {
+                    if (items.Count > 0) items.Add(DataGridRowInteractions.CreateSeparator());
+                    items.Add(DataGridRowInteractions.CreateItem("删除", () => _ = DeleteMemberAsync(row), isDanger: true));
+                }
+
+                return items.Count > 0 ? DataGridRowInteractions.CreateMenu(items.ToArray()) : null;
+            });
+
         Loaded += async (_, _) =>
         {
             ApplyPermissions();
@@ -329,11 +362,16 @@ public partial class MemberProfileSamplePage : UserControl, IAdminPage
             return;
         }
 
+        OpenMemberProfile(row.Id);
+    }
+
+    private void OpenMemberProfile(long memberId)
+    {
         try
         {
             using (_session.BeginAdminScope())
             {
-                new MemberProfileWindow(_memberService, row.Id)
+                new MemberProfileWindow(_memberService, memberId)
                 {
                     Owner = Window.GetWindow(this)
                 }.ShowDialog();

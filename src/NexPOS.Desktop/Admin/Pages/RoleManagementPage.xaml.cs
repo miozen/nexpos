@@ -44,6 +44,28 @@ public partial class RoleManagementPage : UserControl, IAdminPage
         KeywordBox.Cleared += () => { if (ConfirmDiscardPermissionChanges()) { _currentPage = 1; BindFilteredPage(); } };
         Pager.PageChanged += OnPageChanged;
         GridStateOverlay.RetryRequested += () => _ = LoadRolesAsync();
+
+        DataGridRowInteractions.Attach(
+            RolesGrid,
+            item =>
+            {
+                if (CanEdit && item is RoleGridRow row)
+                {
+                    _ = EditRoleAsync(row.Role);
+                }
+            },
+            item =>
+            {
+                if (!CanEdit || item is not RoleGridRow row) return null;
+                var toggleLabel = row.Role.Enabled ? "停用" : "启用";
+                var canModifyStatus = !string.Equals(row.Role.RoleCode, "ADMIN", StringComparison.OrdinalIgnoreCase);
+                return DataGridRowInteractions.CreateMenu(
+                    DataGridRowInteractions.CreateItem("编辑", () => _ = EditRoleAsync(row.Role)),
+                    DataGridRowInteractions.CreateItem(toggleLabel, () => _ = ToggleRoleAsync(row.Role), isEnabled: canModifyStatus),
+                    DataGridRowInteractions.CreateSeparator(),
+                    DataGridRowInteractions.CreateItem("删除", () => _ = DeleteRoleAsync(row.Role), isDanger: true, isEnabled: canModifyStatus));
+            });
+
         Loaded += async (_, _) =>
         {
             ApplyPermissions();

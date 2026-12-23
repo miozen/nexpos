@@ -1,10 +1,16 @@
 <Window x:Class="NexPOS.Desktop.ProductEditorWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="商品编辑" SizeToContent="Height" Width="640"
-        MinHeight="560" MaxHeight="900" WindowStartupLocation="CenterOwner"
-        Background="#F6F8FB" FontFamily="{StaticResource DefaultFont}">
-    <Grid Margin="20">
+        Title="商品编辑"
+        SizeToContent="Height"
+        Width="700"
+        MinHeight="500"
+        MaxHeight="880"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource AdminBackgroundBrush}"
+        FontFamily="{StaticResource DefaultFont}">
+    <Grid Margin="18">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -12,67 +18,106 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0" x:Name="TitleText" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12" />
+        <TextBlock Grid.Row="0" x:Name="TitleText" Style="{StaticResource SectionTitleText}" FontSize="17" Margin="2,0,0,12" />
 
-        <Grid Grid.Row="1">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <!-- 基本信息卡片（C-12 / C-13 / C-15：双列紧凑、34 DIP 统一高度圆角、品牌/分类同行联动新建） -->
+        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="18,14">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="64" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="18" />
+                    <ColumnDefinition Width="64" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
 
-            <TextBlock Grid.Row="0" Grid.Column="0" Text="品牌 *" VerticalAlignment="Center" Foreground="#B91C1C" />
-            <ComboBox Grid.Row="0" Grid.Column="1" x:Name="BrandCombo" Height="30" Margin="0,4"
-                      DisplayMemberPath="Name" SelectionChanged="OnBrandChanged" />
+                <!-- Row 0: 品牌 + 分类 -->
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="品牌 *" Style="{StaticResource FieldLabelText}" Foreground="{StaticResource DangerBrush}" />
+                <DockPanel Grid.Row="0" Grid.Column="1" Margin="0,4">
+                    <Button x:Name="QuickAddBrandButton" DockPanel.Dock="Right" Content="+" Style="{StaticResource SoftPrimaryButton}"
+                            Width="34" Height="34" Padding="0" Margin="6,0,0,0" ToolTip="新增品牌" Visibility="Collapsed"
+                            Click="OnQuickAddBrandClick" />
+                    <ComboBox x:Name="BrandCombo" Style="{StaticResource AppComboBox}"
+                              DisplayMemberPath="Name" SelectionChanged="OnBrandChanged" />
+                </DockPanel>
 
-            <TextBlock Grid.Row="1" Grid.Column="0" Text="条码 *" VerticalAlignment="Center" />
-            <TextBox Grid.Row="1" Grid.Column="1" x:Name="BarcodeBox" Height="30" VerticalContentAlignment="Center" Margin="0,4" />
+                <TextBlock Grid.Row="0" Grid.Column="3" Text="分类" Style="{StaticResource FieldLabelText}" />
+                <DockPanel Grid.Row="0" Grid.Column="4" Margin="0,4">
+                    <Button x:Name="QuickAddCategoryButton" DockPanel.Dock="Right" Content="+" Style="{StaticResource SoftPrimaryButton}"
+                            Width="34" Height="34" Padding="0" Margin="6,0,0,0" ToolTip="新增分类" Visibility="Collapsed"
+                            Click="OnQuickAddCategoryClick" />
+                    <ComboBox x:Name="CategoryCombo" Style="{StaticResource AppComboBox}" DisplayMemberPath="Name" />
+                </DockPanel>
 
-            <TextBlock Grid.Row="2" Grid.Column="0" Text="名称 *" VerticalAlignment="Center" />
-            <TextBox Grid.Row="2" Grid.Column="1" x:Name="NameBox" Height="30" VerticalContentAlignment="Center" Margin="0,4" />
+                <!-- Row 1: 条码 + 名称 -->
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="条码 *" Style="{StaticResource FieldLabelText}" />
+                <TextBox Grid.Row="1" Grid.Column="1" x:Name="BarcodeBox" Style="{StaticResource AppTextBox}" Margin="0,4" />
 
-            <TextBlock Grid.Row="3" Grid.Column="0" Text="分类" VerticalAlignment="Center" />
-            <ComboBox Grid.Row="3" Grid.Column="1" x:Name="CategoryCombo" Height="30" Margin="0,4" DisplayMemberPath="Name" />
+                <TextBlock Grid.Row="1" Grid.Column="3" Text="名称 *" Style="{StaticResource FieldLabelText}" />
+                <TextBox Grid.Row="1" Grid.Column="4" x:Name="NameBox" Style="{StaticResource AppTextBox}" Margin="0,4" />
 
-            <TextBlock Grid.Row="4" Grid.Column="0" Text="进价 / 售价 *" VerticalAlignment="Center" />
-            <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Margin="0,4">
-                <TextBox x:Name="PurchasePriceBox" Width="170" Height="30" VerticalContentAlignment="Center" Text="0" />
-                <TextBox x:Name="SalePriceBox" Width="170" Height="30" VerticalContentAlignment="Center" Text="0"
-                         Margin="10,0,0,0" LostFocus="OnSalePriceLostFocus" />
-            </StackPanel>
+                <!-- Row 2: 进价 + 零售价 -->
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="进价 *" Style="{StaticResource FieldLabelText}" />
+                <TextBox Grid.Row="2" Grid.Column="1" x:Name="PurchasePriceBox" Style="{StaticResource AppTextBox}" Margin="0,4" Text="0.00" />
 
-            <TextBlock Grid.Row="5" Grid.Column="0" Text="单位 / 规格" VerticalAlignment="Center" />
-            <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal" Margin="0,4">
-                <TextBox x:Name="UnitBox" Width="170" Height="30" VerticalContentAlignment="Center" />
-                <TextBox x:Name="SizeBox" Width="170" Height="30" VerticalContentAlignment="Center" Margin="10,0,0,0" />
-            </StackPanel>
+                <TextBlock Grid.Row="2" Grid.Column="3" Text="零售价 *" Style="{StaticResource FieldLabelText}" />
+                <TextBox Grid.Row="2" Grid.Column="4" x:Name="SalePriceBox" Style="{StaticResource AppTextBox}" Margin="0,4" Text="0.00"
+                         LostFocus="OnSalePriceLostFocus" />
 
-            <TextBlock Grid.Row="6" Grid.Column="0" Text="描述" VerticalAlignment="Center" />
-            <TextBox Grid.Row="6" Grid.Column="1" x:Name="DescriptionBox" Height="30" VerticalContentAlignment="Center" Margin="0,4" />
+                <!-- Row 3: 库存 + 单位 -->
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="库存" Style="{StaticResource FieldLabelText}" />
+                <TextBox Grid.Row="3" Grid.Column="1" x:Name="StockBox" Style="{StaticResource AppTextBox}" Margin="0,4" Text="0.00"
+                         ToolTip="修改库存将按 D-024 自动写入 MANUAL 库存流水" />
 
-            <StackPanel Grid.Row="7" Grid.Column="1" Orientation="Horizontal" Margin="0,6">
-                <CheckBox x:Name="IsComboCheck" Content="组合套餐" Margin="0,0,16,0" />
-                <CheckBox x:Name="IsDiscountCheck" Content="参与满减" IsChecked="True" />
-            </StackPanel>
-        </Grid>
+                <TextBlock Grid.Row="3" Grid.Column="3" Text="单位" Style="{StaticResource FieldLabelText}" />
+                <TextBox Grid.Row="3" Grid.Column="4" x:Name="UnitBox" Style="{StaticResource AppTextBox}" Margin="0,4" />
 
-        <GroupBox Grid.Row="2" Header="会员等级价格矩阵" Margin="0,14,0,0" Padding="8">
+                <!-- Row 4: 规格 + 选项 -->
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="规格" Style="{StaticResource FieldLabelText}" />
+                <TextBox Grid.Row="4" Grid.Column="1" x:Name="SizeBox" Style="{StaticResource AppTextBox}" Margin="0,4" />
+
+                <TextBlock Grid.Row="4" Grid.Column="3" Text="属性" Style="{StaticResource FieldLabelText}" />
+                <StackPanel Grid.Row="4" Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,4">
+                    <CheckBox x:Name="IsComboCheck" Content="组合套餐" FontSize="13" Margin="0,0,18,0" VerticalContentAlignment="Center"
+                              Checked="OnIsComboChanged" Unchecked="OnIsComboChanged" />
+                    <CheckBox x:Name="IsDiscountCheck" Content="参与满减" FontSize="13" IsChecked="True" VerticalContentAlignment="Center" />
+                </StackPanel>
+
+                <!-- Row 5: 描述（整行） -->
+                <TextBlock Grid.Row="5" Grid.Column="0" Text="描述" Style="{StaticResource FieldLabelText}" />
+                <TextBox Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="4" x:Name="DescriptionBox" Style="{StaticResource AppTextBox}" Margin="0,4" />
+            </Grid>
+        </Border>
+
+        <!-- 会员等级价格矩阵卡片 -->
+        <Border Grid.Row="2" Style="{StaticResource SurfaceCard}" Padding="18,14" Margin="0,12,0,0">
             <StackPanel>
-                <TextBlock x:Name="MatrixHint" Foreground="#64748B" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"
+                <TextBlock Text="会员等级价格矩阵" Style="{StaticResource SectionTitleText}" FontSize="14" Margin="0,0,0,4" />
+                <TextBlock x:Name="MatrixHint" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10"
                            Text="选择品牌后按该品牌开放的会员等级自动生成。会员价与券额按旧版口径联动：售价 = 会员价 + 券额。" />
-                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="230">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="210">
                     <StackPanel x:Name="MatrixRows" />
                 </ScrollViewer>
             </StackPanel>
-        </GroupBox>
+        </Border>
 
-        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
-            <TextBlock x:Name="ErrorText" Foreground="#DC2626" VerticalAlignment="Center" Margin="0,0,12,0"
-                       MaxWidth="280" TextWrapping="Wrap" />
-            <Button Content="取消" Width="80" Height="34" Margin="0,0,8,0" IsCancel="True" Click="OnCancelClick" />
-            <Button x:Name="SaveButton" Content="保存" Width="80" Height="34" Background="#2563EB"
-                    Foreground="White" BorderThickness="0" IsDefault="True" IsEnabled="False" Click="OnSaveClick" />
-        </StackPanel>
+        <!-- 底部统一圆角按钮区 -->
+        <DockPanel Grid.Row="3" Margin="0,14,0,0">
+            <TextBlock x:Name="ErrorText" Foreground="{StaticResource DangerBrush}" FontSize="12"
+                       VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
+                <Button Content="取消" Style="{StaticResource OutlineButton}" Width="86" Margin="0,0,8,0" IsCancel="True" Click="OnCancelClick" />
+                <Button x:Name="SaveButton" Content="保存" Style="{StaticResource PrimaryButton}" Width="92"
+                        IsDefault="True" IsEnabled="False" Click="OnSaveClick" />
+            </StackPanel>
+        </DockPanel>
     </Grid>
 </Window>

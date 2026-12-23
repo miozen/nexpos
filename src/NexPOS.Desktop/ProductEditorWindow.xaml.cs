@@ -2,22 +2,24 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media;
 using NexPOS.Application.Goods;
 
 namespace NexPOS.Desktop;
 
 /// <summary>
-/// 商品编辑弹窗。操作口径对齐旧版 GoodsPriceMatrix：
-/// 品牌置顶必填，选定品牌后按其开放等级动态生成矩阵；绿叶（价+券双轨）模式下售价 = 会员价 + 券额，两端联动钳制。
+/// 商品编辑弹窗（C-12 / C-13 / C-15 样板）。操作口径对齐旧版 GoodsPriceMatrix：
+/// 品牌置顶必填，支持同行快捷新建品牌/分类，选定品牌后按其开放等级动态生成矩阵；
+/// 绿叶（价+券双轨）模式下售价 = 会员价 + 券额，两端联动钳制；库存修改按 D-024 写 MANUAL 流水。
 /// </summary>
 public partial class ProductEditorWindow : Window
 {
     private sealed record MatrixRow(string Code, TextBox PriceBox, TextBox? CouponBox);
 
-    private readonly IReadOnlyList<ProductBrandView> _brands;
-    private readonly IReadOnlyList<ProductCategoryView> _categories;
     private readonly ProductView? _original;
     private readonly Func<long?, long?, Task<PriceMatrixContext>> _loadMatrix;
+    private readonly Func<Window, Task<(IReadOnlyList<ProductBrandView> Brands, long? CreatedBrandId)>>? _quickAddBrand;
+    private readonly Func<Window, Task<(IReadOnlyList<ProductCategoryView> Categories, long? CreatedCategoryId)>>? _quickAddCategory;
     private readonly List<MatrixRow> _matrixRows = new();
 
     private bool _initialized;
@@ -29,24 +31,26 @@ public partial class ProductEditorWindow : Window
         IReadOnlyList<ProductBrandView> brands,
         IReadOnlyList<ProductCategoryView> categories,
         ProductView? original,
-        Func<long?, long?, Task<PriceMatrixContext>> loadMatrix)
+        Func<long?, long?, Task<PriceMatrixContext>> loadMatrix,
+        Func<Window, Task<(IReadOnlyList<ProductBrandView> Brands, long? CreatedBrandId)>>? quickAddBrand = null,
+        Func<Window, Task<(IReadOnlyList<ProductCategoryView> Categories, long? CreatedCategoryId)>>? quickAddCategory = null)
     {
         InitializeComponent();
-        _brands = brands;
-        _categories = categories;
         _original = original;
         _loadMatrix = loadMatrix;
+        _quickAddBrand = quickAddBrand;
+        _quickAddCategory = quickAddCategory;
 
-        BrandCombo.ItemsSource = new[] { new ProductBrandView(0, "（无品牌）", null, null, 0, false, string.Empty) }
-            .Concat(brands).ToList();
-        CategoryCombo.ItemsSource = new[] { new ProductCategoryView(0, 0, "（无分类）", null, 0) }
-            .Concat(categories).ToList();
+        QuickAddBrandButton.Visibility = _quickAddBrand is not null ? Visibility.Visible : Visibility.Collapsed;
+        QuickAddCategoryButton.Visibility = _quickAddCategory is not null ? Visibility.Visible : Visibility.Collapsed;
+
+        BindBrands(brands, original?.BrandId);
+        BindCategories(categories, original?.CategoryId);
 
         if (original is null)
         {
             TitleText.Text = "新增商品";
-            BrandCombo.SelectedIndex = 0;
-            CategoryCombo.SelectedIndex = 0;
+            StockBox.Text = "0.00";
         }
         else
         {
@@ -55,16 +59,14 @@ public partial class ProductEditorWindow : Window
             NameBox.Text = original.Name;
             PurchasePriceBox.Text = FormatDecimal(original.PurchasePrice);
             SalePriceBox.Text = FormatDecimal(original.SalePrice);
+            StockBox.Text = FormatDecimal(original.Stock);
             UnitBox.Text = original.Unit ?? string.Empty;
             SizeBox.Text = original.Size ?? string.Empty;
             IsComboCheck.IsChecked = original.IsCombo;
             IsDiscountCheck.IsChecked = original.IsDiscountParticipable;
-            BrandCombo.SelectedItem = BrandCombo.ItemsSource.Cast<object>()
-                .FirstOrDefault(x => x is ProductBrandView b && b.Id == original.BrandId) ?? BrandCombo.ItemsSource.Cast<object>().First();
-            CategoryCombo.SelectedItem = CategoryCombo.ItemsSource.Cast<object>()
-                .FirstOrDefault(x => x is ProductCategoryView c && c.Id == original.CategoryId) ?? CategoryCombo.ItemsSource.Cast<object>().First();
         }
 
+        UpdateStockInputState();
         Loaded += async (_, _) => await InitializeAsync();
     }
 
@@ -81,15 +83,86 @@ public partial class ProductEditorWindow : Window
         IsDiscountCheck.IsChecked == true, IsComboCheck.IsChecked == true,
         _original?.Status ?? "SALE", _levelPrices);
 
+    /// <summary>用户录入的目标库存值。</summary>
+    public decimal TargetStock => ParseDecimal(StockBox.Text);
+
+    /// <summary>是否存在需要写入 MANUAL 库存流水的库存变更。</summary>
+    public bool HasStockChanged => IsComboCheck.IsChecked != true
+        && (_original is null ? TargetStock != 0m : TargetStock != _original.Stock);
+
     private long? SelectedBrandId => BrandCombo.SelectedItem is ProductBrandView b && b.Id > 0 ? b.Id : null;
 
     private long? SelectedCategoryId => CategoryCombo.SelectedItem is ProductCategoryView c && c.Id > 0 ? c.Id : null;
+
+    private void BindBrands(IReadOnlyList<ProductBrandView> brands, long? selectedBrandId)
+    {
+        var items = new[] { new ProductBrandView(0, "（无品牌）", null, null, 0, false, string.Empty) }
+            .Concat(brands).ToList();
+        BrandCombo.ItemsSource = items;
+        BrandCombo.SelectedItem = selectedBrandId.HasValue
+            ? items.FirstOrDefault(x => x.Id == selectedBrandId.Value) ?? items[0]
+            : items[0];
+    }
+
+    private void BindCategories(IReadOnlyList<ProductCategoryView> categories, long? selectedCategoryId)
+    {
+        var items = new[] { new ProductCategoryView(0, 0, "（无分类）", null, 0) }
+            .Concat(categories).ToList();
+        CategoryCombo.ItemsSource = items;
+        CategoryCombo.SelectedItem = selectedCategoryId.HasValue
+            ? items.FirstOrDefault(x => x.Id == selectedCategoryId.Value) ?? items[0]
+            : items[0];
+    }
 
     private async Task InitializeAsync()
     {
         _loadedBrandItem = BrandCombo.SelectedItem;
         await LoadMatrixAsync();
         _initialized = true;
+    }
+
+    private void OnIsComboChanged(object sender, RoutedEventArgs e) => UpdateStockInputState();
+
+    private void UpdateStockInputState()
+    {
+        var isCombo = IsComboCheck.IsChecked == true;
+        StockBox.IsReadOnly = isCombo;
+        StockBox.ToolTip = isCombo
+            ? "组合套餐库存由子品自动折算，不在此手工调整"
+            : "修改库存将按 D-024 自动写入 MANUAL 库存流水";
+    }
+
+    private async void OnQuickAddBrandClick(object sender, RoutedEventArgs e)
+    {
+        if (_quickAddBrand is null) return;
+        try
+        {
+            var (brands, createdId) = await _quickAddBrand(this);
+            var targetId = createdId ?? SelectedBrandId;
+            _initialized = false;
+            BindBrands(brands, targetId);
+            _loadedBrandItem = BrandCombo.SelectedItem;
+            await LoadMatrixAsync();
+            _initialized = true;
+        }
+        catch (Exception ex)
+        {
+            ErrorText.Text = $"新增品牌失败：{ex.Message}";
+        }
+    }
+
+    private async void OnQuickAddCategoryClick(object sender, RoutedEventArgs e)
+    {
+        if (_quickAddCategory is null) return;
+        try
+        {
+            var (categories, createdId) = await _quickAddCategory(this);
+            BindCategories(categories, createdId ?? SelectedCategoryId);
+        }
+        catch (Exception ex)
+        {
+            ErrorText.Text = $"新增分类失败：{ex.Message}";
+        }
     }
 
     private async void OnBrandChanged(object sender, SelectionChangedEventArgs e)
@@ -163,39 +236,65 @@ public partial class ProductEditorWindow : Window
 
     private MatrixRow BuildRow(string code, string displayName, decimal memberPrice, decimal memberCoupon)
     {
-        var row = new Grid { Margin = new Thickness(0, 3, 0, 3) };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(210) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
+        var row = new Grid { Margin = new Thickness(0, 4, 0, 4) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(195) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(54) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(136) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(54) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(136) });
 
         var label = new TextBlock
         {
             Text = $"{displayName}（{code}）",
+            FontSize = 13,
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(15, 23, 42))
+            Foreground = TryFindResource("TextPrimaryBrush") as Brush ?? Brushes.Black
         };
         Grid.SetColumn(label, 0);
         row.Children.Add(label);
 
-        var couponBox = new TextBox
+        var priceLabel = new TextBlock
         {
-            Height = 28,
-            VerticalContentAlignment = VerticalAlignment.Center,
-            Text = FormatDecimal(_couponEnabled ? memberCoupon : 0m)
+            Text = "会员价",
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = TryFindResource("TextMutedBrush") as Brush ?? Brushes.Gray
         };
-        AutomationProperties.SetAutomationId(couponBox, $"Coupon_{code}");
-        Grid.SetColumn(couponBox, 2);
-        row.Children.Add(couponBox);
+        Grid.SetColumn(priceLabel, 1);
+        row.Children.Add(priceLabel);
+
+        var textBoxStyle = TryFindResource("AppTextBox") as Style;
 
         var priceBox = new TextBox
         {
-            Height = 28,
-            VerticalContentAlignment = VerticalAlignment.Center,
+            Style = textBoxStyle,
             Text = FormatDecimal(memberPrice)
         };
         AutomationProperties.SetAutomationId(priceBox, $"MemberPrice_{code}");
-        Grid.SetColumn(priceBox, 1);
+        Grid.SetColumn(priceBox, 2);
         row.Children.Add(priceBox);
+
+        var couponLabel = new TextBlock
+        {
+            Text = "券额",
+            FontSize = 12,
+            Margin = new Thickness(14, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = TryFindResource("TextMutedBrush") as Brush ?? Brushes.Gray,
+            Visibility = _couponEnabled ? Visibility.Visible : Visibility.Collapsed
+        };
+        Grid.SetColumn(couponLabel, 3);
+        row.Children.Add(couponLabel);
+
+        var couponBox = new TextBox
+        {
+            Style = textBoxStyle,
+            Text = FormatDecimal(_couponEnabled ? memberCoupon : 0m),
+            Visibility = _couponEnabled ? Visibility.Visible : Visibility.Collapsed
+        };
+        AutomationProperties.SetAutomationId(couponBox, $"Coupon_{code}");
+        Grid.SetColumn(couponBox, 4);
+        row.Children.Add(couponBox);
 
         var result = new MatrixRow(code, priceBox, _couponEnabled ? couponBox : null);
         priceBox.LostFocus += (_, _) => OnMemberPriceLostFocus(result);
@@ -206,7 +305,6 @@ public partial class ProductEditorWindow : Window
                 OnCouponLostFocus(result);
             }
         };
-        couponBox.Visibility = _couponEnabled ? Visibility.Visible : Visibility.Collapsed;
         MatrixRows.Children.Add(row);
         return result;
     }
@@ -293,6 +391,15 @@ public partial class ProductEditorWindow : Window
         {
             ErrorText.Text = "条码和名称不能为空。";
             return;
+        }
+
+        if (IsComboCheck.IsChecked != true)
+        {
+            if (!decimal.TryParse(StockBox.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out var stock) || stock < 0m)
+            {
+                ErrorText.Text = "库存必须为大于等于 0 的有效数字。";
+                return;
+            }
         }
 
         if (!TryBuildLevelPrices(out var prices))

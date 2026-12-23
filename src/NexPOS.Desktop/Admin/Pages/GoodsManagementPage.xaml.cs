@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using NexPOS.Application.Goods;
+using NexPOS.Application.Inventory;
 using NexPOS.Application.System;
 using NexPOS.Desktop.Controls;
 using NexPOS.Domain.Goods;
@@ -17,6 +18,7 @@ namespace NexPOS.Desktop.Admin.Pages;
 public partial class GoodsManagementPage : UserControl, IAdminPage
 {
     private readonly GoodsManagementService _goodsService;
+    private readonly InventoryManagementService? _inventoryService;
     private readonly CurrentUserSession _session;
     private readonly AdminWorkspaceStateStore _stateStore;
 
@@ -30,10 +32,12 @@ public partial class GoodsManagementPage : UserControl, IAdminPage
     public GoodsManagementPage(
         GoodsManagementService goodsService,
         CurrentUserSession session,
-        AdminWorkspaceStateStore stateStore)
+        AdminWorkspaceStateStore stateStore,
+        InventoryManagementService? inventoryService = null)
     {
         InitializeComponent();
         _goodsService = goodsService;
+        _inventoryService = inventoryService;
         _session = session;
         _stateStore = stateStore;
 
@@ -44,6 +48,25 @@ public partial class GoodsManagementPage : UserControl, IAdminPage
         CategoryFilterBox.Cleared += BindCategoryList;
         Pager.PageChanged += OnPageChanged;
         GridStateOverlay.RetryRequested += () => _ = LoadCatalogAsync();
+
+        DataGridRowInteractions.Attach(
+            ProductsGrid,
+            item =>
+            {
+                if (CanEdit && item is ProductGridRow row)
+                {
+                    _ = EditProductAsync(row.Product);
+                }
+            },
+            item =>
+            {
+                if (!CanEdit || item is not ProductGridRow row) return null;
+                return DataGridRowInteractions.CreateMenu(
+                    DataGridRowInteractions.CreateItem("编辑", () => _ = EditProductAsync(row.Product)),
+                    DataGridRowInteractions.CreateItem(row.ToggleText, () => _ = ToggleProductAsync(row.Product)),
+                    DataGridRowInteractions.CreateSeparator(),
+                    DataGridRowInteractions.CreateItem("删除", () => _ = DeleteProductAsync(row.Product), isDanger: true));
+            });
 
         Loaded += async (_, _) =>
         {
@@ -213,7 +236,7 @@ public partial class GoodsManagementPage : UserControl, IAdminPage
 
         if (rows.Count == 0)
         {
-            GridStateOverlay.ShowEmpty("暂无商品数据", "可调整筛选条件或点击“新增商品”创建商品档案。");
+            GridStateOverlay.ShowEmpty("暂无商品数据", "可调整筛选条件或点击“新增”创建商品档案。");
         }
         else
         {
@@ -276,13 +299,23 @@ public partial class GoodsManagementPage : UserControl, IAdminPage
             _catalog.Brands,
             _catalog.Categories,
             null,
-            LoadPriceMatrixScopedAsync)
+            LoadPriceMatrixScopedAsync,
+            QuickAddBrandFromEditorAsync,
+            QuickAddCategoryFromEditorAsync)
         {
             Owner = Window.GetWindow(this)
         };
         if (editor.ShowDialog() != true) return;
 
-        await ExecuteScopedAsync(() => _goodsService.AddProductAsync(editor.Request), "商品及价格矩阵已新增。");
+        await ExecuteScopedAsync(async () =>
+        {
+            var productId = await _goodsService.AddProductAsync(editor.Request);
+            if (editor.HasStockChanged && _inventoryService is not null)
+            {
+                await _inventoryService.ManualAdjustAsync(
+                    new ManualAdjustRequest(productId, editor.TargetStock, "新建商品初始化库存"));
+            }
+        }, "商品及价格矩阵已新增。");
     }
 
     private async void OnEditProductClick(object sender, RoutedEventArgs e)
@@ -304,27 +337,107 @@ public partial class GoodsManagementPage : UserControl, IAdminPage
         }
     }
 
-    private async void OnGridDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (CanEdit && ProductsGrid.SelectedItem is ProductGridRow row)
-        {
-            await EditProductAsync(row.Product);
-        }
-    }
-
     private async Task EditProductAsync(ProductView product)
     {
         var editor = new ProductEditorWindow(
             _catalog.Brands,
             _catalog.Categories,
             product,
-            LoadPriceMatrixScopedAsync)
+            LoadPriceMatrixScopedAsync,
+            QuickAddBrandFromEditorAsync,
+            QuickAddCategoryFromEditorAsync)
         {
             Owner = Window.GetWindow(this)
         };
         if (editor.ShowDialog() != true) return;
 
-        await ExecuteScopedAsync(() => _goodsService.UpdateProductAsync(product.Id, editor.UpdateRequest), $"商品「{product.Name}」已更新。");
+        await ExecuteScopedAsync(async () =>
+        {
+            await _goodsService.UpdateProductAsync(product.Id, editor.UpdateRequest);
+            if (editor.HasStockChanged && _inventoryService is not null)
+            {
+                await _inventoryService.ManualAdjustAsync(
+                    new ManualAdjustRequest(product.Id, editor.TargetStock, "商品编辑手工改库存"));
+            }
+        }, $"商品「{product.Name}」已更新。");
+    }
+
+    private async Task<(IReadOnlyList<ProductBrandView> Brands, long? CreatedBrandId)> QuickAddBrandFromEditorAsync(Window owner)
+    {
+        IReadOnlyList<MemberLevelView> levels;
+        using (_session.BeginAdminScope())
+        {
+            levels = await _goodsService.ListMemberLevelsAsync();
+        }
+
+        var brandEditor = new BrandEditorWindow(
+            null,
+            levels,
+            quickAddLevel: async w =>
+            {
+                var levelDlg = new MemberLevelEditorWindow(null) { Owner = w };
+                if (levelDlg.ShowDialog() != true)
+                {
+                    using (_session.BeginAdminScope())
+                    {
+                        return (await _goodsService.ListMemberLevelsAsync(), (string?)null);
+                    }
+                }
+
+                using (_session.BeginAdminScope())
+                {
+                    await _goodsService.UpsertMemberLevelAsync(levelDlg.Request);
+                    var refreshed = await _goodsService.ListMemberLevelsAsync();
+                    return (refreshed, (string?)levelDlg.Request.LevelCode.Trim().ToUpperInvariant());
+                }
+            },
+            manageLevels: async w =>
+            {
+                var manageDlg = new MemberLevelManageWindow(_goodsService, _session) { Owner = w };
+                manageDlg.ShowDialog();
+                using (_session.BeginAdminScope())
+                {
+                    return await _goodsService.ListMemberLevelsAsync();
+                }
+            })
+        {
+            Owner = owner
+        };
+
+        if (brandEditor.ShowDialog() != true)
+        {
+            return (_catalog.Brands, null);
+        }
+
+        long createdId;
+        using (_session.BeginAdminScope())
+        {
+            createdId = await _goodsService.AddBrandAsync(brandEditor.CreateRequest);
+            await _goodsService.SetBrandPricingAsync(createdId, brandEditor.PricingRequest);
+            _catalog = await _goodsService.GetCatalogAsync();
+        }
+
+        BindBrandFilterCombo();
+        return (_catalog.Brands, createdId);
+    }
+
+    private async Task<(IReadOnlyList<ProductCategoryView> Categories, long? CreatedCategoryId)> QuickAddCategoryFromEditorAsync(Window owner)
+    {
+        var categoryEditor = new CategoryEditorWindow(null) { Owner = owner };
+        if (categoryEditor.ShowDialog() != true)
+        {
+            return (_catalog.Categories, null);
+        }
+
+        long createdId;
+        using (_session.BeginAdminScope())
+        {
+            createdId = await _goodsService.AddCategoryAsync(categoryEditor.CreateRequest);
+            _catalog = await _goodsService.GetCatalogAsync();
+        }
+
+        BindCategoryList();
+        return (_catalog.Categories, createdId);
     }
 
     private async Task<PriceMatrixContext> LoadPriceMatrixScopedAsync(long? brandId, long? productId)

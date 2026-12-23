@@ -4,13 +4,13 @@
              xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="210" />
+            <ColumnDefinition Width="165" />
             <ColumnDefinition Width="10" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- 左侧商品分类栏（参考 docs/ui截图/商品.png） -->
-        <Border Grid.Column="0" Style="{StaticResource SurfaceCard}" Padding="10">
+        <!-- 左侧商品分类栏（C-04：窄栏使用 + 快捷按钮，宽度收窄至 165 释放商品表格空间） -->
+        <Border Grid.Column="0" Style="{StaticResource SurfaceCard}" Padding="8">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -43,10 +43,10 @@
                 </ListBox>
 
                 <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,8,0,0">
-                    <Button x:Name="EditCategoryButton" Content="编辑分类" Style="{StaticResource OutlineButton}"
-                            Height="28" Padding="8,0" Margin="0,0,6,0" FontSize="12" Click="OnEditCategoryClick" />
+                    <Button x:Name="EditCategoryButton" Content="编辑" Style="{StaticResource OutlineButton}"
+                            Height="28" Padding="10,0" Margin="0,0,6,0" FontSize="12" Click="OnEditCategoryClick" />
                     <Button x:Name="DeleteCategoryButton" Content="删除" Style="{StaticResource SoftDangerButton}"
-                            Height="28" Padding="8,0" FontSize="12" Click="OnDeleteCategoryClick" />
+                            Height="28" Padding="10,0" FontSize="12" Click="OnDeleteCategoryClick" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -86,14 +86,19 @@
             <!-- 商品数据表格 -->
             <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6">
                 <Grid>
-                    <DataGrid x:Name="ProductsGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0"
-                              MouseDoubleClick="OnGridDoubleClick">
+                    <DataGrid x:Name="ProductsGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="条码" Binding="{Binding Barcode}" Width="140" />
-                            <DataGridTextColumn Header="商品名称" Binding="{Binding Name}" Width="*" />
-                            <DataGridTextColumn Header="品牌" Binding="{Binding BrandName}" Width="95" />
-                            <DataGridTextColumn Header="分类" Binding="{Binding CategoryName}" Width="95" />
-                            <DataGridTemplateColumn Header="状态" Width="76">
+                            <DataGridTextColumn Header="条码" Binding="{Binding Barcode}" Width="115" />
+                            <DataGridTemplateColumn Header="商品名称" Width="*" MinWidth="160">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="品牌" Binding="{Binding BrandName}" Width="78" />
+                            <DataGridTextColumn Header="分类" Binding="{Binding CategoryName}" Width="80" />
+                            <DataGridTemplateColumn Header="状态" Width="68">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Border CornerRadius="10" Padding="8,2" HorizontalAlignment="Left" Background="{Binding StatusBackground}">
@@ -102,11 +107,11 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="零售价" Binding="{Binding SalePrice, StringFormat=N2}" Width="88" />
-                            <DataGridTextColumn Header="进价" Binding="{Binding PurchasePrice, StringFormat=N2}" Width="84" />
-                            <DataGridTextColumn Header="库存" Binding="{Binding Stock, StringFormat=N2}" Width="82" />
-                            <DataGridTextColumn Header="套餐" Binding="{Binding ComboBadge}" Width="56" />
-                            <DataGridTemplateColumn Header="操作" Width="156">
+                            <DataGridTextColumn Header="零售价" Binding="{Binding SalePrice, StringFormat=N2}" Width="72" />
+                            <DataGridTextColumn Header="进价" Binding="{Binding PurchasePrice, StringFormat=N2}" Width="68" />
+                            <DataGridTextColumn Header="库存" Binding="{Binding Stock, StringFormat=N2}" Width="66" />
+                            <DataGridTextColumn Header="套餐" Binding="{Binding ComboBadge}" Width="48" />
+                            <DataGridTemplateColumn Header="操作" Width="136">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

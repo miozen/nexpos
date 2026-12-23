@@ -207,7 +207,7 @@ public partial class AdminWorkbenchWindow : Window
                     () => OpenScopedDialog(() => new MemberManagementWindow(_memberService, _session))),
 
             AdminMenuTreeBuilder.KeyGoodsList =>
-                new GoodsManagementPage(_goodsService, _session, _stateStore),
+                new GoodsManagementPage(_goodsService, _session, _stateStore, _inventoryService),
 
             AdminMenuTreeBuilder.KeyGoodsBrand =>
                 new BrandManagementPage(_goodsService, _session, _stateStore),
