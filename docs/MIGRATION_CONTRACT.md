@@ -232,3 +232,7 @@ P2.4 会员档案的逐项对比清单见 `docs/P24_MEMBER_PROFILE_MAPPING.md`�
 - **决策落实**：D-01 找零单一原子步骤；D-02 手工优惠上限 `max(0, member−voucher)`；D-03 部分退升级整单退只改状态不清零优惠字段；D-027 #5 退款原因新增字段（与旧版显式差异）；#6 客显三态 + 四项配置；#9 真机外设联调延后（小票/钱箱/扫码枪/副屏仅验软件路径与降级）。
 - **新增字段声明**：`refund_reason`（D-027 #5 获许可的产品变更）；`customer_display_config` 四项配置（旧版 JSON 存 SYSTEM_SETTING，新版独立表）。除此之外 P3 未新增旧版不存在的业务字段。
 - **人工验收**：清单见 `docs/P3_ACCEPTANCE_CHECKLIST.md`（9 节，含明确差异与延后项）。
+
+### 9.11 R3.6 会员资产与复杂权益对比清单（待用户确认，2026-12-23）
+- 依据 D-035 先完备后台模块（R3.6～R3.9）再回归 R3.5 前台终极收口，已完成旧版 `UmsMemberRechargeService` / `UmsRechargeOrder` / `MemberRechargeDialog.vue` / `RechargeOrderDetail.vue` 只读核查及三类复杂权益（`QUANTITY` / `AMOUNT` / `TARGET`）契约整理。
+- 逐项对比清单见 `docs/R3_6_MEMBER_ASSETS_BENEFITS_MAPPING.md`，覆盖余额充值/赠券、直充会员券、发满减券、充值红冲（含 D-05 `source_order_no` 精准撤销修正）、权益档位管理、金额权益包管理与会员权益中心全生命周期；**清单待用户确认后开始编码**。
