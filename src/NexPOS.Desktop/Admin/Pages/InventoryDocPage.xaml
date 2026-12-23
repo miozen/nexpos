@@ -45,7 +45,8 @@
                         <DataGridTemplateColumn Header="本次入库价" Width="120">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBox Style="{StaticResource AppTextBox}" Height="28"
+                                    <TextBox Style="{StaticResource AppTextBox}" Height="28" Tag="InboundPrice"
+                                             PreviewKeyDown="OnCellTextBoxPreviewKeyDown"
                                              Text="{Binding Price, UpdateSourceTrigger=PropertyChanged, StringFormat=0.00}" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -53,7 +54,8 @@
                         <DataGridTemplateColumn Header="入库数量" Width="100">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBox Style="{StaticResource AppTextBox}" Height="28"
+                                    <TextBox Style="{StaticResource AppTextBox}" Height="28" Tag="InboundQty"
+                                             PreviewKeyDown="OnCellTextBoxPreviewKeyDown"
                                              Text="{Binding Qty, UpdateSourceTrigger=PropertyChanged}" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -85,7 +87,8 @@
                         <DataGridTemplateColumn Header="货架实盘数" Width="116">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBox Style="{StaticResource AppTextBox}" Height="28"
+                                    <TextBox Style="{StaticResource AppTextBox}" Height="28" Tag="CheckQty"
+                                             PreviewKeyDown="OnCellTextBoxPreviewKeyDown"
                                              Text="{Binding Qty, UpdateSourceTrigger=PropertyChanged}" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -123,7 +126,8 @@
                         <DataGridTemplateColumn Header="报损数量" Width="108">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBox Style="{StaticResource AppTextBox}" Height="28"
+                                    <TextBox Style="{StaticResource AppTextBox}" Height="28" Tag="OutboundQty"
+                                             PreviewKeyDown="OnCellTextBoxPreviewKeyDown"
                                              Text="{Binding Qty, UpdateSourceTrigger=PropertyChanged}" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>

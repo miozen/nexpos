@@ -2,6 +2,8 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 using NexPOS.Application.Inventory;
 using NexPOS.Application.System;
 using NexPOS.Desktop.Controls;
@@ -186,6 +188,82 @@ public partial class InventoryDocPage : UserControl, IAdminPage
     }
 
     private void OnRowPropertyChanged(object? sender, PropertyChangedEventArgs e) => UpdateSummaryAndEmpty();
+
+    /// <summary>
+    /// 批量录单键盘优化：在数量/单价输入框按回车后，自动跳转到下一行同列输入框并全选；
+    /// 已在最后一行时，跳到下方备注/报损原因框，实现全程免鼠标键盘连录。
+    /// </summary>
+    private void OnCellTextBoxPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || sender is not TextBox currentBox)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        var tag = currentBox.Tag as string;
+        var grid = FindAncestor<DataGrid>(currentBox);
+        var currentRow = FindAncestor<DataGridRow>(currentBox);
+        if (grid is null || currentRow is null || string.IsNullOrEmpty(tag))
+        {
+            return;
+        }
+
+        var rowIndex = grid.ItemContainerGenerator.IndexFromContainer(currentRow);
+        var nextIndex = rowIndex + 1;
+        if (nextIndex >= grid.Items.Count)
+        {
+            RemarkBox.Focus();
+            RemarkBox.SelectAll();
+            return;
+        }
+
+        grid.SelectedIndex = nextIndex;
+        grid.ScrollIntoView(grid.Items[nextIndex]);
+        grid.UpdateLayout();
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (grid.ItemContainerGenerator.ContainerFromIndex(nextIndex) is DataGridRow nextRow)
+            {
+                var nextBox = FindDescendantTextBoxByTag(nextRow, tag);
+                if (nextBox is not null)
+                {
+                    nextBox.Focus();
+                    nextBox.SelectAll();
+                }
+            }
+        });
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
+    {
+        while (current is not null)
+        {
+            if (current is T match) return match;
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return null;
+    }
+
+    private static TextBox? FindDescendantTextBoxByTag(DependencyObject parent, string tag)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(parent);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is TextBox tb && string.Equals(tb.Tag as string, tag, StringComparison.Ordinal))
+            {
+                return tb;
+            }
+
+            var nested = FindDescendantTextBoxByTag(child, tag);
+            if (nested is not null) return nested;
+        }
+
+        return null;
+    }
 
     private void OnRemoveRowClick(object sender, RoutedEventArgs e)
     {
