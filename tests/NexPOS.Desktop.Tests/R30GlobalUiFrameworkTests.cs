@@ -76,6 +76,9 @@ public sealed class R30GlobalUiFrameworkTests
 
         var tree = AdminMenuTreeBuilder.Build(session);
         Assert.NotNull(AdminMenuTreeBuilder.FindByKey(tree, AdminMenuTreeBuilder.KeyMemberProfile));
+        Assert.True(AdminMenuTreeBuilder.FindByKey(tree, AdminMenuTreeBuilder.KeyMemberRank)?.IsImplemented);
+        Assert.True(AdminMenuTreeBuilder.FindByKey(tree, AdminMenuTreeBuilder.KeyMemberLog)?.IsImplemented);
+        Assert.True(AdminMenuTreeBuilder.FindByKey(tree, AdminMenuTreeBuilder.KeyMemberStatus)?.IsImplemented);
         Assert.NotNull(AdminMenuTreeBuilder.FindByKey(tree, AdminMenuTreeBuilder.KeyGoodsList));
         Assert.NotNull(AdminMenuTreeBuilder.FindByKey(tree, AdminMenuTreeBuilder.KeySalesOrders));
         Assert.NotNull(AdminMenuTreeBuilder.FindByKey(tree, AdminMenuTreeBuilder.KeyStockInbound));

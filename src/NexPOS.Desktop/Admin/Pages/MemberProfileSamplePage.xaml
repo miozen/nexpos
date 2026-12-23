@@ -37,7 +37,7 @@
                           BorderThickness="0"
                           SelectionChanged="OnGridSelectionChanged">
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="会员名称" Width="150">
+                        <DataGridTemplateColumn Header="会员名称" Width="150" MinWidth="140">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Button Content="{Binding Name}" ToolTip="{Binding Code}"
@@ -47,17 +47,18 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                         <DataGridTextColumn Header="手机号码" Binding="{Binding Phone}" Width="140" />
-                        <DataGridTextColumn Header="品牌身份" Binding="{Binding BrandLevels}" Width="*" />
+                        <DataGridTextColumn Header="品牌身份" Binding="{Binding BrandLevels}" Width="*" MinWidth="130" />
                         <DataGridTextColumn Header="余额" Binding="{Binding Balance, StringFormat=N2}" Width="105" />
                         <DataGridTextColumn Header="会员券" Binding="{Binding Coupon, StringFormat=N2}" Width="105" />
                         <DataGridTextColumn Header="满减券" Binding="{Binding VoucherCount}" Width="80" />
                         <DataGridTextColumn Header="备注" Binding="{Binding Remark}" Width="160" />
-                        <DataGridTemplateColumn Header="操作" Width="180">
+                        <DataGridTemplateColumn Header="操作" Width="210">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <Button Content="详情" Style="{StaticResource TableLinkButton}" Margin="0,0,10,0" Click="OnProfileRowClick" />
                                         <Button Content="编辑" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,0,10,0" Click="OnEditRowClick" />
+                                        <Button Content="合并" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource WarningBrush}" Margin="0,0,10,0" Click="OnMergeRowClick" />
                                         <Button Content="删除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnDeleteRowClick" />
                                     </StackPanel>
                                 </DataTemplate>

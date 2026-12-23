@@ -7,61 +7,52 @@
         MinWidth="820"
         MinHeight="520"
         WindowStartupLocation="CenterOwner"
-        Background="#F6F8FB"
+        Background="{StaticResource AdminBackgroundBrush}"
         FontFamily="{StaticResource DefaultFont}">
-    <Window.Resources>
-        <Style x:Key="ProfileCard" TargetType="Border">
-            <Setter Property="Background" Value="White" />
-            <Setter Property="BorderBrush" Value="#E2E8F0" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="14" />
-        </Style>
-    </Window.Resources>
-    <Grid Margin="20">
+    <Grid Margin="18">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Border Style="{StaticResource ProfileCard}">
-            <TextBlock x:Name="DetailText" Text="会员详情加载中…" TextWrapping="Wrap" Foreground="#0F172A" />
+        <Border Style="{StaticResource SurfaceCard}" Padding="16,14">
+            <TextBlock x:Name="DetailText" Text="会员详情加载中…" TextWrapping="Wrap" FontSize="13"
+                       Foreground="{StaticResource TextPrimaryBrush}" LineHeight="22" />
         </Border>
 
-        <TabControl Grid.Row="1" Margin="0,12,0,12" Background="Transparent">
-            <TabItem Header="商品 Top20">
-                <Border Style="{StaticResource ProfileCard}" Margin="6">
-                    <DataGrid x:Name="TopGoodsGrid" AutoGenerateColumns="False" CanUserAddRows="False"
-                              IsReadOnly="True" RowHeaderWidth="0" BorderThickness="0" Background="White">
+        <TabControl Grid.Row="1" Margin="0,12,0,12" Background="Transparent" BorderThickness="0">
+            <TabItem Header="商品 Top20" Padding="14,6">
+                <Border Style="{StaticResource SurfaceCard}" Padding="0" Margin="0,8,0,0">
+                    <DataGrid x:Name="TopGoodsGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="商品名称" Binding="{Binding GoodsName}" Width="*" />
+                            <DataGridTextColumn Header="商品名称" Binding="{Binding GoodsName}" Width="*" MinWidth="200" />
                             <DataGridTextColumn Header="购买数量" Binding="{Binding BuyCount}" Width="140" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </Border>
             </TabItem>
-            <TabItem Header="资产与权益流水">
-                <Border Style="{StaticResource ProfileCard}" Margin="6">
-                    <DataGrid x:Name="LogsGrid" AutoGenerateColumns="False" CanUserAddRows="False"
-                              IsReadOnly="True" RowHeaderWidth="0" BorderThickness="0" Background="White">
+            <TabItem Header="资产与权益流水" Padding="14,6">
+                <Border Style="{StaticResource SurfaceCard}" Padding="0" Margin="0,8,0,0">
+                    <DataGrid x:Name="LogsGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="时间" Binding="{Binding CreateTime}" Width="180" />
-                            <DataGridTextColumn Header="类型" Binding="{Binding Type}" Width="110" />
-                            <DataGridTextColumn Header="操作" Binding="{Binding OperateType}" Width="110" />
-                            <DataGridTextColumn Header="变动金额" Binding="{Binding Amount, StringFormat=N2}" Width="120" />
-                            <DataGridTextColumn Header="变动后" Binding="{Binding AfterAmount, StringFormat=N2}" Width="120" />
-                            <DataGridTextColumn Header="单号" Binding="{Binding OrderNo}" Width="180" />
-                            <DataGridTextColumn Header="备注" Binding="{Binding Remark}" Width="*" />
+                            <DataGridTextColumn Header="时间" Binding="{Binding CreateTime, StringFormat=yyyy-MM-dd HH:mm}" Width="148" />
+                            <DataGridTextColumn Header="类型" Binding="{Binding Type}" Width="96" />
+                            <DataGridTextColumn Header="操作" Binding="{Binding OperateType}" Width="96" />
+                            <DataGridTextColumn Header="变动金额" Binding="{Binding Amount, StringFormat=N2}" Width="105" />
+                            <DataGridTextColumn Header="变动后" Binding="{Binding AfterAmount, StringFormat=N2}" Width="105" />
+                            <DataGridTextColumn Header="单号" Binding="{Binding OrderNo}" Width="160" />
+                            <DataGridTextColumn Header="备注" Binding="{Binding Remark}" Width="*" MinWidth="120" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </Border>
             </TabItem>
         </TabControl>
 
-        <Grid Grid.Row="2">
-            <TextBlock x:Name="StatusText" VerticalAlignment="Center" Foreground="#64748B" TextWrapping="Wrap" />
-            <Button Content="关闭" Width="90" Height="34" HorizontalAlignment="Right" Click="OnCloseClick" IsCancel="True" />
-        </Grid>
+        <DockPanel Grid.Row="2">
+            <TextBlock x:Name="StatusText" VerticalAlignment="Center" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" />
+            <Button Content="关闭" Style="{StaticResource OutlineButton}" Width="88" HorizontalAlignment="Right"
+                    DockPanel.Dock="Right" Click="OnCloseClick" IsCancel="True" />
+        </DockPanel>
     </Grid>
 </Window>

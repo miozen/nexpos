@@ -197,14 +197,14 @@ public partial class AdminWorkbenchWindow : Window
 
         return node.Key switch
         {
-            AdminMenuTreeBuilder.KeyMemberRank or AdminMenuTreeBuilder.KeyMemberLog or AdminMenuTreeBuilder.KeyMemberStatus =>
-                new UnmigratedModulePage(
-                    node.Key,
-                    node.Title,
-                    node.PlannedStage,
-                    "该模块后端能力已在前期切片完成，将在 R3.3 按新后台工作区规范整合呈现。当前可通过下方按钮在独立管理员会话下打开已有窗口。",
-                    "打开会员管理窗口（管理员会话）",
-                    () => OpenScopedDialog(() => new MemberManagementWindow(_memberService, _session))),
+            AdminMenuTreeBuilder.KeyMemberRank =>
+                new MemberRankPage(_memberService, _session, _stateStore),
+
+            AdminMenuTreeBuilder.KeyMemberLog =>
+                new MemberLogPage(_memberService, _session, _stateStore),
+
+            AdminMenuTreeBuilder.KeyMemberStatus =>
+                new MemberStatusPage(_memberService, _session, _stateStore),
 
             AdminMenuTreeBuilder.KeyGoodsList =>
                 new GoodsManagementPage(_goodsService, _session, _stateStore, _inventoryService),

@@ -67,6 +67,7 @@ public partial class MemberProfileSamplePage : UserControl, IAdminPage
                 if (CanEdit)
                 {
                     items.Add(DataGridRowInteractions.CreateItem("编辑", () => _ = EditMemberAsync(row.Id)));
+                    items.Add(DataGridRowInteractions.CreateItem("合并", () => _ = MergeMemberAsync(row.Id)));
                 }
 
                 if (CanDelete)
@@ -272,6 +273,64 @@ public partial class MemberProfileSamplePage : UserControl, IAdminPage
         }
 
         await EditMemberAsync(row.Id);
+    }
+
+    private async void OnMergeRowClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.DataContext is MemberRow row)
+        {
+            await MergeMemberAsync(row.Id);
+        }
+    }
+
+    private async Task MergeMemberAsync(long sourceMemberId)
+    {
+        if (!CanEdit)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "当前账号没有合并会员的权限。", autoHide: true);
+            return;
+        }
+
+        try
+        {
+            MemberView? source;
+            MemberListResult allMembers;
+            using (_session.BeginAdminScope())
+            {
+                source = await _memberService.GetDetailAsync(sourceMemberId);
+                allMembers = await _memberService.ListMembersAsync(new MemberQuery(null, null, null, null, Page: 1, Size: 200));
+            }
+
+            if (source is null)
+            {
+                FeedbackBar.Show(FeedbackLevel.Warning, "该会员不存在或已被删除。", autoHide: true);
+                return;
+            }
+
+            if (allMembers.Items.Count < 2)
+            {
+                FeedbackBar.Show(FeedbackLevel.Warning, "至少需要 2 位有效会员才能执行合并。", autoHide: true);
+                return;
+            }
+
+            var dlg = new MemberMergeWindow(_memberService, _session, source, allMembers.Items)
+            {
+                Owner = Window.GetWindow(this)
+            };
+            if (dlg.ShowDialog() == true && dlg.Merged)
+            {
+                FeedbackBar.Show(FeedbackLevel.Success, $"会员「{source.Name}」合并成功。", autoHide: true);
+                await LoadPageAsync();
+            }
+        }
+        catch (BusinessException ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"合并会员失败：{ex.Message}");
+        }
     }
 
     private async void OnEditRowClick(object sender, RoutedEventArgs e)

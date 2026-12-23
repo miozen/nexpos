@@ -1,0 +1,290 @@
+using System.Windows;
+using System.Windows.Controls;
+using NexPOS.Application.Members;
+using NexPOS.Application.System;
+using NexPOS.Desktop.Controls;
+using NexPOS.Desktop.Members;
+using NexPOS.Domain.Shared;
+using NexPOS.Domain.System;
+
+namespace NexPOS.Desktop.Admin.Pages;
+
+/// <summary>
+/// R3.3 会员状态（沉睡会员预警）工作区页（复用 MemberManagementService.GetDormantAsync）。
+/// </summary>
+public partial class MemberStatusPage : UserControl, IAdminPage
+{
+    private readonly MemberManagementService _memberService;
+    private readonly CurrentUserSession _session;
+    private readonly AdminWorkspaceStateStore _stateStore;
+
+    private MemberCatalogView _catalog = new([], []);
+    private List<MemberView> _allDormant = [];
+    private int _currentPage = 1;
+    private int _pageSize = 50;
+    private bool _suppressFilters;
+
+    public MemberStatusPage(
+        MemberManagementService memberService,
+        CurrentUserSession session,
+        AdminWorkspaceStateStore stateStore)
+    {
+        InitializeComponent();
+        _memberService = memberService;
+        _session = session;
+        _stateStore = stateStore;
+
+        RestoreState();
+        KeywordBox.SearchSubmitted += () => { _currentPage = 1; BindFiltered(); };
+        KeywordBox.Cleared += () => { _currentPage = 1; BindFiltered(); };
+        Pager.PageChanged += OnPageChanged;
+        GridStateOverlay.RetryRequested += () => _ = LoadAsync();
+
+        DataGridRowInteractions.Attach(
+            DormantGrid,
+            item =>
+            {
+                if (item is DormantMemberRow row)
+                {
+                    if (CanEdit) _ = EditMemberAsync(row.Id);
+                    else if (CanView) OpenProfile(row.Id);
+                }
+            },
+            item =>
+            {
+                if (item is not DormantMemberRow row) return null;
+                var items = new List<object>();
+                if (CanView)
+                {
+                    items.Add(DataGridRowInteractions.CreateItem("查看画像详情", () => OpenProfile(row.Id)));
+                }
+
+                if (CanEdit)
+                {
+                    items.Add(DataGridRowInteractions.CreateItem("编辑", () => _ = EditMemberAsync(row.Id)));
+                }
+
+                return items.Count > 0 ? DataGridRowInteractions.CreateMenu(items.ToArray()) : null;
+            });
+
+        Loaded += async (_, _) =>
+        {
+            ApplyPermissions();
+            await LoadAsync();
+        };
+    }
+
+    public string PageKey => AdminMenuTreeBuilder.KeyMemberStatus;
+    public bool HasUnsavedChanges => false;
+    public string UnsavedChangesMessage => string.Empty;
+
+    public void SaveState(AdminWorkspaceStateStore store)
+    {
+        store.Set(PageKey, new MemberStatusPageState(
+            KeywordBox.Text.Trim(),
+            DaysCombo.SelectedIndex,
+            _currentPage,
+            _pageSize));
+    }
+
+    public void DisposePage() => Pager.PageChanged -= OnPageChanged;
+
+    private void RestoreState()
+    {
+        var saved = _stateStore.Get<MemberStatusPageState>(PageKey);
+        if (saved is null) return;
+        _suppressFilters = true;
+        KeywordBox.Text = saved.Keyword;
+        DaysCombo.SelectedIndex = Math.Clamp(saved.DaysIndex, 0, 3);
+        _currentPage = Math.Max(1, saved.Page);
+        _pageSize = PaginationBar.DefaultPageSizeOptions.Contains(saved.PageSize) ? saved.PageSize : 50;
+        _suppressFilters = false;
+    }
+
+    private bool CanView => _session.HasAdminPermission(PermissionCatalog.MemberView);
+    private bool CanEdit => _session.HasAdminPermission(PermissionCatalog.MemberEdit);
+
+    private void ApplyPermissions()
+    {
+        SearchButton.IsEnabled = RefreshButton.IsEnabled = CanView;
+    }
+
+    private int SelectedDays =>
+        int.TryParse((DaysCombo.SelectedItem as ComboBoxItem)?.Tag as string, out var days) ? days : 30;
+
+    private async Task LoadAsync()
+    {
+        GridStateOverlay.ShowLoading("正在加载沉睡会员列表...");
+        try
+        {
+            using (_session.BeginAdminScope())
+            {
+                _catalog = await _memberService.GetCatalogAsync();
+                _allDormant = await _memberService.GetDormantAsync(SelectedDays);
+            }
+
+            BindFiltered();
+        }
+        catch (BusinessException ex)
+        {
+            DormantGrid.ItemsSource = Array.Empty<DormantMemberRow>();
+            GridStateOverlay.ShowError("无法加载会员状态", ex.Message, showRetry: true);
+            FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            DormantGrid.ItemsSource = Array.Empty<DormantMemberRow>();
+            GridStateOverlay.ShowError("加载会员状态失败", ex.Message, showRetry: true);
+            FeedbackBar.Show(FeedbackLevel.Error, $"加载失败：{ex.Message}");
+        }
+    }
+
+    private void BindFiltered()
+    {
+        var kw = KeywordBox.Text.Trim();
+        var filtered = _allDormant
+            .Where(x => string.IsNullOrWhiteSpace(kw)
+                || x.Name.Contains(kw, StringComparison.OrdinalIgnoreCase)
+                || x.Phone.Contains(kw, StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrWhiteSpace(x.Remark) && x.Remark.Contains(kw, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+
+        var total = filtered.Count;
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)_pageSize));
+        _currentPage = Math.Clamp(_currentPage, 1, totalPages);
+
+        var rows = filtered
+            .Skip((_currentPage - 1) * _pageSize)
+            .Take(_pageSize)
+            .Select(x => new DormantMemberRow(x))
+            .ToList();
+
+        DormantGrid.ItemsSource = rows;
+        Pager.Update(_currentPage, _pageSize, total);
+        SaveState(_stateStore);
+
+        if (rows.Count == 0)
+        {
+            GridStateOverlay.ShowEmpty("暂无沉睡会员", $"当前近 {SelectedDays} 天内无沉睡预警会员。");
+        }
+        else
+        {
+            GridStateOverlay.Hide();
+        }
+    }
+
+    private void OnDaysChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressFilters || !IsLoaded) return;
+        _currentPage = 1;
+        _ = LoadAsync();
+    }
+
+    private void OnPageChanged(int page, int pageSize)
+    {
+        _currentPage = page;
+        _pageSize = pageSize;
+        BindFiltered();
+    }
+
+    private void OnSearchClick(object sender, RoutedEventArgs e)
+    {
+        _currentPage = 1;
+        BindFiltered();
+    }
+
+    private void OnRefreshClick(object sender, RoutedEventArgs e) => _ = LoadAsync();
+
+    private void OnDetailRowClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.DataContext is DormantMemberRow row)
+        {
+            OpenProfile(row.Id);
+        }
+    }
+
+    private async void OnEditRowClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.DataContext is DormantMemberRow row)
+        {
+            await EditMemberAsync(row.Id);
+        }
+    }
+
+    private async Task EditMemberAsync(long memberId)
+    {
+        if (!CanEdit)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "当前账号没有编辑会员资料的权限。", autoHide: true);
+            return;
+        }
+
+        try
+        {
+            MemberView? detail;
+            using (_session.BeginAdminScope())
+            {
+                detail = await _memberService.GetDetailAsync(memberId);
+            }
+
+            if (detail is null)
+            {
+                FeedbackBar.Show(FeedbackLevel.Warning, "该会员不存在或已被删除。", autoHide: true);
+                return;
+            }
+
+            var editor = new MemberEditorWindow(detail, _catalog) { Owner = Window.GetWindow(this) };
+            if (editor.ShowDialog() != true || editor.Request is null) return;
+
+            using (_session.BeginAdminScope())
+            {
+                await _memberService.UpsertAsync(editor.Request);
+            }
+
+            FeedbackBar.Show(FeedbackLevel.Success, $"会员「{detail.Name}」资料已更新。", autoHide: true);
+            await LoadAsync();
+        }
+        catch (BusinessException ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"保存失败：{ex.Message}");
+        }
+    }
+
+    private void OpenProfile(long memberId)
+    {
+        try
+        {
+            using (_session.BeginAdminScope())
+            {
+                new MemberProfileWindow(_memberService, memberId)
+                {
+                    Owner = Window.GetWindow(this)
+                }.ShowDialog();
+            }
+        }
+        catch (BusinessException ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
+        }
+    }
+
+    private sealed class DormantMemberRow(MemberView member)
+    {
+        public long Id => member.Id;
+        public string Name => member.Name;
+        public string Phone => member.Phone;
+        public string BrandLevelsText => member.BrandLevelDesc.Count == 0
+            ? string.Empty
+            : string.Join("、", member.BrandLevelDesc.Select(kv => $"{kv.Key}:{kv.Value}"));
+        public decimal Balance => member.Balance;
+        public decimal Coupon => member.Coupon;
+        public int ConsumeTimes => member.ConsumeTimes;
+        public string LastVisitText => member.LastVisitTime.HasValue
+            ? member.LastVisitTime.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+            : string.Empty;
+    }
+}

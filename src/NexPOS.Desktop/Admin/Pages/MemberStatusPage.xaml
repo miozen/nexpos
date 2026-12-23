@@ -1,0 +1,78 @@
+<UserControl x:Class="NexPOS.Desktop.Admin.Pages.MemberStatusPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 单行紧凑工具栏（C-01 / C-04 / C-09） -->
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
+            <DockPanel LastChildFill="False">
+                <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <controls:UnifiedSearchBox x:Name="KeywordBox" Width="250" Margin="0,0,10,0"
+                                               Placeholder="搜索沉睡会员名称 / 手机号 / 备注..." />
+                    <ComboBox x:Name="DaysCombo" Style="{StaticResource AppComboBox}" Width="136" Margin="0,0,8,0"
+                              SelectionChanged="OnDaysChanged">
+                        <ComboBoxItem Content="30 天未消费" Tag="30" IsSelected="True" />
+                        <ComboBoxItem Content="60 天未消费" Tag="60" />
+                        <ComboBoxItem Content="90 天未消费" Tag="90" />
+                        <ComboBoxItem Content="180 天未消费" Tag="180" />
+                    </ComboBox>
+                    <Button x:Name="SearchButton" Content="搜索" Style="{StaticResource PrimaryButton}" Click="OnSearchClick" />
+                </WrapPanel>
+
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- 沉睡会员状态表格 -->
+        <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6">
+            <Grid>
+                <DataGrid x:Name="DormantGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="会员名称" Width="*" MinWidth="150">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="手机号码" Binding="{Binding Phone}" Width="130" />
+                        <DataGridTemplateColumn Header="品牌身份" Width="170">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding BrandLevelsText}" ToolTip="{Binding BrandLevelsText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="余额" Binding="{Binding Balance, StringFormat=N2}" Width="90" />
+                        <DataGridTextColumn Header="会员券" Binding="{Binding Coupon, StringFormat=N2}" Width="90" />
+                        <DataGridTextColumn Header="消费次数" Binding="{Binding ConsumeTimes}" Width="82" />
+                        <DataGridTextColumn Header="最近到店" Binding="{Binding LastVisitText}" Width="140" />
+                        <DataGridTemplateColumn Header="操作" Width="110">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="详情" Style="{StaticResource TableLinkButton}" Margin="0,0,10,0" Click="OnDetailRowClick" />
+                                        <Button Content="编辑" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource BrandPrimaryBrush}" Click="OnEditRowClick" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <controls:StateOverlay x:Name="GridStateOverlay" />
+            </Grid>
+        </Border>
+
+        <controls:PaginationBar x:Name="Pager" Grid.Row="2" Margin="0,8,0,0" />
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="3" />
+    </Grid>
+</UserControl>

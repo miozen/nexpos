@@ -44,6 +44,25 @@ public sealed record MemberProfilePageState(
     string OrderBy,
     string OrderDirection);
 
+public sealed record MemberRankPageState(
+    string Keyword,
+    int RankKindIndex,
+    int Page,
+    int PageSize);
+
+public sealed record MemberLogPageState(
+    string Keyword,
+    int TypeIndex,
+    int OperateIndex,
+    int Page,
+    int PageSize);
+
+public sealed record MemberStatusPageState(
+    string Keyword,
+    int DaysIndex,
+    int Page,
+    int PageSize);
+
 public sealed record UserManagementPageState(
     string Keyword,
     int StatusFilterIndex,
@@ -305,7 +324,7 @@ public static class AdminMenuTreeBuilder
             BreadcrumbPath = "首页 / 会员管理",
             IsExpanded = true
         };
-        members.Children.Add(Leaf(KeyMemberProfile, "会员档案", "首页 / 会员管理 / 会员档案", "R3.0 样板 / R3.3", true, memberPerms));
+        members.Children.Add(Leaf(KeyMemberProfile, "会员档案", "首页 / 会员管理 / 会员档案", "R3.3", true, memberPerms));
         members.Children.Add(Leaf(KeyMemberRank, "会员排行", "首页 / 会员管理 / 会员排行", "R3.3", true, memberPerms));
         members.Children.Add(Leaf(KeyMemberLog, "资金流水", "首页 / 会员管理 / 资金流水", "R3.3", true, memberPerms));
         members.Children.Add(Leaf(KeyMemberStatus, "会员状态", "首页 / 会员管理 / 会员状态", "R3.3", true, memberPerms));
