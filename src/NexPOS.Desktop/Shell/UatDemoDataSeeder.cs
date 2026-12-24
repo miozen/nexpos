@@ -245,8 +245,8 @@ public static class UatDemoDataSeeder
         long rule100Id;
         if (rules.Count == 0)
         {
-            var r1 = await assetService.CreateCouponRuleAsync("满100减10通用满减券", 100m, 10m, 365, "UAT 默认满减券规则");
-            await assetService.CreateCouponRuleAsync("满200减25专享满减券", 200m, 25m, 365, "UAT 高阶满减券规则");
+            var r1 = await assetService.CreateCouponRuleAsync("满100减10通用满减券", 100m, 10m, 0, "仅参与满减商品可用");
+            await assetService.CreateCouponRuleAsync("满200减25专享满减券", 200m, 25m, 0, "仅参与满减商品可用");
             rule100Id = r1.Id;
         }
         else

@@ -83,7 +83,7 @@
                                         </DockPanel>
                                         <Grid Height="10">
                                             <Border Background="{StaticResource AdminBackgroundBrush}" CornerRadius="5" />
-                                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding SharePercent}" Height="10"
+                                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding SharePercent, Mode=OneWay}" Height="10"
                                                          BorderThickness="0" Background="Transparent" Foreground="{Binding BarBrush}" />
                                         </Grid>
                                     </StackPanel>

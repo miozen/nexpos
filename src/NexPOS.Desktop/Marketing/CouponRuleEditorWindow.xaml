@@ -39,7 +39,7 @@
                 <TextBox x:Name="DiscountBox" Grid.Row="1" Grid.Column="3" Style="{StaticResource AppTextBox}" Text="0.00" Margin="0,12,0,0" />
 
                 <TextBlock Grid.Row="2" Grid.Column="0" Text="有效天数" Style="{StaticResource FieldLabelText}" Margin="0,12,0,0" />
-                <TextBox x:Name="ValidDaysBox" Grid.Row="2" Grid.Column="1" Style="{StaticResource AppTextBox}" Text="365" Margin="0,12,10,0" />
+                <TextBox x:Name="ValidDaysBox" Grid.Row="2" Grid.Column="1" Style="{StaticResource AppTextBox}" Text="0" ToolTip="填 0 表示永久有效" Margin="0,12,10,0" />
 
                 <CheckBox x:Name="EnabledCheck" Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="2" Content="启用此满减券规则" IsChecked="True" VerticalAlignment="Center" Margin="0,12,0,0" />
 
@@ -47,8 +47,8 @@
                 <TextBox x:Name="RemarkBox" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Style="{StaticResource AppTextBox}" Margin="0,12,0,0" />
 
                 <TextBlock Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="4"
-                           Text="规则约束（D-02）：减免金额必须大于 0 且不得超过使用门槛金额（0 &lt; 减免 ≤ 门槛）。"
-                           FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,14,0,0" />
+                           Text="说明：有效天数填 0 表示永久有效；减免金额必须大于 0 且不得超过使用门槛；仅勾选「参与满减」的商品计入满减门槛并可使用满减券。"
+                           FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="18" Margin="0,14,0,0" />
             </Grid>
         </Border>
 
