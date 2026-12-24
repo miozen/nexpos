@@ -240,3 +240,7 @@ P2.4 会员档案的逐项对比清单见 `docs/P24_MEMBER_PROFILE_MAPPING.md`�
 ### 9.12 R3.7 营销与满减券规则对比清单（已验收通过，2026-12-24）
 - 依据 D-035 顺序进入 R3.7，已完成旧版 `PosCouponRule` / `PosCouponRuleController` / `BatchIssueVoucherDTO` 与 `oms/analysis/marketing.vue` 只读核查。
 - 逐项对比清单见 `docs/R3_7_MARKETING_AND_COUPONS_MAPPING.md`，覆盖满减券规则 CRUD（D-02 校验与删除守卫）、批量发券召回（`BatchIssueVoucherDTO`）、收银台可用卡包聚合（`getMemberCoupons`）与营销作战看板（品类占比、Top 50 爆品榜、品类创收榜与单品多日动销折线对比）；**已于 2026-12-24 完成开发、验证并获用户人工验收通过**。
+
+### 9.13 R3.8 财务、交接班与决策看板对比清单（待用户确认，2026-12-24）
+- 依据 D-035 顺序进入 R3.8，已完成旧版 `finance/*`、`oms/analysis/*`、`oms/report/index.vue`、`oms/audit/index.vue` 与 `OmsSalesAnalysisController` 只读核查。
+- 逐项对比清单见 `docs/R3_8_FINANCE_SHIFT_DASHBOARD_MAPPING.md`，覆盖首页仪表盘、今日财务大屏（资金瀑布等式）、交接班对账单、利润暴击榜、毛利快照审计、支付渠道占比分析、收银风控雷达、销售大盘、经营业绩汇总报表（日/周/月）与客流价值/潮汐趋势分析共 11 个页面；**清单待用户确认后开始编码**。
