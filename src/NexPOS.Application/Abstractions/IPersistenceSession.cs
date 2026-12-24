@@ -215,6 +215,24 @@ public interface IPersistenceSession : IAsyncDisposable
     Task AddMemberTargetPlanAsync(MemberTargetPlan plan, CancellationToken ct = default);
     Task AddMemberTargetProgressLogAsync(MemberTargetProgressLog log, CancellationToken ct = default);
     Task<List<MemberTargetProgressLog>> ListMemberTargetProgressLogsAsync(long planId, CancellationToken ct = default);
+
+    // R3.9 真实字典表与树形资源权限表（1:1 对齐旧版 sys_dict / sys_dict_detail / sys_permission）
+    Task<List<SysDict>> ListSysDictsAsync(CancellationToken ct = default);
+    Task<SysDict?> FindSysDictByIdAsync(long id, CancellationToken ct = default);
+    Task<SysDict?> FindSysDictByNameAsync(string dictName, CancellationToken ct = default);
+    Task AddSysDictAsync(SysDict dict, CancellationToken ct = default);
+    Task RemoveSysDictAsync(SysDict dict, CancellationToken ct = default);
+
+    Task<List<SysDictDetail>> ListSysDictDetailsAsync(string? dictName = null, CancellationToken ct = default);
+    Task<SysDictDetail?> FindSysDictDetailByIdAsync(long id, CancellationToken ct = default);
+    Task AddSysDictDetailAsync(SysDictDetail detail, CancellationToken ct = default);
+    Task RemoveSysDictDetailAsync(SysDictDetail detail, CancellationToken ct = default);
+    Task RemoveSysDictDetailsByDictAsync(string dictName, CancellationToken ct = default);
+
+    Task<List<SysPermission>> ListSysPermissionsAsync(CancellationToken ct = default);
+    Task<SysPermission?> FindSysPermissionByIdAsync(long id, CancellationToken ct = default);
+    Task AddSysPermissionAsync(SysPermission permission, CancellationToken ct = default);
+    Task RemoveSysPermissionsAsync(IReadOnlyCollection<SysPermission> permissions, CancellationToken ct = default);
 }
 
 /// <summary>

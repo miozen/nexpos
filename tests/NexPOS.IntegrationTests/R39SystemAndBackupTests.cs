@@ -1,7 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
 using NexPOS.Application.Abstractions;
 using NexPOS.Application.Finance;
+using NexPOS.Application.Goods;
 using NexPOS.Application.System;
+using NexPOS.Domain.System;
 using NexPOS.Infrastructure.DependencyInjection;
 using Xunit;
 
@@ -88,6 +90,61 @@ public sealed class R39SystemAndBackupTests : IDisposable
         Assert.True(restore.Succeeded);
         Assert.False(string.IsNullOrWhiteSpace(restore.PreRestoreBackupPath));
         Assert.True(File.Exists(restore.PreRestoreBackupPath));
+    }
+
+    [Fact]
+    public async Task SystemDict_PermissionTree_AndCustomerDisplayFull_Work1To1()
+    {
+        await using var sp = await InitAsync();
+        var dictSvc = sp.GetRequiredService<SystemDictService>();
+        var goodsSvc = sp.GetRequiredService<GoodsManagementService>();
+        var permSvc = sp.GetRequiredService<SystemPermissionService>();
+        var displaySvc = sp.GetRequiredService<CustomerDisplayConfigService>();
+
+        // 1. 真实字典表：自动预置 + 免改源码新增支付子标签 + memberType 与 member_level 双向同步
+        var dicts = await dictSvc.ListDictsAsync();
+        Assert.Contains(dicts, d => d.DictName == SystemDictService.DictPaySubTag);
+        Assert.Contains(dicts, d => d.DictName == SystemDictService.DictMemberType);
+
+        await dictSvc.UpsertDetailAsync(new UpsertSysDictDetailRequest(null, SystemDictService.DictPaySubTag, "UNIONPAY", "云闪付", null, 10, false));
+        var payTags = await dictSvc.GetActiveMapAsync(SystemDictService.DictPaySubTag);
+        Assert.Equal("云闪付", payTags["UNIONPAY"]);
+
+        var lvDetailId = await dictSvc.UpsertDetailAsync(new UpsertSysDictDetailRequest(null, SystemDictService.DictMemberType, "TEST_SVIP", "测试黑金卡", null, 5, false));
+        var levels = await goodsSvc.ListMemberLevelsAsync();
+        Assert.Contains(levels, l => l.LevelCode == "TEST_SVIP" && l.DisplayName == "测试黑金卡");
+        await dictSvc.DeleteDetailAsync(lvDetailId);
+        Assert.DoesNotContain(await goodsSvc.ListMemberLevelsAsync(), l => l.LevelCode == "TEST_SVIP");
+
+        // 2. 树形资源权限管理：DIR -> MENU -> BUTTON 创建与级联删除
+        var seededPerms = await permSvc.ListTreeFlatAsync();
+        Assert.NotEmpty(seededPerms);
+        var dirId = await permSvc.UpsertAsync(new UpsertSysPermissionRequest(null, "测试目录", SysPermission.TypeDir, 0, "app", null, "test-dir", null, null, 90, false));
+        var menuId = await permSvc.UpsertAsync(new UpsertSysPermissionRequest(null, "测试菜单", SysPermission.TypeMenu, dirId, "dot", "test.view", "test-menu", "TestMenu", "test/index", 91, false));
+        await permSvc.UpsertAsync(new UpsertSysPermissionRequest(null, "测试按钮", SysPermission.TypeButton, menuId, null, "test.edit", null, null, null, 1, false));
+        var removedCount = await permSvc.DeleteCascadeAsync(dirId);
+        Assert.Equal(3, removedCount);
+
+        // 3. 客显完整配置：总开关 + 轮播间隔 + 素材库 + 排期 + 收款码资产映射
+        await displaySvc.UpdateAsync(new UpdateCustomerDisplayConfigRequest(
+            WelcomeText: "欢迎光临 NexPOS",
+            PromoThreshold: "满99减20",
+            PromoTemplate: "满额立减",
+            PaymentCodes: "CASH,AGGREGATE",
+            Enabled: true,
+            IntervalSeconds: 8,
+            Library: ["display/posters/p1.png", "display/posters/p2.png"],
+            Playlist: ["display/posters/p1.png"],
+            PaymentQrCodes: [new DisplayPaymentQrItem("农行聚合", "display/qrcodes/abc.png", true)]));
+
+        var loadedDisplay = await displaySvc.GetAsync();
+        Assert.True(loadedDisplay.Enabled);
+        Assert.Equal(8, loadedDisplay.IntervalSeconds);
+        Assert.Equal(2, loadedDisplay.Library!.Count);
+        Assert.Single(loadedDisplay.Playlist!);
+        var qr = Assert.Single(loadedDisplay.PaymentQrCodes!);
+        Assert.Equal("农行聚合", qr.Name);
+        Assert.True(qr.IsDefault);
     }
 
     private async Task<ServiceProvider> InitAsync()

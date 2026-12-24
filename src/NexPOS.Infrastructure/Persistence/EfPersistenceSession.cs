@@ -738,6 +738,74 @@ internal sealed class EfPersistenceSession : IPersistenceSession
     public Task<List<MemberTargetProgressLog>> ListMemberTargetProgressLogsAsync(long planId, CancellationToken ct = default)
         => _dbContext.MemberTargetProgressLogs.AsNoTracking().Where(x => x.PlanId == planId).OrderByDescending(x => x.CreateTime).ThenByDescending(x => x.Id).ToListAsync(ct);
 
+    // R3.9 真实字典表与树形资源权限表
+    public Task<List<SysDict>> ListSysDictsAsync(CancellationToken ct = default)
+        => _dbContext.SysDicts.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct);
+
+    public Task<SysDict?> FindSysDictByIdAsync(long id, CancellationToken ct = default)
+        => _dbContext.SysDicts.FirstOrDefaultAsync(x => x.Id == id, ct);
+
+    public Task<SysDict?> FindSysDictByNameAsync(string dictName, CancellationToken ct = default)
+        => _dbContext.SysDicts.FirstOrDefaultAsync(x => x.DictName == dictName, ct);
+
+    public async Task AddSysDictAsync(SysDict dict, CancellationToken ct = default)
+        => await _dbContext.SysDicts.AddAsync(dict, ct);
+
+    public Task RemoveSysDictAsync(SysDict dict, CancellationToken ct = default)
+    {
+        _dbContext.SysDicts.Remove(dict);
+        return Task.CompletedTask;
+    }
+
+    public Task<List<SysDictDetail>> ListSysDictDetailsAsync(string? dictName = null, CancellationToken ct = default)
+    {
+        var q = _dbContext.SysDictDetails.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(dictName))
+        {
+            q = q.Where(x => x.Dict == dictName);
+        }
+        return q.OrderBy(x => x.Sort).ThenBy(x => x.Id).ToListAsync(ct);
+    }
+
+    public Task<SysDictDetail?> FindSysDictDetailByIdAsync(long id, CancellationToken ct = default)
+        => _dbContext.SysDictDetails.FirstOrDefaultAsync(x => x.Id == id, ct);
+
+    public async Task AddSysDictDetailAsync(SysDictDetail detail, CancellationToken ct = default)
+        => await _dbContext.SysDictDetails.AddAsync(detail, ct);
+
+    public Task RemoveSysDictDetailAsync(SysDictDetail detail, CancellationToken ct = default)
+    {
+        _dbContext.SysDictDetails.Remove(detail);
+        return Task.CompletedTask;
+    }
+
+    public async Task RemoveSysDictDetailsByDictAsync(string dictName, CancellationToken ct = default)
+    {
+        var items = await _dbContext.SysDictDetails.Where(x => x.Dict == dictName).ToListAsync(ct);
+        if (items.Count > 0)
+        {
+            _dbContext.SysDictDetails.RemoveRange(items);
+        }
+    }
+
+    public Task<List<SysPermission>> ListSysPermissionsAsync(CancellationToken ct = default)
+        => _dbContext.SysPermissions.AsNoTracking().OrderBy(x => x.Sort).ThenBy(x => x.Id).ToListAsync(ct);
+
+    public Task<SysPermission?> FindSysPermissionByIdAsync(long id, CancellationToken ct = default)
+        => _dbContext.SysPermissions.FirstOrDefaultAsync(x => x.Id == id, ct);
+
+    public async Task AddSysPermissionAsync(SysPermission permission, CancellationToken ct = default)
+        => await _dbContext.SysPermissions.AddAsync(permission, ct);
+
+    public Task RemoveSysPermissionsAsync(IReadOnlyCollection<SysPermission> permissions, CancellationToken ct = default)
+    {
+        if (permissions.Count > 0)
+        {
+            _dbContext.SysPermissions.RemoveRange(permissions);
+        }
+        return Task.CompletedTask;
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_transaction is not null)

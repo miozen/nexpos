@@ -4,29 +4,47 @@
              xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="320" />
+            <ColumnDefinition Width="340" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- 左栏：字典分类目录 -->
+        <!-- 左栏：真实可维护系统字典列表（sys_dict） -->
         <Border Grid.Column="0" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,10,0">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                    <TextBlock Text="系统字典分类" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
-                    <TextBlock Text="品牌会员等级与品牌定价策略双向实时联动" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,3,0,0" />
+                    <DockPanel Margin="0,0,0,8" LastChildFill="False">
+                        <TextBlock DockPanel.Dock="Left" Text="系统字典" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                        <Button DockPanel.Dock="Right" Content="新增" Style="{StaticResource SoftPrimaryButton}" Height="30" Padding="10,0" Click="OnAddDictClick" />
+                    </DockPanel>
+                    <DockPanel LastChildFill="True">
+                        <Button DockPanel.Dock="Right" Content="搜索" Style="{StaticResource PrimaryButton}" Height="32" Padding="10,0" Margin="6,0,0,0" Click="OnDictSearchClick" />
+                        <TextBox x:Name="DictSearchBox" Style="{StaticResource AppTextBox}" Height="32" ToolTip="搜索字典名称或描述" KeyDown="OnDictSearchKeyDown" />
+                    </DockPanel>
                 </StackPanel>
+
                 <ListBox x:Name="DictGroupList" BorderThickness="0" Background="Transparent"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch"
-                         SelectionChanged="OnGroupSelectionChanged">
+                         SelectionChanged="OnGroupSelectionChanged"
+                         MouseDoubleClick="OnDictDoubleClick">
+                    <ListBox.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="编辑字典" Click="OnContextEditDictClick" />
+                            <MenuItem Header="删除字典" Click="OnContextDeleteDictClick" />
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <Border Padding="10,8" Margin="0,0,0,4" CornerRadius="6" Background="{StaticResource AdminBackgroundBrush}">
                                 <StackPanel>
                                     <DockPanel LastChildFill="False">
-                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding ModeTag}" FontSize="11" Foreground="{StaticResource BrandPrimaryBrush}" />
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding DictName}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <TextBlock Text="{Binding CountText}" FontSize="11" Foreground="{StaticResource BrandPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <Button Content="编辑" Style="{StaticResource TableLinkButton}" FontSize="11" Click="OnEditDictRowClick" Margin="0,0,6,0" />
+                                            <Button Content="删除" Style="{StaticResource TableLinkButton}" FontSize="11" Foreground="{StaticResource DangerBrush}" Click="OnDeleteDictRowClick" />
+                                        </StackPanel>
                                     </DockPanel>
-                                    <TextBlock Text="{Binding Description}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding DictDesc}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Border>
                         </DataTemplate>
@@ -35,7 +53,7 @@
             </DockPanel>
         </Border>
 
-        <!-- 右栏：字典详情项 -->
+        <!-- 右栏：字典详情项列表（sys_dict_detail，全量可增删改） -->
         <Border Grid.Column="1" Style="{StaticResource SurfaceCard}" Padding="14,12">
             <Grid>
                 <Grid.RowDefinitions>
@@ -46,31 +64,37 @@
                 <DockPanel Grid.Row="0" Margin="0,0,0,10" LastChildFill="False">
                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="DetailTitleText" Text="字典详情" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                        <TextBox x:Name="SearchBox" Style="{StaticResource AppTextBox}" Width="210" Margin="0,0,8,0"
-                                 ToolTip="按编码或中文名称搜索" KeyDown="OnSearchKeyDown" />
-                        <Button Content="搜索" Style="{StaticResource PrimaryButton}" Click="OnSearchClick" />
+                        <TextBox x:Name="DetailSearchBox" Style="{StaticResource AppTextBox}" Width="210" Margin="0,0,8,0"
+                                 ToolTip="按字典值或中文描述搜索" KeyDown="OnDetailSearchKeyDown" />
+                        <Button Content="搜索" Style="{StaticResource PrimaryButton}" Click="OnDetailSearchClick" />
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="AddItemBtn" Content="新增" Style="{StaticResource SoftPrimaryButton}" Margin="0,0,8,0" Click="OnAddItemClick" />
+                        <Button x:Name="AddDetailBtn" Content="新增" Style="{StaticResource SoftPrimaryButton}" Margin="0,0,8,0" Click="OnAddDetailClick" />
                         <Button Content="刷新" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
                     </StackPanel>
                 </DockPanel>
 
                 <DataGrid x:Name="DictItemsGrid" Grid.Row="1" Style="{StaticResource AppDataGrid}"
                           BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}"
-                          MouseDoubleClick="OnGridDoubleClick">
+                          MouseDoubleClick="OnDetailDoubleClick">
+                    <DataGrid.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="编辑" Click="OnContextEditDetailClick" />
+                            <MenuItem Header="删除" Click="OnContextDeleteDetailClick" />
+                        </ContextMenu>
+                    </DataGrid.ContextMenu>
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="字典编码" Binding="{Binding Code}" Width="140" />
-                        <DataGridTextColumn Header="中文名称" Binding="{Binding DisplayName}" Width="*" />
-                        <DataGridTextColumn Header="排序" Binding="{Binding SortOrder}" Width="70" />
+                        <DataGridTextColumn Header="字典值" Binding="{Binding Value}" Width="150" />
+                        <DataGridTextColumn Header="中文描述" Binding="{Binding CnDesc}" Width="*" />
+                        <DataGridTextColumn Header="排序" Binding="{Binding Sort}" Width="70" />
                         <DataGridTextColumn Header="状态" Binding="{Binding StatusText}" Width="80" />
-                        <DataGridTemplateColumn Header="操作" Width="160">
+                        <DataGridTemplateColumn Header="操作" Width="155">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding ActionVisibility}">
-                                        <Button Content="编辑" Style="{StaticResource TableLinkButton}" Click="OnEditItemClick" Margin="0,0,8,0" />
-                                        <Button Content="{Binding ToggleText}" Style="{StaticResource TableLinkButton}" Click="OnToggleItemClick" Margin="0,0,8,0" />
-                                        <Button Content="删除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnDeleteItemClick" />
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="编辑" Style="{StaticResource TableLinkButton}" Click="OnEditDetailRowClick" Margin="0,0,8,0" />
+                                        <Button Content="{Binding ToggleText}" Style="{StaticResource TableLinkButton}" Click="OnToggleDetailRowClick" Margin="0,0,8,0" />
+                                        <Button Content="删除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnDeleteDetailRowClick" />
                                     </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>

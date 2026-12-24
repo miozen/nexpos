@@ -11,25 +11,60 @@
         <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
             <DockPanel LastChildFill="False">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBox x:Name="SearchBox" Style="{StaticResource AppTextBox}" Width="260" Margin="0,0,8,0"
-                             ToolTip="按权限码、中文名称、模块或授权角色搜索" KeyDown="OnSearchKeyDown" />
-                    <Button Content="搜索" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Click="OnSearchClick" />
+                    <TextBox x:Name="SearchBox" Style="{StaticResource AppTextBox}" Width="240" Margin="0,0,8,0"
+                             ToolTip="搜索名称 / 权限标识 / 路由地址" KeyDown="OnSearchKeyDown" />
+                    <ComboBox x:Name="TypeFilterCombo" Style="{StaticResource AppComboBox}" Width="125" Margin="0,0,8,0" SelectionChanged="OnFilterChanged">
+                        <ComboBoxItem Content="全部资源类型" Tag="" IsSelected="True" />
+                        <ComboBoxItem Content="目录（DIR）" Tag="DIR" />
+                        <ComboBoxItem Content="菜单（MENU）" Tag="MENU" />
+                        <ComboBoxItem Content="按钮（BUTTON）" Tag="BUTTON" />
+                    </ComboBox>
+                    <Button Content="搜索" Style="{StaticResource PrimaryButton}" Click="OnSearchClick" />
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="新增" Style="{StaticResource SoftPrimaryButton}" Margin="0,0,8,0" Click="OnAddClick" />
                     <Button Content="刷新" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
                 </StackPanel>
-                <TextBlock x:Name="SummaryText" DockPanel.Dock="Right" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
             </DockPanel>
         </Border>
 
         <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="14,12">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="系统单店安全权限白名单（请在「角色权限」中调整角色授权）"
-                           FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8" />
-                <DataGrid x:Name="PermissionsGrid" Style="{StaticResource AppDataGrid}" BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" LastChildFill="False">
+                    <TextBlock DockPanel.Dock="Left" Text="系统资源权限树（双击行编辑，右键可快速新增子节点/编辑/删除）"
+                               FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="SummaryText" DockPanel.Dock="Right" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                </DockPanel>
+
+                <DataGrid x:Name="PermissionsGrid" Style="{StaticResource AppDataGrid}"
+                          BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}"
+                          MouseDoubleClick="OnGridDoubleClick">
+                    <DataGrid.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="新增下级节点" Click="OnContextAddChildClick" />
+                            <MenuItem Header="编辑" Click="OnContextEditClick" />
+                            <Separator />
+                            <MenuItem Header="删除（含子节点）" Click="OnContextDeleteClick" />
+                        </ContextMenu>
+                    </DataGrid.ContextMenu>
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="所属模块" Binding="{Binding ModuleName}" Width="120" />
-                        <DataGridTextColumn Header="权限标识码" Binding="{Binding PermissionCode}" Width="200" />
-                        <DataGridTextColumn Header="权限名称" Binding="{Binding DisplayName}" Width="180" />
-                        <DataGridTextColumn Header="已授权角色" Binding="{Binding GrantedRolesText}" Width="*" />
+                        <DataGridTextColumn Header="权限名称" Binding="{Binding IndentedName}" Width="210" />
+                        <DataGridTextColumn Header="资源类型" Binding="{Binding TypeDisplay}" Width="85" />
+                        <DataGridTextColumn Header="权限标识" Binding="{Binding Permission}" Width="180" />
+                        <DataGridTextColumn Header="路由 / 组件路径" Binding="{Binding PathDisplay}" Width="*" />
+                        <DataGridTextColumn Header="排序" Binding="{Binding Sort}" Width="60" />
+                        <DataGridTextColumn Header="隐藏" Binding="{Binding HiddenText}" Width="60" />
+                        <DataGridTemplateColumn Header="操作" Width="155">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="加子项" Style="{StaticResource TableLinkButton}" Visibility="{Binding CanAddChildVisibility}" Click="OnAddChildRowClick" Margin="0,0,8,0" />
+                                        <Button Content="编辑" Style="{StaticResource TableLinkButton}" Click="OnEditRowClick" Margin="0,0,8,0" />
+                                        <Button Content="删除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnDeleteRowClick" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                     </DataGrid.Columns>
                 </DataGrid>
             </DockPanel>

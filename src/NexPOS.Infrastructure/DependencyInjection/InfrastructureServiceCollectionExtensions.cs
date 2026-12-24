@@ -58,6 +58,8 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<StoreConfigService>();
         services.AddSingleton<CustomerDisplayConfigService>();
         services.AddSingleton<BackupOperationService>();
+        services.AddSingleton<SystemDictService>();
+        services.AddSingleton<SystemPermissionService>();
         services.AddSingleton<GoodsManagementService>();
         services.AddSingleton<InventoryManagementService>();
         services.AddSingleton<MemberManagementService>();

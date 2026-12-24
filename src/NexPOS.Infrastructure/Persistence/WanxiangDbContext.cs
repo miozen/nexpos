@@ -22,6 +22,9 @@ public sealed class WanxiangDbContext : DbContext
     public DbSet<BrandConfig> BrandConfigs => Set<BrandConfig>();
     public DbSet<BusinessStrategy> BusinessStrategies => Set<BusinessStrategy>();
     public DbSet<CustomerDisplayConfig> CustomerDisplayConfigs => Set<CustomerDisplayConfig>();
+    public DbSet<SysDict> SysDicts => Set<SysDict>();
+    public DbSet<SysDictDetail> SysDictDetails => Set<SysDictDetail>();
+    public DbSet<SysPermission> SysPermissions => Set<SysPermission>();
 
     // P2.2 商品资料域
     public DbSet<ProductBrand> ProductBrands => Set<ProductBrand>();
@@ -332,9 +335,77 @@ public sealed class WanxiangDbContext : DbContext
                 .HasColumnName("payment_codes")
                 .HasMaxLength(128)
                 .IsRequired();
+            entity.Property(x => x.Enabled)
+                .HasColumnName("enabled")
+                .HasColumnType("INTEGER")
+                .IsRequired();
+            entity.Property(x => x.IntervalSeconds)
+                .HasColumnName("interval_seconds")
+                .HasColumnType("INTEGER")
+                .IsRequired();
+            entity.Property(x => x.LibraryJson)
+                .HasColumnName("library_json")
+                .HasColumnType("TEXT")
+                .IsRequired();
+            entity.Property(x => x.PlaylistJson)
+                .HasColumnName("playlist_json")
+                .HasColumnType("TEXT")
+                .IsRequired();
+            entity.Property(x => x.PaymentQrCodesJson)
+                .HasColumnName("payment_qr_codes_json")
+                .HasColumnType("TEXT")
+                .IsRequired();
             entity.Property(x => x.UpdatedAtUtc)
                 .HasColumnName("updated_at_utc")
                 .IsRequired();
+        });
+
+        modelBuilder.Entity<SysDict>(entity =>
+        {
+            entity.ToTable("sys_dict");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(x => x.DictName).HasColumnName("dict_name").HasMaxLength(64).IsRequired();
+            entity.HasIndex(x => x.DictName).IsUnique().HasDatabaseName("uk_sys_dict_name");
+            entity.Property(x => x.DictDesc).HasColumnName("dict_desc").HasMaxLength(256);
+            entity.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
+            entity.Property(x => x.UpdatedAtUtc).HasColumnName("updated_at_utc").IsRequired();
+        });
+
+        modelBuilder.Entity<SysDictDetail>(entity =>
+        {
+            entity.ToTable("sys_dict_detail");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(x => x.Dict).HasColumnName("dict").HasMaxLength(64).IsRequired();
+            entity.HasIndex(x => x.Dict).HasDatabaseName("ix_sys_dict_detail_dict");
+            entity.Property(x => x.Value).HasColumnName("value").HasMaxLength(64).IsRequired();
+            entity.Property(x => x.CnDesc).HasColumnName("cn_desc").HasMaxLength(256).IsRequired();
+            entity.Property(x => x.EnDesc).HasColumnName("en_desc").HasMaxLength(256);
+            entity.Property(x => x.Sort).HasColumnName("sort").HasColumnType("INTEGER").IsRequired();
+            entity.Property(x => x.Hidden).HasColumnName("hidden").HasColumnType("INTEGER").IsRequired();
+            entity.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
+            entity.Property(x => x.UpdatedAtUtc).HasColumnName("updated_at_utc").IsRequired();
+        });
+
+        modelBuilder.Entity<SysPermission>(entity =>
+        {
+            entity.ToTable("sys_permission");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(x => x.PermissionName).HasColumnName("permission_name").HasMaxLength(64).IsRequired();
+            entity.Property(x => x.PermissionType).HasColumnName("permission_type").HasMaxLength(16).IsRequired();
+            entity.Property(x => x.ParentId).HasColumnName("parent_id").HasColumnType("INTEGER").IsRequired();
+            entity.HasIndex(x => x.ParentId).HasDatabaseName("ix_sys_permission_parent");
+            entity.Property(x => x.Icon).HasColumnName("icon").HasMaxLength(64);
+            entity.Property(x => x.Permission).HasColumnName("permission").HasMaxLength(64);
+            entity.Property(x => x.RouterPath).HasColumnName("router_path").HasMaxLength(128);
+            entity.Property(x => x.ComponentName).HasColumnName("component_name").HasMaxLength(64);
+            entity.Property(x => x.ComponentPath).HasColumnName("component_path").HasMaxLength(128);
+            entity.Property(x => x.Sort).HasColumnName("sort").HasColumnType("INTEGER").IsRequired();
+            entity.Property(x => x.Hidden).HasColumnName("hidden").HasColumnType("INTEGER").IsRequired();
+            entity.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
+            entity.Property(x => x.UpdatedAtUtc).HasColumnName("updated_at_utc").IsRequired();
         });
 
         modelBuilder.Entity<BrandConfig>(entity =>

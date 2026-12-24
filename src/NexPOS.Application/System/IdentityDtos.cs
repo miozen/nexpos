@@ -86,18 +86,33 @@ public sealed record BusinessStrategyView(
     int WeeklyAnalysisDays = 180,
     int MonthlyAnalysisDays = 365);
 
-/// <summary>客显配置四项（对应旧版 SYSTEM_SETTING/customer_display JSON）。</summary>
+public sealed record DisplayPaymentQrItem(
+    string Name,
+    string ImagePath,
+    bool IsDefault);
+
+/// <summary>客显配置（1:1 对齐旧版 SYSTEM_SETTING/customer_display 全部业务项 + P3 兼容项）。</summary>
 public sealed record CustomerDisplayConfigView(
     string WelcomeText,
     string PromoThreshold,
     string PromoTemplate,
-    string PaymentCodes);
+    string PaymentCodes,
+    bool Enabled = true,
+    int IntervalSeconds = 5,
+    IReadOnlyList<string>? Library = null,
+    IReadOnlyList<string>? Playlist = null,
+    IReadOnlyList<DisplayPaymentQrItem>? PaymentQrCodes = null);
 
 public sealed record UpdateCustomerDisplayConfigRequest(
     string WelcomeText,
     string PromoThreshold,
     string PromoTemplate,
-    string PaymentCodes);
+    string PaymentCodes,
+    bool? Enabled = null,
+    int? IntervalSeconds = null,
+    IReadOnlyList<string>? Library = null,
+    IReadOnlyList<string>? Playlist = null,
+    IReadOnlyList<DisplayPaymentQrItem>? PaymentQrCodes = null);
 
 public sealed record BrandConfigView(long Id, string BrandCode, string BrandName, bool CouponEnabled);
 

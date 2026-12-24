@@ -1,37 +1,27 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using NexPOS.Application.Goods;
 using NexPOS.Application.System;
 using NexPOS.Desktop.Controls;
 using NexPOS.Domain.Shared;
 
 namespace NexPOS.Desktop.Admin.Pages;
 
+/// <summary>
+/// 1:1 复刻旧版系统字典管理（sys_dict + sys_dict_detail 双栏全量 CRUD，memberType 与品牌等级双向联动）。
+/// </summary>
 public partial class DictManagementPage : UserControl, IAdminPage
 {
-    private readonly GoodsManagementService _goodsService;
+    private readonly SystemDictService _dictService;
     private readonly CurrentUserSession _session;
-    private readonly List<DictGroupItem> _groups;
-    private DictGroupItem? _selectedGroup;
-    private List<DictEntryRow> _currentRows = [];
+    private DictRow? _selectedDict;
 
-    public DictManagementPage(GoodsManagementService goodsService, CurrentUserSession session)
+    public DictManagementPage(SystemDictService dictService, CurrentUserSession session)
     {
         InitializeComponent();
-        _goodsService = goodsService;
+        _dictService = dictService;
         _session = session;
-        _groups =
-        [
-            new DictGroupItem("member_level", "品牌会员等级", "可维护", "与品牌定价策略及商品价格矩阵双向联动", true),
-            new DictGroupItem("order_status", "销售订单状态", "系统内建", "PAID / PARTIAL_REFUNDED / REFUNDED 等状态映射", false),
-            new DictGroupItem("pay_method", "收银支付渠道", "系统内建", "现金、会员余额及聚合扫码子渠道中文映射", false),
-            new DictGroupItem("asset_log_type", "会员资产流水类型", "系统内建", "储值、消费、会员券、满减券与红冲类型", false),
-            new DictGroupItem("inventory_doc_type", "库存单据类型", "系统内建", "采购入库、盘点、报损出库及销售退货单据", false)
-        ];
-
-        DictGroupList.ItemsSource = _groups;
-        Loaded += (_, _) => { DictGroupList.SelectedIndex = 0; };
+        Loaded += async (_, _) => await LoadDictsAsync();
     }
 
     public string PageKey => AdminMenuTreeBuilder.KeySysDict;
@@ -40,39 +30,57 @@ public partial class DictManagementPage : UserControl, IAdminPage
     public void SaveState(AdminWorkspaceStateStore store) { }
     public void DisposePage() { }
 
-    private async Task LoadCurrentGroupAsync()
+    private async Task LoadDictsAsync(string? selectDictName = null)
     {
-        if (_selectedGroup is null) return;
-        DetailTitleText.Text = $"{_selectedGroup.Name}（{_selectedGroup.Code}）";
-        AddItemBtn.Visibility = _selectedGroup.IsEditable ? Visibility.Visible : Visibility.Collapsed;
-
+        var kw = DictSearchBox.Text.Trim();
         try
         {
-            if (_selectedGroup.Code == "member_level")
+            List<SysDictView> dicts;
+            using (_session.BeginAdminScope())
             {
-                List<MemberLevelView> levels;
-                using (_session.BeginAdminScope())
-                {
-                    levels = await _goodsService.ListMemberLevelsAsync();
-                }
-
-                _currentRows = levels.Select(x => new DictEntryRow
-                {
-                    Code = x.LevelCode,
-                    DisplayName = x.DisplayName,
-                    SortOrder = x.SortOrder,
-                    StatusText = x.Enabled ? "启用" : "停用",
-                    ToggleText = x.Enabled ? "停用" : "启用",
-                    ActionVisibility = Visibility.Visible,
-                    MemberLevel = x
-                }).ToList();
-            }
-            else
-            {
-                _currentRows = BuildBuiltinDictEntries(_selectedGroup.Code);
+                dicts = await _dictService.ListDictsAsync(kw);
             }
 
-            ApplyFilter();
+            var rows = dicts.Select(x => new DictRow(x)).ToList();
+            DictGroupList.ItemsSource = rows;
+
+            var targetName = selectDictName ?? _selectedDict?.DictName;
+            var match = !string.IsNullOrEmpty(targetName)
+                ? rows.FirstOrDefault(x => string.Equals(x.DictName, targetName, StringComparison.OrdinalIgnoreCase))
+                : null;
+            DictGroupList.SelectedItem = match ?? rows.FirstOrDefault();
+            if (DictGroupList.SelectedItem is null)
+            {
+                _selectedDict = null;
+                DetailTitleText.Text = "字典详情";
+                DictItemsGrid.ItemsSource = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"加载系统字典失败：{ex.Message}");
+        }
+    }
+
+    private async Task LoadDetailsAsync()
+    {
+        if (_selectedDict is null)
+        {
+            DictItemsGrid.ItemsSource = null;
+            return;
+        }
+
+        DetailTitleText.Text = $"{_selectedDict.DictDesc ?? _selectedDict.DictName}（{_selectedDict.DictName}）";
+        var kw = DetailSearchBox.Text.Trim();
+        try
+        {
+            List<SysDictDetailView> details;
+            using (_session.BeginAdminScope())
+            {
+                details = await _dictService.ListDetailsAsync(_selectedDict.DictName, kw);
+            }
+
+            DictItemsGrid.ItemsSource = details.Select(x => new DetailRow(x)).ToList();
         }
         catch (Exception ex)
         {
@@ -80,70 +88,125 @@ public partial class DictManagementPage : UserControl, IAdminPage
         }
     }
 
-    private void ApplyFilter()
+    private async void OnAddDictClick(object sender, RoutedEventArgs e)
     {
-        var kw = SearchBox.Text.Trim();
-        var filtered = string.IsNullOrWhiteSpace(kw)
-            ? _currentRows
-            : _currentRows.Where(x =>
-                x.Code.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
-                x.DisplayName.Contains(kw, StringComparison.OrdinalIgnoreCase)).ToList();
-        DictItemsGrid.ItemsSource = filtered;
+        var dlg = new SysDictEditorWindow(null) { Owner = Window.GetWindow(this) };
+        if (dlg.ShowDialog() != true) return;
+        await RunAsync(() => _dictService.UpsertDictAsync(dlg.Request), $"已新增字典「{dlg.Request.DictName}」。", dlg.Request.DictName);
     }
 
-    private async void OnAddItemClick(object sender, RoutedEventArgs e)
+    private async void OnEditDictRowClick(object sender, RoutedEventArgs e)
     {
-        if (_selectedGroup?.IsEditable != true) return;
-        var editor = new MemberLevelEditorWindow(null) { Owner = Window.GetWindow(this) };
-        if (editor.ShowDialog() != true) return;
-        await ExecuteAsync(() => _goodsService.UpsertMemberLevelAsync(editor.Request), $"已新增会员等级「{editor.Request.DisplayName}」。");
+        if (sender is Button { DataContext: DictRow row }) await EditDictAsync(row.View);
     }
 
-    private async void OnEditItemClick(object sender, RoutedEventArgs e)
+    private async void OnDictDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (sender is Button { DataContext: DictEntryRow { MemberLevel: { } level } })
-        {
-            await EditLevelAsync(level);
-        }
+        if (DictGroupList.SelectedItem is DictRow row) await EditDictAsync(row.View);
     }
 
-    private async void OnGridDoubleClick(object sender, MouseButtonEventArgs e)
+    private async void OnContextEditDictClick(object sender, RoutedEventArgs e)
     {
-        if (DictItemsGrid.SelectedItem is DictEntryRow { MemberLevel: { } level })
-        {
-            await EditLevelAsync(level);
-        }
+        if (DictGroupList.SelectedItem is DictRow row) await EditDictAsync(row.View);
     }
 
-    private async Task EditLevelAsync(MemberLevelView level)
+    private async Task EditDictAsync(SysDictView dict)
     {
-        var editor = new MemberLevelEditorWindow(level) { Owner = Window.GetWindow(this) };
-        if (editor.ShowDialog() != true) return;
-        await ExecuteAsync(() => _goodsService.UpsertMemberLevelAsync(editor.Request), $"已更新会员等级「{editor.Request.DisplayName}」。");
+        var dlg = new SysDictEditorWindow(dict) { Owner = Window.GetWindow(this) };
+        if (dlg.ShowDialog() != true) return;
+        await RunAsync(() => _dictService.UpsertDictAsync(dlg.Request), $"字典「{dlg.Request.DictName}」已更新。", dlg.Request.DictName);
     }
 
-    private async void OnToggleItemClick(object sender, RoutedEventArgs e)
+    private async void OnDeleteDictRowClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { DataContext: DictEntryRow { MemberLevel: { } level } }) return;
-        var next = !level.Enabled;
-        await ExecuteAsync(() => _goodsService.SetMemberLevelEnabledAsync(level.Id, next),
-            next ? $"已启用会员等级「{level.DisplayName}」。" : $"已停用会员等级「{level.DisplayName}」。");
+        if (sender is Button { DataContext: DictRow row }) await DeleteDictAsync(row.View);
     }
 
-    private async void OnDeleteItemClick(object sender, RoutedEventArgs e)
+    private async void OnContextDeleteDictClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { DataContext: DictEntryRow { MemberLevel: { } level } }) return;
-        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "删除会员等级",
-                $"确定要删除会员等级「{level.DisplayName}（{level.LevelCode}）」吗？\n\n若已被品牌开放或商品价格矩阵引用，系统将自动拦截。",
+        if (DictGroupList.SelectedItem is DictRow row) await DeleteDictAsync(row.View);
+    }
+
+    private async Task DeleteDictAsync(SysDictView dict)
+    {
+        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "删除系统字典",
+                $"确定删除字典「{dict.DictName}」及其下属全部 {dict.DetailCount} 条字典项吗？",
                 confirmText: "确认删除", isDanger: true))
         {
             return;
         }
 
-        await ExecuteAsync(() => _goodsService.RemoveMemberLevelAsync(level.Id), $"已删除会员等级「{level.DisplayName}」。");
+        await RunAsync(() => _dictService.DeleteDictAsync(dict.Id), $"已删除字典「{dict.DictName}」。");
     }
 
-    private async Task ExecuteAsync(Func<Task> action, string successMsg)
+    private async void OnAddDetailClick(object sender, RoutedEventArgs e)
+    {
+        if (_selectedDict is null)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "请先在左侧选中一个字典分类。");
+            return;
+        }
+
+        var dlg = new SysDictDetailEditorWindow(_selectedDict.DictName, null) { Owner = Window.GetWindow(this) };
+        if (dlg.ShowDialog() != true) return;
+        await RunAsync(() => _dictService.UpsertDetailAsync(dlg.Request), $"已新增字典项「{dlg.Request.CnDesc}」。", _selectedDict.DictName);
+    }
+
+    private async void OnEditDetailRowClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: DetailRow row }) await EditDetailAsync(row.View);
+    }
+
+    private async void OnDetailDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (DictItemsGrid.SelectedItem is DetailRow row) await EditDetailAsync(row.View);
+    }
+
+    private async void OnContextEditDetailClick(object sender, RoutedEventArgs e)
+    {
+        if (DictItemsGrid.SelectedItem is DetailRow row) await EditDetailAsync(row.View);
+    }
+
+    private async Task EditDetailAsync(SysDictDetailView item)
+    {
+        var dlg = new SysDictDetailEditorWindow(item.Dict, item) { Owner = Window.GetWindow(this) };
+        if (dlg.ShowDialog() != true) return;
+        await RunAsync(() => _dictService.UpsertDetailAsync(dlg.Request), $"字典项「{dlg.Request.CnDesc}」已更新。", item.Dict);
+    }
+
+    private async void OnToggleDetailRowClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: DetailRow row }) return;
+        var v = row.View;
+        var nextHidden = !v.Hidden;
+        var req = new UpsertSysDictDetailRequest(v.Id, v.Dict, v.Value, v.CnDesc, v.EnDesc, v.Sort, nextHidden);
+        await RunAsync(() => _dictService.UpsertDetailAsync(req),
+            nextHidden ? $"已隐藏字典项「{v.CnDesc}」。" : $"已启用字典项「{v.CnDesc}」。", v.Dict);
+    }
+
+    private async void OnDeleteDetailRowClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: DetailRow row }) await DeleteDetailAsync(row.View);
+    }
+
+    private async void OnContextDeleteDetailClick(object sender, RoutedEventArgs e)
+    {
+        if (DictItemsGrid.SelectedItem is DetailRow row) await DeleteDetailAsync(row.View);
+    }
+
+    private async Task DeleteDetailAsync(SysDictDetailView item)
+    {
+        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "删除字典项",
+                $"确定删除字典项「{item.CnDesc}（{item.Value}）」吗？",
+                confirmText: "确认删除", isDanger: true))
+        {
+            return;
+        }
+
+        await RunAsync(() => _dictService.DeleteDetailAsync(item.Id), $"已删除字典项「{item.CnDesc}」。", item.Dict);
+    }
+
+    private async Task RunAsync(Func<Task> action, string successMsg, string? keepDict = null)
     {
         try
         {
@@ -153,7 +216,7 @@ public partial class DictManagementPage : UserControl, IAdminPage
             }
 
             FeedbackBar.Show(FeedbackLevel.Success, successMsg);
-            await LoadCurrentGroupAsync();
+            await LoadDictsAsync(keepDict);
         }
         catch (BusinessException ex)
         {
@@ -165,77 +228,37 @@ public partial class DictManagementPage : UserControl, IAdminPage
         }
     }
 
-    private static List<DictEntryRow> BuildBuiltinDictEntries(string code) => code switch
-    {
-        "order_status" =>
-        [
-            ReadOnlyRow("PAID", "已支付", 1),
-            ReadOnlyRow("PARTIAL_REFUNDED", "部分退款", 2),
-            ReadOnlyRow("REFUNDED", "已全额退款", 3),
-            ReadOnlyRow("CANCELLED", "已撤销", 4)
-        ],
-        "pay_method" =>
-        [
-            ReadOnlyRow("CASH", "现金收银", 1),
-            ReadOnlyRow("BALANCE", "会员余额", 2),
-            ReadOnlyRow("WECHAT", "微信支付", 3),
-            ReadOnlyRow("ALIPAY", "支付宝", 4),
-            ReadOnlyRow("NONGXIN", "农信扫码", 5),
-            ReadOnlyRow("ABC", "农行扫码", 6),
-            ReadOnlyRow("WEIDIAN", "微店支付", 7)
-        ],
-        "asset_log_type" =>
-        [
-            ReadOnlyRow("BALANCE", "会员储值余额", 1),
-            ReadOnlyRow("GIFT", "会员券", 2),
-            ReadOnlyRow("VOUCHER", "满减券", 3),
-            ReadOnlyRow("CONSUME", "消费扣减", 4),
-            ReadOnlyRow("REFUND", "退款/红冲回退", 5)
-        ],
-        "inventory_doc_type" =>
-        [
-            ReadOnlyRow("INBOUND", "采购入库单", 1),
-            ReadOnlyRow("CHECK", "库存盘点单", 2),
-            ReadOnlyRow("OUTBOUND", "报损/其他出库单", 3),
-            ReadOnlyRow("SALE", "销售出库单", 4),
-            ReadOnlyRow("RETURN", "售后退货入库单", 5)
-        ],
-        _ => []
-    };
-
-    private static DictEntryRow ReadOnlyRow(string code, string name, int sort) => new()
-    {
-        Code = code,
-        DisplayName = name,
-        SortOrder = sort,
-        StatusText = "系统内建",
-        ActionVisibility = Visibility.Collapsed
-    };
-
     private void OnGroupSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (DictGroupList.SelectedItem is DictGroupItem item)
+        if (DictGroupList.SelectedItem is DictRow row)
         {
-            _selectedGroup = item;
-            SearchBox.Text = string.Empty;
-            _ = LoadCurrentGroupAsync();
+            _selectedDict = row;
+            DetailSearchBox.Text = string.Empty;
+            _ = LoadDetailsAsync();
         }
     }
 
-    private void OnSearchClick(object sender, RoutedEventArgs e) => ApplyFilter();
-    private void OnSearchKeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) ApplyFilter(); }
-    private void OnRefreshClick(object sender, RoutedEventArgs e) => _ = LoadCurrentGroupAsync();
+    private void OnDictSearchClick(object sender, RoutedEventArgs e) => _ = LoadDictsAsync();
+    private void OnDictSearchKeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) _ = LoadDictsAsync(); }
+    private void OnDetailSearchClick(object sender, RoutedEventArgs e) => _ = LoadDetailsAsync();
+    private void OnDetailSearchKeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) _ = LoadDetailsAsync(); }
+    private void OnRefreshClick(object sender, RoutedEventArgs e) => _ = LoadDictsAsync(_selectedDict?.DictName);
 
-    private sealed record DictGroupItem(string Code, string Name, string ModeTag, string Description, bool IsEditable);
-
-    private sealed class DictEntryRow
+    private sealed class DictRow(SysDictView v)
     {
-        public string Code { get; init; } = string.Empty;
-        public string DisplayName { get; init; } = string.Empty;
-        public int SortOrder { get; init; }
-        public string StatusText { get; init; } = string.Empty;
-        public string ToggleText { get; init; } = string.Empty;
-        public Visibility ActionVisibility { get; init; } = Visibility.Collapsed;
-        public MemberLevelView? MemberLevel { get; init; }
+        public SysDictView View => v;
+        public string DictName => v.DictName;
+        public string DictDesc => string.IsNullOrWhiteSpace(v.DictDesc) ? "（无描述）" : v.DictDesc;
+        public string CountText => $"{v.DetailCount} 项";
+    }
+
+    private sealed class DetailRow(SysDictDetailView v)
+    {
+        public SysDictDetailView View => v;
+        public string Value => v.Value;
+        public string CnDesc => v.CnDesc;
+        public int Sort => v.Sort;
+        public string StatusText => v.Hidden ? "已隐藏" : "正常";
+        public string ToggleText => v.Hidden ? "显示" : "隐藏";
     }
 }

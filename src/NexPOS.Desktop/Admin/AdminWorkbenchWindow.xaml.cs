@@ -29,6 +29,8 @@ public partial class AdminWorkbenchWindow : Window
     private readonly MemberAssetBenefitService? _assetService;
     private readonly MarketingCouponService? _marketingService;
     private readonly FinanceAnalyticsService? _financeService;
+    private readonly SystemDictService? _dictService;
+    private readonly SystemPermissionService? _permissionService;
     private readonly GoodsManagementService _goodsService;
     private readonly InventoryManagementService _inventoryService;
     private readonly OrderQueryService _orderQueryService;
@@ -65,7 +67,9 @@ public partial class AdminWorkbenchWindow : Window
         Action onExited,
         MemberAssetBenefitService? assetService = null,
         MarketingCouponService? marketingService = null,
-        FinanceAnalyticsService? financeService = null)
+        FinanceAnalyticsService? financeService = null,
+        SystemDictService? dictService = null,
+        SystemPermissionService? permissionService = null)
     {
         InitializeComponent();
         _authService = authService;
@@ -74,6 +78,8 @@ public partial class AdminWorkbenchWindow : Window
         _assetService = assetService;
         _marketingService = marketingService;
         _financeService = financeService;
+        _dictService = dictService;
+        _permissionService = permissionService;
         _goodsService = goodsService;
         _inventoryService = inventoryService;
         _orderQueryService = orderQueryService;
@@ -301,11 +307,11 @@ public partial class AdminWorkbenchWindow : Window
             AdminMenuTreeBuilder.KeySysRoles =>
                 new RoleManagementPage(_roleService, _session, _stateStore),
 
-            AdminMenuTreeBuilder.KeySysPermissions =>
-                new PermissionCatalogPage(_roleService, _session),
+            AdminMenuTreeBuilder.KeySysPermissions when _permissionService is not null =>
+                new PermissionCatalogPage(_permissionService, _session),
 
-            AdminMenuTreeBuilder.KeySysDict =>
-                new DictManagementPage(_goodsService, _session),
+            AdminMenuTreeBuilder.KeySysDict when _dictService is not null =>
+                new DictManagementPage(_dictService, _session),
 
             AdminMenuTreeBuilder.KeySysCustomerDisplay =>
                 new CustomerDisplayConfigPage(_displayConfigService, _session),

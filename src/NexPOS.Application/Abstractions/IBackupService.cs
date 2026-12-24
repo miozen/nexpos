@@ -44,6 +44,7 @@ public sealed record BackupArchiveSummary(
 public interface IBackupService
 {
     string BackupDirectoryPath { get; }
+    string AssetsDirectoryPath { get; }
 
     IReadOnlyList<BackupArchiveSummary> ListLocalBackups();
 

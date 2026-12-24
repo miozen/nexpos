@@ -1,14 +1,27 @@
+using System.Collections.ObjectModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media.Imaging;
+using Microsoft.Win32;
 using NexPOS.Application.System;
 using NexPOS.Desktop.Controls;
+using NexPOS.Domain.Shared;
 
 namespace NexPOS.Desktop.Admin.Pages;
 
+/// <summary>
+/// 1:1 复刻旧版客显副屏配置（总控启停、轮播间隔、公告标语、门店海报素材库、待机轮播排期、收款码资产映射与三态预览）。
+/// </summary>
 public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
 {
     private readonly CustomerDisplayConfigService _service;
     private readonly CurrentUserSession _session;
+    private readonly List<string> _library = [];
+    private readonly List<string> _playlist = [];
+    private readonly ObservableCollection<QrCardItem> _qrItems = [];
+    private string _paymentCodesCompat = "CASH,BALANCE,AGGREGATE";
+    private string _previewMode = "idle";
     private bool _dirty;
     private bool _loading;
 
@@ -17,6 +30,7 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
         InitializeComponent();
         _service = service;
         _session = session;
+        PaymentQrList.ItemsSource = _qrItems;
         Loaded += async (_, _) => await LoadAsync();
     }
 
@@ -37,12 +51,38 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
                 view = await _service.GetAsync();
             }
 
+            EnabledCheck.IsChecked = view.Enabled;
+            IntervalBox.Text = view.IntervalSeconds.ToString();
             WelcomeTextBox.Text = view.WelcomeText;
             PromoThresholdBox.Text = view.PromoThreshold;
             PromoTemplateBox.Text = view.PromoTemplate;
-            PaymentCodesBox.Text = view.PaymentCodes;
-            _dirty = false;
+            _paymentCodesCompat = view.PaymentCodes;
+
+            _library.Clear();
+            if (view.Library is not null) _library.AddRange(view.Library);
+
+            _playlist.Clear();
+            if (view.Playlist is not null) _playlist.AddRange(view.Playlist);
+
+            _qrItems.Clear();
+            if (view.PaymentQrCodes is not null)
+            {
+                foreach (var qr in view.PaymentQrCodes)
+                {
+                    _qrItems.Add(new QrCardItem
+                    {
+                        Name = qr.Name,
+                        ImagePath = qr.ImagePath,
+                        IsDefault = qr.IsDefault,
+                        Thumbnail = LoadBitmap(qr.ImagePath)
+                    });
+                }
+            }
+
+            RefreshPosterLists();
+            UpdateEnabledUi();
             UpdatePreview();
+            _dirty = false;
         }
         catch (Exception ex)
         {
@@ -56,19 +96,39 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
 
     private async void OnSaveClick(object sender, RoutedEventArgs e)
     {
+        if (!int.TryParse(IntervalBox.Text.Trim(), out var interval) || interval is < 3 or > 60)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "海报轮播间隔必须为 3 到 60 之间的整数秒。");
+            return;
+        }
+
         try
         {
+            var qrDtos = _qrItems
+                .Where(x => !string.IsNullOrWhiteSpace(x.Name) || !string.IsNullOrWhiteSpace(x.ImagePath))
+                .Select(x => new DisplayPaymentQrItem(x.Name.Trim(), x.ImagePath, x.IsDefault))
+                .ToList();
+
             using (_session.BeginAdminScope())
             {
                 await _service.UpdateAsync(new UpdateCustomerDisplayConfigRequest(
                     WelcomeTextBox.Text.Trim(),
                     PromoThresholdBox.Text.Trim(),
                     PromoTemplateBox.Text.Trim(),
-                    PaymentCodesBox.Text.Trim()));
+                    _paymentCodesCompat,
+                    EnabledCheck.IsChecked == true,
+                    interval,
+                    _library.ToList(),
+                    _playlist.ToList(),
+                    qrDtos));
             }
 
             _dirty = false;
-            FeedbackBar.Show(FeedbackLevel.Success, "客显副屏配置已保存生效。");
+            FeedbackBar.Show(FeedbackLevel.Success, "客显播控与结算收款码配置已保存生效。");
+        }
+        catch (BusinessException ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, ex.Message);
         }
         catch (Exception ex)
         {
@@ -76,33 +136,237 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
         }
     }
 
-    private void OnFieldChanged(object sender, TextChangedEventArgs e)
+    private void OnUploadPosterClick(object sender, RoutedEventArgs e)
     {
-        if (!_loading) _dirty = true;
+        var dlg = new OpenFileDialog
+        {
+            Title = "选择门店待机海报图片（支持 PNG/JPG/WEBP，≤10MB）",
+            Filter = "图片文件 (*.png;*.jpg;*.jpeg;*.webp;*.bmp)|*.png;*.jpg;*.jpeg;*.webp;*.bmp"
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        try
+        {
+            string relPath;
+            using (_session.BeginAdminScope())
+            {
+                relPath = _service.ImportDisplayImage(dlg.FileName, "posters");
+            }
+
+            _library.Insert(0, relPath);
+            _dirty = true;
+            RefreshPosterLists();
+            UpdatePreview();
+            FeedbackBar.Show(FeedbackLevel.Success, "海报素材已上传至隔离资产库，点击「加入轮播」即可排期。");
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"上传海报失败：{ex.Message}");
+        }
+    }
+
+    private void OnAddToPlaylistClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: LibraryCardItem item }) return;
+        if (!_playlist.Contains(item.RelativePath))
+        {
+            _playlist.Add(item.RelativePath);
+            _dirty = true;
+            RefreshPosterLists();
+            UpdatePreview();
+        }
+    }
+
+    private void OnRemoveFromPlaylistClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: PlaylistCardItem item }) return;
+        _playlist.Remove(item.RelativePath);
+        _dirty = true;
+        RefreshPosterLists();
         UpdatePreview();
+    }
+
+    private void OnDeleteLibraryClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: LibraryCardItem item }) return;
+        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "删除海报素材",
+                "确定从门店海报素材库中删除该图片吗？（若正在待机轮播排期中将同步移出）",
+                confirmText: "确认删除", isDanger: true))
+        {
+            return;
+        }
+
+        _library.Remove(item.RelativePath);
+        _playlist.Remove(item.RelativePath);
+        _dirty = true;
+        RefreshPosterLists();
+        UpdatePreview();
+    }
+
+    private void OnAddPaymentQrClick(object sender, RoutedEventArgs e)
+    {
+        _qrItems.Add(new QrCardItem { Name = $"收款通道{_qrItems.Count + 1}", IsDefault = _qrItems.Count == 0 });
+        _dirty = true;
+        UpdatePreview();
+    }
+
+    private void OnUploadQrImageClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: QrCardItem card }) return;
+        var dlg = new OpenFileDialog
+        {
+            Title = "选择聚合收款码图片",
+            Filter = "图片文件 (*.png;*.jpg;*.jpeg;*.webp;*.bmp)|*.png;*.jpg;*.jpeg;*.webp;*.bmp"
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        try
+        {
+            string relPath;
+            using (_session.BeginAdminScope())
+            {
+                relPath = _service.ImportDisplayImage(dlg.FileName, "qrcodes");
+            }
+
+            card.ImagePath = relPath;
+            card.Thumbnail = LoadBitmap(relPath);
+            // 刷新绑定
+            var idx = _qrItems.IndexOf(card);
+            if (idx >= 0) _qrItems[idx] = card;
+            _dirty = true;
+            UpdatePreview();
+            FeedbackBar.Show(FeedbackLevel.Success, "收款码图片已上传。");
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"上传收款码失败：{ex.Message}");
+        }
+    }
+
+    private void OnDeletePaymentQrClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: QrCardItem card })
+        {
+            _qrItems.Remove(card);
+            _dirty = true;
+            UpdatePreview();
+        }
+    }
+
+    private void RefreshPosterLists()
+    {
+        PlaylistCountText.Text = $"共 {_playlist.Count} 张";
+        PlaylistEmptyText.Visibility = _playlist.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        PlaylistItems.ItemsSource = _playlist.Select((p, idx) => new PlaylistCardItem(idx + 1, p, LoadBitmap(p))).ToList();
+
+        LibraryEmptyText.Visibility = _library.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        LibraryItems.ItemsSource = _library.Select(p =>
+        {
+            var inPlay = _playlist.Contains(p);
+            return new LibraryCardItem(p, LoadBitmap(p), inPlay ? "已在排期" : "加入轮播", !inPlay);
+        }).ToList();
+    }
+
+    private BitmapImage? LoadBitmap(string? relPath)
+    {
+        if (string.IsNullOrWhiteSpace(relPath)) return null;
+        try
+        {
+            var full = _service.ResolveAssetFullPath(relPath);
+            if (!File.Exists(full)) return null;
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.UriSource = new Uri(full, UriKind.Absolute);
+            bmp.EndInit();
+            bmp.Freeze();
+            return bmp;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void UpdateEnabledUi()
+    {
+        var enabled = EnabledCheck.IsChecked == true;
+        EnabledCheck.Content = enabled ? "已启动" : "已停用";
+        ConfigBodyPanel.IsEnabled = enabled;
+        ConfigBodyPanel.Opacity = enabled ? 1.0 : 0.45;
     }
 
     private void UpdatePreview()
     {
+        if (!IsLoaded) return;
+        var enabled = EnabledCheck.IsChecked == true;
+        SleepPreviewPanel.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
+        IdlePreviewPanel.Visibility = enabled && _previewMode == "idle" ? Visibility.Visible : Visibility.Collapsed;
+        CartPreviewPanel.Visibility = enabled && _previewMode == "cart" ? Visibility.Visible : Visibility.Collapsed;
+        PayPreviewPanel.Visibility = enabled && _previewMode == "pay" ? Visibility.Visible : Visibility.Collapsed;
+
         PreviewWelcomeText.Text = string.IsNullOrWhiteSpace(WelcomeTextBox.Text) ? "欢迎光临！" : WelcomeTextBox.Text.Trim();
-        var tpl = string.IsNullOrWhiteSpace(PromoTemplateBox.Text) ? "满 {threshold} 享优惠，再买 {diff} 元即可立减！" : PromoTemplateBox.Text.Trim();
-        var firstThreshold = PromoThresholdBox.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "99";
-        PreviewPromoText.Text = tpl.Replace("{threshold}", firstThreshold).Replace("{diff}", "15.00");
-        var codes = string.IsNullOrWhiteSpace(PaymentCodesBox.Text) ? "微信支付 / 支付宝" : PaymentCodesBox.Text.Trim();
-        PreviewPayCodesText.Text = $"已配置收款渠道：{codes}";
+        PreviewIntervalHint.Text = $"待机海报轮播间隔：{IntervalBox.Text.Trim()} 秒";
+        PreviewPromoText.Text = string.IsNullOrWhiteSpace(PromoThresholdBox.Text) ? "满额立减，详情请咨询收银员" : PromoThresholdBox.Text.Trim();
+
+        var firstPoster = _playlist.FirstOrDefault();
+        var posterBmp = LoadBitmap(firstPoster);
+        if (posterBmp is not null)
+        {
+            PreviewPosterImage.Source = posterBmp;
+            PreviewPosterImage.Visibility = Visibility.Visible;
+            PreviewPosterFallback.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            PreviewPosterImage.Source = null;
+            PreviewPosterImage.Visibility = Visibility.Collapsed;
+            PreviewPosterFallback.Visibility = Visibility.Visible;
+        }
+
+        var defaultQrs = _qrItems.Where(x => x.IsDefault).ToList();
+        PreviewQrList.ItemsSource = defaultQrs;
+        PreviewQrEmptyHint.Visibility = defaultQrs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    private void OnEnabledChanged(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        if (!_loading) _dirty = true;
+        UpdateEnabledUi();
+        UpdatePreview();
+    }
+
+    private void OnFieldChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        if (!_loading) _dirty = true;
+        UpdatePreview();
+    }
+
+    private void OnQrFieldChanged(object sender, TextChangedEventArgs e) { if (!_loading) { _dirty = true; UpdatePreview(); } }
+    private void OnQrOptionChanged(object sender, RoutedEventArgs e) { if (!_loading) { _dirty = true; UpdatePreview(); } }
 
     private void OnPreviewModeClick(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string mode }) return;
+        _previewMode = mode;
         var soft = (Style)FindResource("SoftPrimaryButton");
         var outline = (Style)FindResource("OutlineButton");
         BtnIdle.Style = mode == "idle" ? soft : outline;
         BtnCart.Style = mode == "cart" ? soft : outline;
         BtnPay.Style = mode == "pay" ? soft : outline;
+        UpdatePreview();
+    }
 
-        IdlePreviewPanel.Visibility = mode == "idle" ? Visibility.Visible : Visibility.Collapsed;
-        CartPreviewPanel.Visibility = mode == "cart" ? Visibility.Visible : Visibility.Collapsed;
-        PayPreviewPanel.Visibility = mode == "pay" ? Visibility.Visible : Visibility.Collapsed;
+    private sealed record PlaylistCardItem(int OrderIndex, string RelativePath, BitmapImage? Thumbnail);
+    private sealed record LibraryCardItem(string RelativePath, BitmapImage? Thumbnail, string ActionText, bool CanAdd);
+
+    private sealed class QrCardItem
+    {
+        public string Name { get; set; } = string.Empty;
+        public string ImagePath { get; set; } = string.Empty;
+        public bool IsDefault { get; set; }
+        public BitmapImage? Thumbnail { get; set; }
     }
 }

@@ -8,48 +8,172 @@
             <ColumnDefinition Width="5*" />
         </Grid.ColumnDefinitions>
 
-        <!-- 左侧：客显参数与收款码配置 -->
+        <!-- 左侧：客显播控与终端状态机配置（1:1 复刻旧版全部 5 项业务能力） -->
         <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Margin="0,0,10,0">
             <Border Style="{StaticResource SurfaceCard}" Padding="18,16">
                 <StackPanel>
-                    <DockPanel Margin="0,0,0,14" LastChildFill="False">
+                    <!-- 标题 + 保存 -->
+                    <DockPanel Margin="0,0,0,12" LastChildFill="False">
                         <StackPanel DockPanel.Dock="Left">
-                            <TextBlock Text="客显副屏播控与状态机配置" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
-                            <TextBlock Text="配置保存后立即同步至收银客显副屏（真机双屏联调留待 R4 实机验收）" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                            <TextBlock Text="客显副屏播控与终端状态机配置" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                            <TextBlock Text="支持总控启停、海报素材库、待机轮播排期与收款码默认展示配置" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
                         </StackPanel>
                         <Button DockPanel.Dock="Right" Content="保存配置" Style="{StaticResource PrimaryButton}" Click="OnSaveClick" VerticalAlignment="Center" />
                     </DockPanel>
 
-                    <TextBlock Text="待机底部滚动欢迎语" Style="{StaticResource FieldLabelText}" Margin="0,4,0,4" />
-                    <TextBox x:Name="WelcomeTextBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" Margin="0,0,0,12" />
-
-                    <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="满减促销门槛（元，多个逗号分隔）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
-                            <TextBox x:Name="PromoThresholdBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="收款码渠道标识（逗号分隔，如 WECHAT,ALIPAY）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
-                            <TextBox x:Name="PaymentCodesBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
-                        </StackPanel>
-                    </Grid>
-
-                    <TextBlock Text="客显促销凑单提示模板（支持 {diff} / {threshold} 占位符）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
-                    <TextBox x:Name="PromoTemplateBox" Style="{StaticResource AppTextBox}" Height="64" TextWrapping="Wrap"
-                             AcceptsReturn="True" VerticalContentAlignment="Top" Padding="10,8" TextChanged="OnFieldChanged" Margin="0,0,0,16" />
-
-                    <Border Background="{StaticResource AdminBackgroundBrush}" CornerRadius="8" Padding="12,10">
-                        <StackPanel>
-                            <TextBlock Text="客显状态流转说明" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,0,0,4" />
-                            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
-                                       Text="• 待机态：展示门店欢迎标语与活动宣传；&#x0a;• 购物态：实时镜像收银台购物篮明细、会员信息与满减凑单引导；&#x0a;• 结算态：展示最终应收金额与已配置的聚合收款渠道，支付完成 3 秒后自动回待机。" />
-                        </StackPanel>
+                    <!-- 1. 启用客显系统驱动总控开关 -->
+                    <Border Background="{StaticResource NavSelectedBrush}" BorderBrush="#C7D2FE" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,14">
+                        <DockPanel LastChildFill="False">
+                            <StackPanel DockPanel.Dock="Left">
+                                <TextBlock Text="启用客显系统驱动" FontSize="14" FontWeight="Bold" Foreground="{StaticResource BrandPrimaryBrush}" />
+                                <TextBlock Text="总控开关。关闭后，客显副屏将强制进入休眠状态。" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <CheckBox x:Name="EnabledCheck" DockPanel.Dock="Right" Content="已启动" FontSize="13" FontWeight="SemiBold"
+                                      VerticalAlignment="Center" Checked="OnEnabledChanged" Unchecked="OnEnabledChanged" />
+                        </DockPanel>
                     </Border>
+
+                    <!-- 受总控开关控制的业务配置体 -->
+                    <StackPanel x:Name="ConfigBodyPanel">
+                        <!-- 2. 轮播间隔 + 底部滚动公告标语 -->
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="180" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="海报轮播间隔（3~60 秒）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                <TextBox x:Name="IntervalBox" Style="{StaticResource AppTextBox}" Text="5" TextChanged="OnFieldChanged" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="底部滚动公告标语" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                <TextBox x:Name="WelcomeTextBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- 3. 待机轮播列表（排期） -->
+                        <DockPanel Margin="0,4,0,6" LastChildFill="False">
+                            <TextBlock DockPanel.Dock="Left" Text="待机轮播列表（排期顺序）" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                            <TextBlock x:Name="PlaylistCountText" DockPanel.Dock="Right" Text="共 0 张" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                        </DockPanel>
+                        <Border Background="{StaticResource AdminBackgroundBrush}" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="8" Padding="10" MinHeight="88" Margin="0,0,0,14">
+                            <Grid>
+                                <TextBlock x:Name="PlaylistEmptyText" Text="暂无待机轮播海报，请从下方「门店海报素材库」点击加入"
+                                           FontSize="12" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <ItemsControl x:Name="PlaylistItems">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6" Padding="6" Margin="0,0,8,8" Width="116">
+                                                <StackPanel>
+                                                    <Grid Height="60" Margin="0,0,0,4">
+                                                        <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                                                        <Border Background="{StaticResource SuccessBrush}" CornerRadius="9" Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2">
+                                                            <TextBlock Text="{Binding OrderIndex}" Foreground="White" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Border>
+                                                    </Grid>
+                                                    <Button Content="移出排期" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" FontSize="11"
+                                                            HorizontalAlignment="Center" Click="OnRemoveFromPlaylistClick" />
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Grid>
+                        </Border>
+
+                        <!-- 4. 门店海报素材库 -->
+                        <DockPanel Margin="0,0,0,6" LastChildFill="False">
+                            <TextBlock DockPanel.Dock="Left" Text="门店海报素材库" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                            <Button DockPanel.Dock="Right" Content="上传海报图片" Style="{StaticResource SoftPrimaryButton}" Height="28" Padding="10,0" Click="OnUploadPosterClick" />
+                        </DockPanel>
+                        <Border Background="{StaticResource AdminBackgroundBrush}" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="8" Padding="10" MinHeight="88" Margin="0,0,0,14">
+                            <Grid>
+                                <TextBlock x:Name="LibraryEmptyText" Text="暂无海报素材，点击右上角「上传海报图片」添加（自动存入隔离资产库并纳入热备）"
+                                           FontSize="12" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <ItemsControl x:Name="LibraryItems">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6" Padding="6" Margin="0,0,8,8" Width="116">
+                                                <StackPanel>
+                                                    <Image Source="{Binding Thumbnail}" Height="60" Stretch="UniformToFill" Margin="0,0,0,4" />
+                                                    <DockPanel LastChildFill="False">
+                                                        <Button DockPanel.Dock="Left" Content="{Binding ActionText}" IsEnabled="{Binding CanAdd}" Style="{StaticResource TableLinkButton}" FontSize="11" Click="OnAddToPlaylistClick" />
+                                                        <Button DockPanel.Dock="Right" Content="删除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" FontSize="11" Click="OnDeleteLibraryClick" />
+                                                    </DockPanel>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Grid>
+                        </Border>
+
+                        <!-- 5. 收款码资产映射与默认展示 -->
+                        <DockPanel Margin="0,0,0,6" LastChildFill="False">
+                            <StackPanel DockPanel.Dock="Left">
+                                <TextBlock Text="收款码资产映射与默认展示" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                <TextBlock Text="勾选「设为默认」的收款码，在结算态自动并排展示供顾客扫码" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                            </StackPanel>
+                            <Button DockPanel.Dock="Right" Content="新增收款通道" Style="{StaticResource SoftPrimaryButton}" Height="28" Padding="10,0" VerticalAlignment="Center" Click="OnAddPaymentQrClick" />
+                        </DockPanel>
+
+                        <ItemsControl x:Name="PaymentQrList" Margin="0,0,0,12">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource AdminBackgroundBrush}" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,8,8" Width="210">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,6" LastChildFill="False">
+                                                <TextBox DockPanel.Dock="Left" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource AppTextBox}" Height="28" Width="148" ToolTip="如：农行聚合 / 微信收款" TextChanged="OnQrFieldChanged" />
+                                                <Button DockPanel.Dock="Right" Content="删除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" FontSize="11" Click="OnDeletePaymentQrClick" VerticalAlignment="Center" />
+                                            </DockPanel>
+                                            <DockPanel LastChildFill="False">
+                                                <Border DockPanel.Dock="Left" Width="56" Height="56" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6" Margin="0,0,10,0">
+                                                    <Image Source="{Binding Thumbnail}" Stretch="Uniform" />
+                                                </Border>
+                                                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                    <Button Content="上传收款码" Style="{StaticResource OutlineButton}" Height="26" Padding="8,0" FontSize="11" Margin="0,0,0,6" Click="OnUploadQrImageClick" />
+                                                    <CheckBox Content="设为默认展示" IsChecked="{Binding IsDefault}" FontSize="12" Checked="OnQrOptionChanged" Unchecked="OnQrOptionChanged" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- 兼容扩展：满减凑单提示模板 -->
+                        <Grid Margin="0,4,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="满减凑单门槛提示" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                <TextBox x:Name="PromoThresholdBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="促销轮播标语模板" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                <TextBox x:Name="PromoTemplateBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
                 </StackPanel>
             </Border>
         </ScrollViewer>
@@ -69,13 +193,24 @@
                 <!-- 模拟客显屏幕外壳 -->
                 <Border Background="#171C2E" CornerRadius="10" Padding="18" BorderBrush="#334155" BorderThickness="3">
                     <Grid>
-                        <!-- 待机态 -->
-                        <StackPanel x:Name="IdlePreviewPanel" VerticalAlignment="Center" HorizontalAlignment="Center">
-                            <TextBlock Text="NexPOS 智慧门店" FontSize="22" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
-                            <Border Background="#232B45" CornerRadius="8" Padding="16,10" Margin="0,16,0,0">
-                                <TextBlock x:Name="PreviewWelcomeText" Text="欢迎光临！" FontSize="14" Foreground="#A5B4FC" TextWrapping="Wrap" TextAlignment="Center" />
-                            </Border>
+                        <!-- 休眠态（总开关关闭时） -->
+                        <StackPanel x:Name="SleepPreviewPanel" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <TextBlock Text="客显驱动已停用（休眠中）" FontSize="16" FontWeight="Bold" Foreground="#64748B" HorizontalAlignment="Center" />
                         </StackPanel>
+
+                        <!-- 待机态 -->
+                        <DockPanel x:Name="IdlePreviewPanel">
+                            <Border DockPanel.Dock="Bottom" Background="#232B45" CornerRadius="6" Padding="12,8" Margin="0,12,0,0">
+                                <TextBlock x:Name="PreviewWelcomeText" Text="欢迎光临！" FontSize="13" Foreground="#A5B4FC" TextWrapping="Wrap" TextAlignment="Center" />
+                            </Border>
+                            <Grid>
+                                <Image x:Name="PreviewPosterImage" Stretch="Uniform" Visibility="Collapsed" />
+                                <StackPanel x:Name="PreviewPosterFallback" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <TextBlock Text="NexPOS 智慧门店" FontSize="22" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+                                    <TextBlock x:Name="PreviewIntervalHint" Text="待机海报轮播间隔：5 秒" FontSize="12" Foreground="#94A3B8" HorizontalAlignment="Center" Margin="0,6,0,0" />
+                                </StackPanel>
+                            </Grid>
+                        </DockPanel>
 
                         <!-- 购物态 -->
                         <StackPanel x:Name="CartPreviewPanel" Visibility="Collapsed" VerticalAlignment="Center">
@@ -93,17 +228,32 @@
                                 </StackPanel>
                             </Border>
                             <Border Background="#312E81" CornerRadius="6" Padding="10,8">
-                                <TextBlock x:Name="PreviewPromoText" Text="再买一点即可享受满减优惠！" FontSize="12" Foreground="#E0E7FF" TextWrapping="Wrap" />
+                                <TextBlock x:Name="PreviewPromoText" Text="满额立减，详情请咨询收银员" FontSize="12" Foreground="#E0E7FF" TextWrapping="Wrap" />
                             </Border>
                         </StackPanel>
 
                         <!-- 结算态 -->
                         <StackPanel x:Name="PayPreviewPanel" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center">
                             <TextBlock Text="请扫码完成支付" FontSize="14" Foreground="#94A3B8" HorizontalAlignment="Center" />
-                            <TextBlock Text="¥204.00" FontSize="32" FontWeight="Bold" Foreground="#F87171" HorizontalAlignment="Center" Margin="0,6,0,14" />
-                            <Border Background="#232B45" CornerRadius="8" Padding="14,10">
-                                <TextBlock x:Name="PreviewPayCodesText" Text="支持渠道：微信支付 / 支付宝" FontSize="13" Foreground="White" TextWrapping="Wrap" TextAlignment="Center" />
-                            </Border>
+                            <TextBlock Text="¥204.00" FontSize="30" FontWeight="Bold" Foreground="#F87171" HorizontalAlignment="Center" Margin="0,4,0,12" />
+                            <ItemsControl x:Name="PreviewQrList" HorizontalAlignment="Center">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="White" CornerRadius="8" Padding="8" Margin="6" Width="110">
+                                            <StackPanel>
+                                                <Image Source="{Binding Thumbnail}" Height="86" Width="86" Stretch="Uniform" />
+                                                <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold" Foreground="#1E293B" HorizontalAlignment="Center" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock x:Name="PreviewQrEmptyHint" Text="请在左侧新增收款通道并勾选「设为默认展示」" FontSize="12" Foreground="#94A3B8" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Grid>
                 </Border>

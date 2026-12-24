@@ -3,20 +3,24 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using NexPOS.Application.System;
 using NexPOS.Desktop.Controls;
+using NexPOS.Domain.Shared;
 using NexPOS.Domain.System;
 
 namespace NexPOS.Desktop.Admin.Pages;
 
+/// <summary>
+/// 1:1 复刻旧版系统资源权限管理（sys_permission：DIR 目录 / MENU 菜单 / BUTTON 按钮全量树形 CRUD）。
+/// </summary>
 public partial class PermissionCatalogPage : UserControl, IAdminPage
 {
-    private readonly RoleManagementService _roleService;
+    private readonly SystemPermissionService _permService;
     private readonly CurrentUserSession _session;
-    private List<PermissionRow> _allRows = [];
+    private List<SysPermissionView> _allNodes = [];
 
-    public PermissionCatalogPage(RoleManagementService roleService, CurrentUserSession session)
+    public PermissionCatalogPage(SystemPermissionService permService, CurrentUserSession session)
     {
         InitializeComponent();
-        _roleService = roleService;
+        _permService = permService;
         _session = session;
         Loaded += async (_, _) => await LoadAsync();
     }
@@ -29,73 +33,142 @@ public partial class PermissionCatalogPage : UserControl, IAdminPage
 
     private async Task LoadAsync()
     {
+        var kw = SearchBox.Text.Trim();
+        var typeTag = TypeFilterCombo.SelectedItem is ComboBoxItem { Tag: string t } ? t : string.Empty;
         try
         {
-            var roleGrants = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            List<SysPermissionView> rows;
             using (_session.BeginAdminScope())
             {
-                var roles = await _roleService.ListRolesAsync();
-                foreach (var role in roles.Where(r => r.Enabled))
-                {
-                    var perms = await _roleService.GetRolePermissionsAsync(role.Id);
-                    foreach (var p in perms.Where(x => x.IsGranted))
-                    {
-                        if (!roleGrants.TryGetValue(p.PermissionCode, out var list))
-                        {
-                            list = [];
-                            roleGrants[p.PermissionCode] = list;
-                        }
-                        list.Add(role.RoleName);
-                    }
-                }
+                _allNodes = await _permService.ListTreeFlatAsync();
+                rows = string.IsNullOrEmpty(kw) && string.IsNullOrEmpty(typeTag)
+                    ? _allNodes
+                    : await _permService.ListTreeFlatAsync(kw, typeTag);
             }
 
-            _allRows = PermissionCatalog.AllCodes.Select(code => new PermissionRow(
-                ResolveModule(code),
-                code,
-                PermissionCatalog.GetDisplayName(code),
-                roleGrants.TryGetValue(code, out var names) && names.Count > 0 ? string.Join("、", names) : "（未授权）"))
-                .ToList();
-
-            ApplyFilter();
+            PermissionsGrid.ItemsSource = rows.Select(x => new PermRow(x)).ToList();
+            SummaryText.Text = $"共 {rows.Count} 项资源权限节点";
         }
         catch (Exception ex)
         {
-            FeedbackBar.Show(FeedbackLevel.Error, $"加载权限目录失败：{ex.Message}");
+            FeedbackBar.Show(FeedbackLevel.Error, $"加载权限管理失败：{ex.Message}");
         }
     }
 
-    private void ApplyFilter()
-    {
-        var kw = SearchBox.Text.Trim();
-        var filtered = string.IsNullOrWhiteSpace(kw)
-            ? _allRows
-            : _allRows.Where(x =>
-                x.ModuleName.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
-                x.PermissionCode.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
-                x.DisplayName.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
-                x.GrantedRolesText.Contains(kw, StringComparison.OrdinalIgnoreCase)).ToList();
+    private async void OnAddClick(object sender, RoutedEventArgs e) => await OpenEditorAsync(null, 0);
 
-        PermissionsGrid.ItemsSource = filtered;
-        SummaryText.Text = $"共 {filtered.Count} / {_allRows.Count} 项白名单权限";
+    private async void OnAddChildRowClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: PermRow row }) await OpenEditorAsync(null, row.View.Id);
     }
 
-    private static string ResolveModule(string code)
+    private async void OnEditRowClick(object sender, RoutedEventArgs e)
     {
-        if (code.StartsWith("system.user", StringComparison.Ordinal) || code.StartsWith("system.role", StringComparison.Ordinal))
-            return "账号与角色";
-        if (code.StartsWith("system.store", StringComparison.Ordinal) || code.StartsWith("system.backup", StringComparison.Ordinal))
-            return "门店与灾备";
-        if (code.StartsWith("goods.", StringComparison.Ordinal))
-            return "商品与库存";
-        if (code.StartsWith("member.", StringComparison.Ordinal))
-            return "会员与营销";
-        return "收银与订单";
+        if (sender is Button { DataContext: PermRow row }) await OpenEditorAsync(row.View, null);
     }
 
-    private void OnSearchClick(object sender, RoutedEventArgs e) => ApplyFilter();
-    private void OnSearchKeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) ApplyFilter(); }
+    private async void OnDeleteRowClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: PermRow row }) await DeleteNodeAsync(row.View);
+    }
+
+    private async void OnGridDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (PermissionsGrid.SelectedItem is PermRow row) await OpenEditorAsync(row.View, null);
+    }
+
+    private async void OnContextAddChildClick(object sender, RoutedEventArgs e)
+    {
+        if (PermissionsGrid.SelectedItem is PermRow row && row.View.PermissionType != SysPermission.TypeButton)
+            await OpenEditorAsync(null, row.View.Id);
+    }
+
+    private async void OnContextEditClick(object sender, RoutedEventArgs e)
+    {
+        if (PermissionsGrid.SelectedItem is PermRow row) await OpenEditorAsync(row.View, null);
+    }
+
+    private async void OnContextDeleteClick(object sender, RoutedEventArgs e)
+    {
+        if (PermissionsGrid.SelectedItem is PermRow row) await DeleteNodeAsync(row.View);
+    }
+
+    private async Task OpenEditorAsync(SysPermissionView? existing, long? defaultParentId)
+    {
+        var dlg = new SysPermissionEditorWindow(existing, _allNodes, defaultParentId)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        try
+        {
+            using (_session.BeginAdminScope())
+            {
+                await _permService.UpsertAsync(dlg.Request);
+            }
+
+            FeedbackBar.Show(FeedbackLevel.Success, existing is null ? "已新增资源权限节点。" : "资源权限节点已更新。");
+            await LoadAsync();
+        }
+        catch (BusinessException ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"保存失败：{ex.Message}");
+        }
+    }
+
+    private async Task DeleteNodeAsync(SysPermissionView node)
+    {
+        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "删除资源权限",
+                $"确定删除权限节点「{node.PermissionName}」及其全部子节点吗？",
+                confirmText: "确认删除", isDanger: true))
+        {
+            return;
+        }
+
+        try
+        {
+            int removed;
+            using (_session.BeginAdminScope())
+            {
+                removed = await _permService.DeleteCascadeAsync(node.Id);
+            }
+
+            FeedbackBar.Show(FeedbackLevel.Success, $"已删除 {removed} 个权限节点。");
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"删除失败：{ex.Message}");
+        }
+    }
+
+    private void OnSearchClick(object sender, RoutedEventArgs e) => _ = LoadAsync();
+    private void OnSearchKeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) _ = LoadAsync(); }
+    private void OnFilterChanged(object sender, SelectionChangedEventArgs e) { if (IsLoaded) _ = LoadAsync(); }
     private void OnRefreshClick(object sender, RoutedEventArgs e) => _ = LoadAsync();
 
-    private sealed record PermissionRow(string ModuleName, string PermissionCode, string DisplayName, string GrantedRolesText);
+    private sealed class PermRow(SysPermissionView v)
+    {
+        public SysPermissionView View => v;
+        public string IndentedName => $"{new string('　', v.Depth)}{(v.Depth > 0 ? "└ " : string.Empty)}{v.PermissionName}";
+        public string TypeDisplay => v.PermissionType switch
+        {
+            SysPermission.TypeDir => "目录",
+            SysPermission.TypeMenu => "菜单",
+            SysPermission.TypeButton => "按钮",
+            _ => v.PermissionType
+        };
+        public string Permission => v.Permission ?? string.Empty;
+        public string PathDisplay => !string.IsNullOrWhiteSpace(v.ComponentPath)
+            ? $"{v.RouterPath} ({v.ComponentPath})"
+            : (v.RouterPath ?? string.Empty);
+        public int Sort => v.Sort;
+        public string HiddenText => v.Hidden ? "是" : "否";
+        public Visibility CanAddChildVisibility => v.PermissionType == SysPermission.TypeButton ? Visibility.Collapsed : Visibility.Visible;
+    }
 }

@@ -47,6 +47,7 @@ public sealed class BackupService : IBackupService
     }
 
     public string BackupDirectoryPath => _storage.BackupDirectory;
+    public string AssetsDirectoryPath => _storage.AssetsDirectory;
 
     public IReadOnlyList<BackupArchiveSummary> ListLocalBackups()
     {

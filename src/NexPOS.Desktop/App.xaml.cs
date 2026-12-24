@@ -453,7 +453,9 @@ public partial class App : System.Windows.Application
             },
             assetService: _serviceProvider.GetRequiredService<MemberAssetBenefitService>(),
             marketingService: _serviceProvider.GetRequiredService<NexPOS.Application.Marketing.MarketingCouponService>(),
-            financeService: _serviceProvider.GetRequiredService<NexPOS.Application.Finance.FinanceAnalyticsService>());
+            financeService: _serviceProvider.GetRequiredService<NexPOS.Application.Finance.FinanceAnalyticsService>(),
+            dictService: _serviceProvider.GetRequiredService<SystemDictService>(),
+            permissionService: _serviceProvider.GetRequiredService<SystemPermissionService>());
         _adminWindow.Show();
     }
 
@@ -546,7 +548,9 @@ public partial class App : System.Windows.Application
             onExited: () => { _adminWindow = null; },
             assetService: _serviceProvider.GetRequiredService<MemberAssetBenefitService>(),
             marketingService: _serviceProvider.GetRequiredService<NexPOS.Application.Marketing.MarketingCouponService>(),
-            financeService: _serviceProvider.GetRequiredService<NexPOS.Application.Finance.FinanceAnalyticsService>());
+            financeService: _serviceProvider.GetRequiredService<NexPOS.Application.Finance.FinanceAnalyticsService>(),
+            dictService: _serviceProvider.GetRequiredService<SystemDictService>(),
+            permissionService: _serviceProvider.GetRequiredService<SystemPermissionService>());
         _adminWindow.Show();
         await WaitForUiIdleAsync(450);
         CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "03-admin-member-profile.png"));
@@ -652,6 +656,14 @@ public partial class App : System.Windows.Application
         _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeySysBackup);
         await WaitForUiIdleAsync(200);
         CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "28-admin-backup.png"));
+
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeySysPermissions);
+        await WaitForUiIdleAsync(200);
+        CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "29-admin-permissions.png"));
+
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeySysCustomerDisplay);
+        await WaitForUiIdleAsync(200);
+        CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "30-admin-customer-display.png"));
 
         _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeyMemberProfile);
         await WaitForUiIdleAsync(150);

@@ -272,7 +272,7 @@ public sealed class P22GoodsCatalogTests : IDisposable
 
         await using var sp = BuildProvider(storage);
         var summary = await sp.GetRequiredService<StartupRuntimeService>().InitializeRuntimeAsync();
-        Assert.Equal("20261224103500_R39BusinessStrategyAlgorithmParams", summary.DatabaseInit.CurrentMigration);
+        Assert.Equal("20261224112000_R39DictPermissionAndDisplayFull", summary.DatabaseInit.CurrentMigration);
         Assert.True(summary.DatabaseInit.WasExistingDatabaseMigrated);
         // 显式迁移到 P2.1 结构时只建表、未写入 admin 数据行，因此启动时补建管理员属预期行为
         Assert.True(summary.IdentityBootstrap.AdminUserCreated);

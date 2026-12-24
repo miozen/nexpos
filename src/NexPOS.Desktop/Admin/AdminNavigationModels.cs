@@ -426,7 +426,7 @@ public static class AdminMenuTreeBuilder
         };
         system.Children.Add(Leaf(KeySysUsers, "用户管理", "首页 / 系统管理 / 用户管理", "R3.1", true, userPerms));
         system.Children.Add(Leaf(KeySysRoles, "角色管理", "首页 / 系统管理 / 角色管理", "R3.1", true, rolePerms));
-        system.Children.Add(Leaf(KeySysPermissions, "权限目录", "首页 / 系统管理 / 权限目录", "R3.9", true, rolePerms));
+        system.Children.Add(Leaf(KeySysPermissions, "权限管理", "首页 / 系统管理 / 权限管理", "R3.9", true, rolePerms));
         system.Children.Add(Leaf(KeySysDict, "字典管理", "首页 / 系统管理 / 字典管理", "R3.9", true, storePerms));
         system.Children.Add(Leaf(KeySysCustomerDisplay, "客显副屏配置", "首页 / 系统管理 / 客显副屏配置", "R3.9", true, storePerms));
         system.Children.Add(Leaf(KeySysPrintConfig, "小票打印配置", "首页 / 系统管理 / 小票打印配置", "R3.9", true, storePerms));
