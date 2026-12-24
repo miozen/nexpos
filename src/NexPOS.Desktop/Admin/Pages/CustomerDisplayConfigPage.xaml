@@ -1,0 +1,115 @@
+<UserControl x:Class="NexPOS.Desktop.Admin.Pages.CustomerDisplayConfigPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="7*" />
+            <ColumnDefinition Width="5*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- 左侧：客显参数与收款码配置 -->
+        <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Margin="0,0,10,0">
+            <Border Style="{StaticResource SurfaceCard}" Padding="18,16">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,14" LastChildFill="False">
+                        <StackPanel DockPanel.Dock="Left">
+                            <TextBlock Text="客显副屏播控与状态机配置" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                            <TextBlock Text="配置保存后立即同步至收银客显副屏（真机双屏联调留待 R4 实机验收）" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                        </StackPanel>
+                        <Button DockPanel.Dock="Right" Content="保存配置" Style="{StaticResource PrimaryButton}" Click="OnSaveClick" VerticalAlignment="Center" />
+                    </DockPanel>
+
+                    <TextBlock Text="待机底部滚动欢迎语" Style="{StaticResource FieldLabelText}" Margin="0,4,0,4" />
+                    <TextBox x:Name="WelcomeTextBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" Margin="0,0,0,12" />
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="满减促销门槛（元，多个逗号分隔）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                            <TextBox x:Name="PromoThresholdBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="收款码渠道标识（逗号分隔，如 WECHAT,ALIPAY）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                            <TextBox x:Name="PaymentCodesBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Text="客显促销凑单提示模板（支持 {diff} / {threshold} 占位符）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                    <TextBox x:Name="PromoTemplateBox" Style="{StaticResource AppTextBox}" Height="64" TextWrapping="Wrap"
+                             AcceptsReturn="True" VerticalContentAlignment="Top" Padding="10,8" TextChanged="OnFieldChanged" Margin="0,0,0,16" />
+
+                    <Border Background="{StaticResource AdminBackgroundBrush}" CornerRadius="8" Padding="12,10">
+                        <StackPanel>
+                            <TextBlock Text="客显状态流转说明" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,0,0,4" />
+                            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                                       Text="• 待机态：展示门店欢迎标语与活动宣传；&#x0a;• 购物态：实时镜像收银台购物篮明细、会员信息与满减凑单引导；&#x0a;• 结算态：展示最终应收金额与已配置的聚合收款渠道，支付完成 3 秒后自动回待机。" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+        </ScrollViewer>
+
+        <!-- 右侧：副屏三态实时模拟预览 -->
+        <Border Grid.Column="1" Style="{StaticResource SurfaceCard}" Padding="16,14">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12" LastChildFill="False">
+                    <TextBlock DockPanel.Dock="Left" Text="客显副屏实时预览" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button x:Name="BtnIdle" Content="待机态" Style="{StaticResource SoftPrimaryButton}" Height="28" Padding="8,0" Margin="0,0,4,0" Click="OnPreviewModeClick" Tag="idle" />
+                        <Button x:Name="BtnCart" Content="购物态" Style="{StaticResource OutlineButton}" Height="28" Padding="8,0" Margin="0,0,4,0" Click="OnPreviewModeClick" Tag="cart" />
+                        <Button x:Name="BtnPay" Content="结算态" Style="{StaticResource OutlineButton}" Height="28" Padding="8,0" Click="OnPreviewModeClick" Tag="pay" />
+                    </StackPanel>
+                </DockPanel>
+
+                <!-- 模拟客显屏幕外壳 -->
+                <Border Background="#171C2E" CornerRadius="10" Padding="18" BorderBrush="#334155" BorderThickness="3">
+                    <Grid>
+                        <!-- 待机态 -->
+                        <StackPanel x:Name="IdlePreviewPanel" VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <TextBlock Text="NexPOS 智慧门店" FontSize="22" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+                            <Border Background="#232B45" CornerRadius="8" Padding="16,10" Margin="0,16,0,0">
+                                <TextBlock x:Name="PreviewWelcomeText" Text="欢迎光临！" FontSize="14" Foreground="#A5B4FC" TextWrapping="Wrap" TextAlignment="Center" />
+                            </Border>
+                        </StackPanel>
+
+                        <!-- 购物态 -->
+                        <StackPanel x:Name="CartPreviewPanel" Visibility="Collapsed" VerticalAlignment="Center">
+                            <TextBlock Text="当前购物清单（演示）" FontSize="13" FontWeight="SemiBold" Foreground="#94A3B8" Margin="0,0,0,8" />
+                            <Border Background="#232B45" CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <DockPanel Margin="0,2" LastChildFill="False">
+                                        <TextBlock DockPanel.Dock="Left" Text="氨基酸温和洁面乳 × 2" Foreground="White" FontSize="13" />
+                                        <TextBlock DockPanel.Dock="Right" Text="¥76.00" Foreground="#34D399" FontWeight="Bold" FontSize="13" />
+                                    </DockPanel>
+                                    <DockPanel Margin="0,2" LastChildFill="False">
+                                        <TextBlock DockPanel.Dock="Left" Text="玻尿酸水光面膜 × 1" Foreground="White" FontSize="13" />
+                                        <TextBlock DockPanel.Dock="Right" Text="¥128.00" Foreground="#34D399" FontWeight="Bold" FontSize="13" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="#312E81" CornerRadius="6" Padding="10,8">
+                                <TextBlock x:Name="PreviewPromoText" Text="再买一点即可享受满减优惠！" FontSize="12" Foreground="#E0E7FF" TextWrapping="Wrap" />
+                            </Border>
+                        </StackPanel>
+
+                        <!-- 结算态 -->
+                        <StackPanel x:Name="PayPreviewPanel" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <TextBlock Text="请扫码完成支付" FontSize="14" Foreground="#94A3B8" HorizontalAlignment="Center" />
+                            <TextBlock Text="¥204.00" FontSize="32" FontWeight="Bold" Foreground="#F87171" HorizontalAlignment="Center" Margin="0,6,0,14" />
+                            <Border Background="#232B45" CornerRadius="8" Padding="14,10">
+                                <TextBlock x:Name="PreviewPayCodesText" Text="支持渠道：微信支付 / 支付宝" FontSize="13" Foreground="White" TextWrapping="Wrap" TextAlignment="Center" />
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </DockPanel>
+        </Border>
+
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.ColumnSpan="2" />
+    </Grid>
+</UserControl>

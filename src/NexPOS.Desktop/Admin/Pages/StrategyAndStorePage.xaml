@@ -1,0 +1,161 @@
+<UserControl x:Class="NexPOS.Desktop.Admin.Pages.StrategyAndStorePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
+    <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,0,12">
+                <!-- 顶部栏 -->
+                <Border Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,0,10">
+                    <DockPanel LastChildFill="False">
+                        <StackPanel DockPanel.Dock="Left">
+                            <TextBlock Text="经营策略与门店基础配置" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                            <TextBlock Text="调整后的算法阈值将实时生效于客流时段分析、潮汐趋势分析与库存周转预警" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                        </StackPanel>
+                        <Button DockPanel.Dock="Right" Content="保存全部配置" Style="{StaticResource PrimaryButton}" Click="OnSaveAllClick" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+
+                <!-- 卡片 1：门店基础档案 -->
+                <Border Style="{StaticResource SurfaceCard}" Padding="16,14" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="一、门店基础档案" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,0,0,12" />
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="门店名称 *" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                <TextBox x:Name="StoreNameBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="门店编码（只读）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                <TextBox x:Name="StoreCodeBox" Style="{StaticResource AppTextBox}" IsReadOnly="True" Background="{StaticResource AdminBackgroundBrush}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="联系电话" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                <TextBox x:Name="ContactPhoneBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="门店地址" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                <TextBox x:Name="AddressBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="备注说明" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                <TextBox x:Name="RemarkBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 卡片 2：决策看板核心算法参数（1:1 旧版 7 项） -->
+                <Border Style="{StaticResource SurfaceCard}" Padding="16,14" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="二、决策看板核心算法参数（1:1 经营阈值）" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource SuccessBrush}" Margin="0,0,0,12" />
+
+                        <!-- 客流分析阈值 -->
+                        <TextBlock Text="客流时段空闲窗口判定" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="空闲时段单量阈值（笔，默认 1.0）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                <TextBox x:Name="TrafficOrderBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="空闲时段产出阈值（元，默认 50.0）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                <TextBox x:Name="TrafficValueBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- 周转预警参数 -->
+                        <TextBlock Text="库存周转与滞销预警判定" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="进货提前期（天，默认 3）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                <TextBox x:Name="LeadTimeBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="期望备货天数（天，默认 14）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                <TextBox x:Name="TargetDaysBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="滞销商品判定天数（天，默认 60）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                <TextBox x:Name="DeadStockBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- 潮汐采样参数 -->
+                        <TextBlock Text="宏观潮汐趋势历史采样窗口" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="每周规律采样天数（28~365 天，默认 180）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                <TextBox x:Name="WeeklyDaysBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="月内分布采样天数（60~730 天，默认 365）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                <TextBox x:Name="MonthlyDaysBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 卡片 3：系统自动化运行策略 -->
+                <Border Style="{StaticResource SurfaceCard}" Padding="16,14">
+                    <StackPanel>
+                        <TextBlock Text="三、系统自动化运行策略" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,12" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="每日自动热备时刻（HH:mm）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                <TextBox x:Name="DailyBackupTimeBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="统计快照刷新间隔（分钟）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                <TextBox x:Name="SnapshotRefreshBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4" VerticalAlignment="Bottom" Margin="0,0,0,4">
+                                <CheckBox x:Name="LowStockAlertCheck" Content="启用低库存自动预警" Margin="0,0,0,6" Checked="OnOptionChanged" Unchecked="OnOptionChanged" />
+                                <CheckBox x:Name="CloudSyncCheck" Content="启用云端只读同步（R3.10）" Checked="OnOptionChanged" Unchecked="OnOptionChanged" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <controls:FeedbackBanner x:Name="FeedbackBar" />
+    </Grid>
+</UserControl>

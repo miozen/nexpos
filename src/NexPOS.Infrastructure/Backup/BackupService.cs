@@ -46,6 +46,38 @@ public sealed class BackupService : IBackupService
         _beforeAssetsSwapHook = beforeAssetsSwapHook;
     }
 
+    public string BackupDirectoryPath => _storage.BackupDirectory;
+
+    public IReadOnlyList<BackupArchiveSummary> ListLocalBackups()
+    {
+        var files = new List<FileInfo>();
+        if (Directory.Exists(_storage.BackupDirectory))
+        {
+            files.AddRange(new DirectoryInfo(_storage.BackupDirectory).EnumerateFiles("*.zip", SearchOption.TopDirectoryOnly));
+        }
+
+        if (Directory.Exists(_storage.PreRestoreDirectory) &&
+            !string.Equals(_storage.PreRestoreDirectory, _storage.BackupDirectory, StringComparison.OrdinalIgnoreCase))
+        {
+            files.AddRange(new DirectoryInfo(_storage.PreRestoreDirectory).EnumerateFiles("*.zip", SearchOption.TopDirectoryOnly));
+        }
+
+        return files
+            .OrderByDescending(f => f.LastWriteTimeUtc)
+            .Select(f =>
+            {
+                var kind = f.Name.Contains("PreRestore", StringComparison.OrdinalIgnoreCase)
+                    ? "恢复前保护快照"
+                    : f.Name.Contains("Startup", StringComparison.OrdinalIgnoreCase)
+                        ? "启动自动热备"
+                        : f.Name.Contains("Daily", StringComparison.OrdinalIgnoreCase)
+                            ? "定时自动热备"
+                            : "手动热备";
+                return new BackupArchiveSummary(f.Name, f.FullName, kind, f.Length, f.LastWriteTime);
+            })
+            .ToList();
+    }
+
     public Task<BackupCreateResult> CreateBackupAsync(
         string? destinationZipPath = null,
         string kind = "Manual",

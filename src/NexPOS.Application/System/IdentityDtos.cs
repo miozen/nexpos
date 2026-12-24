@@ -77,7 +77,14 @@ public sealed record BusinessStrategyView(
     bool LowStockAlertEnabled,
     string DailyBackupTime,
     int SnapshotRefreshMinutes,
-    bool CloudSyncEnabled);
+    bool CloudSyncEnabled,
+    decimal TrafficOrderThreshold = 1.0m,
+    decimal TrafficValueThreshold = 50.0m,
+    int TurnoverLeadTime = 3,
+    int TurnoverTargetDays = 14,
+    int DeadStockDays = 60,
+    int WeeklyAnalysisDays = 180,
+    int MonthlyAnalysisDays = 365);
 
 /// <summary>客显配置四项（对应旧版 SYSTEM_SETTING/customer_display JSON）。</summary>
 public sealed record CustomerDisplayConfigView(
@@ -121,6 +128,13 @@ public sealed record UpdateBusinessStrategyRequest(
     bool LowStockAlertEnabled,
     string DailyBackupTime,
     int SnapshotRefreshMinutes,
-    bool CloudSyncEnabled);
+    bool CloudSyncEnabled,
+    decimal? TrafficOrderThreshold = null,
+    decimal? TrafficValueThreshold = null,
+    int? TurnoverLeadTime = null,
+    int? TurnoverTargetDays = null,
+    int? DeadStockDays = null,
+    int? WeeklyAnalysisDays = null,
+    int? MonthlyAnalysisDays = null);
 
 public sealed record UpsertBrandConfigRequest(string BrandCode, string BrandName, bool CouponEnabled);

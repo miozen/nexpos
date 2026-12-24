@@ -2414,17 +2414,45 @@ namespace NexPOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("daily_backup_time");
 
+                    b.Property<int>("DeadStockDays")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("dead_stock_days");
+
                     b.Property<bool>("LowStockAlertEnabled")
                         .HasColumnType("INTEGER")
                         .HasColumnName("low_stock_alert_enabled");
+
+                    b.Property<int>("MonthlyAnalysisDays")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("monthly_analysis_days");
 
                     b.Property<int>("SnapshotRefreshMinutes")
                         .HasColumnType("INTEGER")
                         .HasColumnName("snapshot_refresh_minutes");
 
+                    b.Property<long>("TrafficOrderThreshold")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("traffic_order_threshold");
+
+                    b.Property<long>("TrafficValueThreshold")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("traffic_value_threshold");
+
+                    b.Property<int>("TurnoverLeadTime")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("turnover_lead_time");
+
+                    b.Property<int>("TurnoverTargetDays")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("turnover_target_days");
+
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("TEXT")
                         .HasColumnName("updated_at_utc");
+
+                    b.Property<int>("WeeklyAnalysisDays")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("weekly_analysis_days");
 
                     b.HasKey("Id");
 

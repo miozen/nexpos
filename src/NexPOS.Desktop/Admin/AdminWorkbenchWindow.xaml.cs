@@ -301,23 +301,23 @@ public partial class AdminWorkbenchWindow : Window
             AdminMenuTreeBuilder.KeySysRoles =>
                 new RoleManagementPage(_roleService, _session, _stateStore),
 
-            AdminMenuTreeBuilder.KeySysCustomerDisplay or AdminMenuTreeBuilder.KeySysPrintConfig or AdminMenuTreeBuilder.KeySysStrategy =>
-                new UnmigratedModulePage(
-                    node.Key,
-                    node.Title,
-                    node.PlannedStage,
-                    "门店打印、客显与策略配置将在 R3.9 整合进后台工作区。当前可在独立管理员会话下打开已有门店配置窗口。",
-                    "打开门店配置窗口（管理员会话）",
-                    () => OpenScopedDialog(() => new StoreConfigWindow(_storeConfigService, _displayConfigService, _session))),
+            AdminMenuTreeBuilder.KeySysPermissions =>
+                new PermissionCatalogPage(_roleService, _session),
+
+            AdminMenuTreeBuilder.KeySysDict =>
+                new DictManagementPage(_goodsService, _session),
+
+            AdminMenuTreeBuilder.KeySysCustomerDisplay =>
+                new CustomerDisplayConfigPage(_displayConfigService, _session),
+
+            AdminMenuTreeBuilder.KeySysPrintConfig =>
+                new PrintConfigPage(_storeConfigService, _receiptPrint, _session),
+
+            AdminMenuTreeBuilder.KeySysStrategy =>
+                new StrategyAndStorePage(_storeConfigService, _session),
 
             AdminMenuTreeBuilder.KeySysBackup =>
-                new UnmigratedModulePage(
-                    node.Key,
-                    node.Title,
-                    node.PlannedStage,
-                    "备份与恢复管理界面将在 R3.9 完整落地。当前可在独立管理员会话下立即创建一次在线热备快照。",
-                    "创建在线热备快照（管理员会话）",
-                    () => _ = RunBackupAsync()),
+                new BackupRestorePage(_backupService, _session),
 
             _ => new UnmigratedModulePage(
                 node.Key,

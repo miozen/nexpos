@@ -516,6 +516,10 @@ public sealed class FinanceAnalyticsService
         var sampleDays = filterDow.HasValue ? 4m : 28m;
 
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
+        var strategy = await db.GetBusinessStrategyAsync(ct);
+        var orderThreshold = strategy?.TrafficOrderThreshold ?? 1.0m;
+        var valueThreshold = strategy?.TrafficValueThreshold ?? 50.0m;
+
         var effective = (await db.ListSalesOrdersAsync(ct))
             .Where(o => IsEffective(o.Status))
             .Where(o => o.PaymentTime.ToLocalTime().Date >= windowStart)
@@ -533,8 +537,8 @@ public sealed class FinanceAnalyticsService
             var avgCount = PosMath.RoundHalfUp(v.Count / sampleDays, 2);
             var avgAmount = PosMath.RoundHalfUp(v.Amount / sampleDays, 2);
             var avgTicket = v.Count > 0 ? PosMath.RoundHalfUp(v.Amount / v.Count) : 0m;
-            // 1:1 旧版安全空闲窗口径：营业时间 09-21 点中，平均产出 < 50 元且平均单量 < 1 单
-            var suggestion = (h is >= 9 and <= 21 && avgAmount < 50m && avgCount < 1m) ? "OUT" : "STAY";
+            // 1:1 旧版安全空闲窗口口径：营业时间 09-21 点中，平均产出 < 策略阈值且平均单量 < 策略阈值
+            var suggestion = (h is >= 9 and <= 21 && avgAmount < valueThreshold && avgCount < orderThreshold) ? "OUT" : "STAY";
             result.Add(new TrafficBucketDto(h, $"{h:D2}:00", v.Count, v.Amount, avgCount, avgAmount, avgTicket, sampleDays, suggestion));
         }
 
@@ -546,23 +550,32 @@ public sealed class FinanceAnalyticsService
     public async Task<TideAnalysisDto> GetTideAnalysisAsync(CancellationToken ct = default)
     {
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
-        var effective = (await db.ListSalesOrdersAsync(ct))
+        var strategy = await db.GetBusinessStrategyAsync(ct);
+        var weeklyDays = strategy?.WeeklyAnalysisDays ?? 180;
+        var monthlyDays = strategy?.MonthlyAnalysisDays ?? 365;
+        var today = DateTime.Today;
+        var weeklyCutoff = today.AddDays(-(weeklyDays - 1));
+        var monthlyCutoff = today.AddDays(-(monthlyDays - 1));
+
+        var allEffective = (await db.ListSalesOrdersAsync(ct))
             .Where(o => IsEffective(o.Status))
             .ToList();
 
-        decimal spanDays = 1m;
-        if (effective.Count > 0)
-        {
-            var minDay = effective.Min(o => o.PaymentTime.ToLocalTime().Date);
-            var maxDay = effective.Max(o => o.PaymentTime.ToLocalTime().Date);
-            spanDays = Math.Max(1m, (decimal)(maxDay - minDay).TotalDays + 1m);
-        }
+        var weeklyEffective = allEffective.Where(o => o.PaymentTime.ToLocalTime().Date >= weeklyCutoff).ToList();
+        var monthlyEffective = allEffective.Where(o => o.PaymentTime.ToLocalTime().Date >= monthlyCutoff).ToList();
 
-        var weekCycles = Math.Max(1m, PosMath.RoundHalfUp(spanDays / 7m, 1));
-        var monthCycles = Math.Max(1m, PosMath.RoundHalfUp(spanDays / 30m, 1));
+        var weekSpan = weeklyEffective.Count > 0
+            ? Math.Max(1m, (decimal)(weeklyEffective.Max(o => o.PaymentTime.ToLocalTime().Date) - weeklyEffective.Min(o => o.PaymentTime.ToLocalTime().Date)).TotalDays + 1m)
+            : 1m;
+        var monthSpan = monthlyEffective.Count > 0
+            ? Math.Max(1m, (decimal)(monthlyEffective.Max(o => o.PaymentTime.ToLocalTime().Date) - monthlyEffective.Min(o => o.PaymentTime.ToLocalTime().Date)).TotalDays + 1m)
+            : 1m;
+
+        var weekCycles = Math.Max(1m, PosMath.RoundHalfUp(weekSpan / 7m, 1));
+        var monthCycles = Math.Max(1m, PosMath.RoundHalfUp(monthSpan / 30m, 1));
 
         var weekNames = new[] { "", "周一", "周二", "周三", "周四", "周五", "周六", "周日" };
-        var byWeek = effective
+        var byWeek = weeklyEffective
             .GroupBy(o => ToIsoDayOfWeek(o.PaymentTime.ToLocalTime().DayOfWeek))
             .ToDictionary(g => g.Key, g => (Count: g.Count(), Amount: PosMath.RoundHalfUp(g.Sum(x => x.FinalSalesAmount))));
 
@@ -575,7 +588,7 @@ public sealed class FinanceAnalyticsService
             return new TrafficBucketDto(d, weekNames[d], v.Count, v.Amount, avgCount, avgAmt, avgTicket, weekCycles, "STAY");
         }).ToList();
 
-        var byDayOfMonth = effective
+        var byDayOfMonth = monthlyEffective
             .GroupBy(o => o.PaymentTime.ToLocalTime().Day)
             .ToDictionary(g => g.Key, g => (Count: g.Count(), Amount: PosMath.RoundHalfUp(g.Sum(x => x.FinalSalesAmount))));
 

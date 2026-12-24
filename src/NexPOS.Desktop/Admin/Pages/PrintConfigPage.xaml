@@ -1,0 +1,124 @@
+<UserControl x:Class="NexPOS.Desktop.Admin.Pages.PrintConfigPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="7*" />
+            <ColumnDefinition Width="5*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- 左侧：小票打印与硬件设置表单 -->
+        <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Margin="0,0,10,0">
+            <Border Style="{StaticResource SurfaceCard}" Padding="18,16">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,14" LastChildFill="False">
+                        <StackPanel DockPanel.Dock="Left">
+                            <TextBlock Text="小票打印与硬件设置" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                            <TextBlock Text="支持 58mm 热敏小票 ESC/POS 排版预览与钱箱控制" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                        </StackPanel>
+                        <Button DockPanel.Dock="Right" Content="保存配置" Style="{StaticResource PrimaryButton}" Click="OnSaveClick" VerticalAlignment="Center" />
+                    </DockPanel>
+
+                    <!-- 硬件自动化开关 -->
+                    <Border Background="{StaticResource AdminBackgroundBrush}" CornerRadius="8" Padding="14,10" Margin="0,0,0,14">
+                        <UniformGrid Columns="2">
+                            <CheckBox x:Name="AutoPrintCheck" Content="结账后自动打印小票" FontSize="13" FontWeight="SemiBold"
+                                      Foreground="{StaticResource TextPrimaryBrush}" Checked="OnOptionChanged" Unchecked="OnOptionChanged" VerticalAlignment="Center" />
+                            <CheckBox x:Name="OpenDrawerCheck" Content="现金结账后自动弹开钱箱" FontSize="13" FontWeight="SemiBold"
+                                      Foreground="{StaticResource TextPrimaryBrush}" Checked="OnOptionChanged" Unchecked="OnOptionChanged" VerticalAlignment="Center" />
+                        </UniformGrid>
+                    </Border>
+
+                    <!-- 小票排版内容 -->
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="店铺名称（小票抬头） *" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                            <TextBox x:Name="HeaderBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="联系电话" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                            <TextBox x:Name="PhoneBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" />
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Text="头部欢迎语" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                    <TextBox x:Name="WelcomeBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" Margin="0,0,0,10" />
+
+                    <TextBlock Text="门店地址" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                    <TextBox x:Name="AddressBox" Style="{StaticResource AppTextBox}" TextChanged="OnFieldChanged" Margin="0,0,0,10" />
+
+                    <TextBlock Text="底部留言" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                    <TextBox x:Name="FooterBox" Style="{StaticResource AppTextBox}" Height="64" TextWrapping="Wrap"
+                             AcceptsReturn="True" VerticalContentAlignment="Top" Padding="10,8" TextChanged="OnFieldChanged" Margin="0,0,0,16" />
+
+                    <!-- 硬件联调测试区 -->
+                    <Border Background="{StaticResource NavSelectedBrush}" BorderBrush="#C7D2FE" BorderThickness="1" CornerRadius="8" Padding="14,12">
+                        <StackPanel>
+                            <TextBlock Text="硬件联调测试" FontSize="13" FontWeight="Bold" Foreground="{StaticResource BrandPrimaryBrush}" />
+                            <TextBlock Text="输入真实订单号测试小票重打，或直接测试钱箱弹出指令" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,10" />
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBox x:Name="TestOrderNoBox" Style="{StaticResource AppTextBox}" Width="210" Margin="0,0,8,0" ToolTip="输入测试订单号" />
+                                <Button Content="测试打印" Style="{StaticResource SoftPrimaryButton}" Margin="0,0,8,0" Click="OnTestPrintClick" />
+                                <Button Content="测试开钱箱" Style="{StaticResource OutlineButton}" Click="OnTestDrawerClick" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+        </ScrollViewer>
+
+        <!-- 右侧：58mm 小票排版实时预览（1:1 复刻旧版） -->
+        <Border Grid.Column="1" Style="{StaticResource SurfaceCard}" Padding="16,14">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="58mm 热敏小票排版实时预览" FontSize="14" FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Center" Margin="0,0,0,12" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <Border Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="4"
+                            Width="276" HorizontalAlignment="Center" Padding="16,18" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock x:Name="PreviewHeaderText" Text="万象收银" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+                            <TextBlock x:Name="PreviewWelcomeText" Text="欢迎光临，祝您购物愉快！" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"
+                                       HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,4,0,8" />
+
+                            <TextBlock Text="单号: ORD2026122410001" FontSize="11" FontFamily="Consolas, Microsoft YaHei UI" />
+                            <TextBlock Text="时间: 2026-12-24 10:30:00" FontSize="11" FontFamily="Consolas, Microsoft YaHei UI" Margin="0,2,0,4" />
+                            <TextBlock Text="--------------------------------" FontSize="11" Foreground="{StaticResource TextMutedBrush}" FontFamily="Consolas" />
+
+                            <TextBlock Text="商品A示例  2 x 38.00 = 76.00" FontSize="11" FontFamily="Consolas, Microsoft YaHei UI" Margin="0,3,0,2" />
+                            <TextBlock Text="商品B示例  1 x 128.00 = 128.00" FontSize="11" FontFamily="Consolas, Microsoft YaHei UI" Margin="0,0,0,3" />
+                            <TextBlock Text="--------------------------------" FontSize="11" Foreground="{StaticResource TextMutedBrush}" FontFamily="Consolas" />
+
+                            <DockPanel Margin="0,2" LastChildFill="False">
+                                <TextBlock DockPanel.Dock="Left" Text="原价合计: 204.00" FontSize="11" />
+                                <TextBlock DockPanel.Dock="Right" Text="件数: 3" FontSize="11" />
+                            </DockPanel>
+                            <DockPanel Margin="0,2" LastChildFill="False">
+                                <TextBlock DockPanel.Dock="Left" Text="优惠: -20.00" FontSize="11" />
+                                <TextBlock DockPanel.Dock="Right" Text="满减: -10.00" FontSize="11" />
+                            </DockPanel>
+                            <TextBlock Text="应收: ¥174.00" FontSize="15" FontWeight="Bold" Margin="0,6,0,4" />
+                            <TextBlock Text="--------------------------------" FontSize="11" Foreground="{StaticResource TextMutedBrush}" FontFamily="Consolas" />
+
+                            <TextBlock Text="微信支付: 174.00" FontSize="11" Margin="0,2" />
+                            <TextBlock Text="会员姓名: 示例会员（绿叶VIP）" FontSize="11" Margin="0,2" />
+                            <TextBlock Text="--------------------------------" FontSize="11" Foreground="{StaticResource TextMutedBrush}" FontFamily="Consolas" />
+
+                            <TextBlock x:Name="PreviewPhoneText" Text="电话: 138-0000-0000" FontSize="11" Margin="0,3,0,1" />
+                            <TextBlock x:Name="PreviewAddressText" Text="地址: 门店示例地址" FontSize="11" TextWrapping="Wrap" Margin="0,1,0,8" />
+                            <TextBlock x:Name="PreviewFooterText" Text="谢谢惠顾，欢迎下次光临！" FontSize="11" HorizontalAlignment="Center"
+                                       TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
+                        </StackPanel>
+                    </Border>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.ColumnSpan="2" />
+    </Grid>
+</UserControl>

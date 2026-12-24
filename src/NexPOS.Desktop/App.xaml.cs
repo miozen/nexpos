@@ -637,6 +637,22 @@ public partial class App : System.Windows.Application
         await WaitForUiIdleAsync(250);
         CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "24-admin-dashboard.png"));
 
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeySysDict);
+        await WaitForUiIdleAsync(200);
+        CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "25-admin-dict.png"));
+
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeySysPrintConfig);
+        await WaitForUiIdleAsync(200);
+        CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "26-admin-print.png"));
+
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeySysStrategy);
+        await WaitForUiIdleAsync(200);
+        CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "27-admin-strategy.png"));
+
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeySysBackup);
+        await WaitForUiIdleAsync(200);
+        CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "28-admin-backup.png"));
+
         _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeyMemberProfile);
         await WaitForUiIdleAsync(150);
         var pageSwitchMs = switchWatch.ElapsedMilliseconds / 22;

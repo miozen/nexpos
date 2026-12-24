@@ -389,6 +389,36 @@ public sealed class WanxiangDbContext : DbContext
                 .HasColumnName("cloud_sync_enabled")
                 .HasColumnType("INTEGER")
                 .IsRequired();
+            entity.Property(x => x.TrafficOrderThreshold)
+                .HasColumnName("traffic_order_threshold")
+                .HasColumnType("INTEGER")
+                .HasConversion(moneyConverter)
+                .IsRequired();
+            entity.Property(x => x.TrafficValueThreshold)
+                .HasColumnName("traffic_value_threshold")
+                .HasColumnType("INTEGER")
+                .HasConversion(moneyConverter)
+                .IsRequired();
+            entity.Property(x => x.TurnoverLeadTime)
+                .HasColumnName("turnover_lead_time")
+                .HasColumnType("INTEGER")
+                .IsRequired();
+            entity.Property(x => x.TurnoverTargetDays)
+                .HasColumnName("turnover_target_days")
+                .HasColumnType("INTEGER")
+                .IsRequired();
+            entity.Property(x => x.DeadStockDays)
+                .HasColumnName("dead_stock_days")
+                .HasColumnType("INTEGER")
+                .IsRequired();
+            entity.Property(x => x.WeeklyAnalysisDays)
+                .HasColumnName("weekly_analysis_days")
+                .HasColumnType("INTEGER")
+                .IsRequired();
+            entity.Property(x => x.MonthlyAnalysisDays)
+                .HasColumnName("monthly_analysis_days")
+                .HasColumnType("INTEGER")
+                .IsRequired();
             entity.Property(x => x.UpdatedAtUtc)
                 .HasColumnName("updated_at_utc")
                 .IsRequired();

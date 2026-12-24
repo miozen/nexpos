@@ -1,0 +1,85 @@
+<UserControl x:Class="NexPOS.Desktop.Admin.Pages.DictManagementPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="320" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- 左栏：字典分类目录 -->
+        <Border Grid.Column="0" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,10,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <TextBlock Text="系统字典分类" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                    <TextBlock Text="品牌会员等级与品牌定价策略双向实时联动" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,3,0,0" />
+                </StackPanel>
+                <ListBox x:Name="DictGroupList" BorderThickness="0" Background="Transparent"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch"
+                         SelectionChanged="OnGroupSelectionChanged">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border Padding="10,8" Margin="0,0,0,4" CornerRadius="6" Background="{StaticResource AdminBackgroundBrush}">
+                                <StackPanel>
+                                    <DockPanel LastChildFill="False">
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding ModeTag}" FontSize="11" Foreground="{StaticResource BrandPrimaryBrush}" />
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding Description}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <!-- 右栏：字典详情项 -->
+        <Border Grid.Column="1" Style="{StaticResource SurfaceCard}" Padding="14,12">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" Margin="0,0,0,10" LastChildFill="False">
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="DetailTitleText" Text="字典详情" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <TextBox x:Name="SearchBox" Style="{StaticResource AppTextBox}" Width="210" Margin="0,0,8,0"
+                                 ToolTip="按编码或中文名称搜索" KeyDown="OnSearchKeyDown" />
+                        <Button Content="搜索" Style="{StaticResource PrimaryButton}" Click="OnSearchClick" />
+                    </StackPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="AddItemBtn" Content="新增" Style="{StaticResource SoftPrimaryButton}" Margin="0,0,8,0" Click="OnAddItemClick" />
+                        <Button Content="刷新" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
+                    </StackPanel>
+                </DockPanel>
+
+                <DataGrid x:Name="DictItemsGrid" Grid.Row="1" Style="{StaticResource AppDataGrid}"
+                          BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}"
+                          MouseDoubleClick="OnGridDoubleClick">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="字典编码" Binding="{Binding Code}" Width="140" />
+                        <DataGridTextColumn Header="中文名称" Binding="{Binding DisplayName}" Width="*" />
+                        <DataGridTextColumn Header="排序" Binding="{Binding SortOrder}" Width="70" />
+                        <DataGridTextColumn Header="状态" Binding="{Binding StatusText}" Width="80" />
+                        <DataGridTemplateColumn Header="操作" Width="160">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding ActionVisibility}">
+                                        <Button Content="编辑" Style="{StaticResource TableLinkButton}" Click="OnEditItemClick" Margin="0,0,8,0" />
+                                        <Button Content="{Binding ToggleText}" Style="{StaticResource TableLinkButton}" Click="OnToggleItemClick" Margin="0,0,8,0" />
+                                        <Button Content="删除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnDeleteItemClick" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+        </Border>
+
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.ColumnSpan="2" />
+    </Grid>
+</UserControl>

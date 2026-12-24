@@ -66,7 +66,14 @@ public sealed class StoreConfigService
                     strategy.LowStockAlertEnabled,
                     strategy.DailyBackupTime,
                     strategy.SnapshotRefreshMinutes,
-                    strategy.CloudSyncEnabled),
+                    strategy.CloudSyncEnabled,
+                    strategy.TrafficOrderThreshold,
+                    strategy.TrafficValueThreshold,
+                    strategy.TurnoverLeadTime,
+                    strategy.TurnoverTargetDays,
+                    strategy.DeadStockDays,
+                    strategy.WeeklyAnalysisDays,
+                    strategy.MonthlyAnalysisDays),
                 brands.Select(x => new BrandConfigView(x.Id, x.BrandCode, x.BrandName, x.CouponEnabled)).ToList());
         }, ct);
     }
@@ -146,7 +153,14 @@ public sealed class StoreConfigService
                 request.DailyBackupTime,
                 request.SnapshotRefreshMinutes,
                 request.CloudSyncEnabled,
-                now);
+                now,
+                request.TrafficOrderThreshold,
+                request.TrafficValueThreshold,
+                request.TurnoverLeadTime,
+                request.TurnoverTargetDays,
+                request.DeadStockDays,
+                request.WeeklyAnalysisDays,
+                request.MonthlyAnalysisDays);
             await session.SaveChangesAsync(token);
             _logger.LogInformation("经营策略配置已更新。");
         }, ct);

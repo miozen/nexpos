@@ -31,11 +31,22 @@ public sealed record BackupRestoreResult(
     bool RolledBackOnFailure,
     string? FailureReason);
 
+public sealed record BackupArchiveSummary(
+    string FileName,
+    string FullPath,
+    string Kind,
+    long SizeBytes,
+    DateTime LastWriteTimeLocal);
+
 /// <summary>
 /// 热备、校验与防中断分阶段恢复契约。
 /// </summary>
 public interface IBackupService
 {
+    string BackupDirectoryPath { get; }
+
+    IReadOnlyList<BackupArchiveSummary> ListLocalBackups();
+
     Task<BackupCreateResult> CreateBackupAsync(
         string? destinationZipPath = null,
         string kind = "Manual",

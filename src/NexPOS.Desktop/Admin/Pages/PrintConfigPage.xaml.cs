@@ -1,0 +1,144 @@
+using System.Windows;
+using System.Windows.Controls;
+using NexPOS.Application.System;
+using NexPOS.Desktop.Controls;
+using NexPOS.Desktop.Pos;
+
+namespace NexPOS.Desktop.Admin.Pages;
+
+public partial class PrintConfigPage : UserControl, IAdminPage
+{
+    private readonly StoreConfigService _storeConfig;
+    private readonly ReceiptPrintCoordinator _receiptPrint;
+    private readonly CurrentUserSession _session;
+    private bool _dirty;
+    private bool _loading;
+
+    public PrintConfigPage(StoreConfigService storeConfig, ReceiptPrintCoordinator receiptPrint, CurrentUserSession session)
+    {
+        InitializeComponent();
+        _storeConfig = storeConfig;
+        _receiptPrint = receiptPrint;
+        _session = session;
+        Loaded += async (_, _) => await LoadAsync();
+    }
+
+    public string PageKey => AdminMenuTreeBuilder.KeySysPrintConfig;
+    public bool HasUnsavedChanges => _dirty;
+    public string UnsavedChangesMessage => "小票打印配置有未保存修改，确定离开吗？";
+    public void SaveState(AdminWorkspaceStateStore store) { }
+    public void DisposePage() { }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            StoreSettingsView settings;
+            using (_session.BeginAdminScope())
+            {
+                settings = await _storeConfig.GetStoreSettingsAsync();
+            }
+
+            var p = settings.Print;
+            AutoPrintCheck.IsChecked = p.AutoPrint;
+            OpenDrawerCheck.IsChecked = p.OpenCashDrawer;
+            HeaderBox.Text = p.Header;
+            WelcomeBox.Text = p.WelcomeText ?? string.Empty;
+            PhoneBox.Text = p.Phone ?? string.Empty;
+            AddressBox.Text = p.Address ?? string.Empty;
+            FooterBox.Text = p.FooterText ?? string.Empty;
+            _dirty = false;
+            UpdatePreview();
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"加载小票打印配置失败：{ex.Message}");
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async void OnSaveClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            using (_session.BeginAdminScope())
+            {
+                await _storeConfig.UpdatePrintConfigAsync(new UpdatePrintConfigRequest(
+                    HeaderBox.Text.Trim(),
+                    PhoneBox.Text.Trim(),
+                    AddressBox.Text.Trim(),
+                    WelcomeBox.Text.Trim(),
+                    FooterBox.Text.Trim(),
+                    AutoPrintCheck.IsChecked == true,
+                    OpenDrawerCheck.IsChecked == true));
+            }
+
+            _dirty = false;
+            FeedbackBar.Show(FeedbackLevel.Success, "小票打印与硬件设置已保存生效。");
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"保存打印配置失败：{ex.Message}");
+        }
+    }
+
+    private async void OnTestPrintClick(object sender, RoutedEventArgs e)
+    {
+        var orderNo = TestOrderNoBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(orderNo))
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "请先输入一个真实存在的订单号再执行测试打印。");
+            return;
+        }
+
+        try
+        {
+            bool sent;
+            using (_session.BeginAdminScope())
+            {
+                sent = await _receiptPrint.ReprintAsync(orderNo);
+            }
+
+            FeedbackBar.Show(sent ? FeedbackLevel.Success : FeedbackLevel.Warning,
+                sent ? $"订单 {orderNo} 测试小票已发送至默认打印机。" : $"未能发送打印：请确认订单号 {orderNo} 存在且已安装默认热敏打印机。");
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"测试打印失败：{ex.Message}");
+        }
+    }
+
+    private void OnTestDrawerClick(object sender, RoutedEventArgs e)
+    {
+        var ok = _receiptPrint.OpenCashDrawer();
+        FeedbackBar.Show(ok ? FeedbackLevel.Success : FeedbackLevel.Warning,
+            ok ? "开钱箱指令已发送至默认打印机。" : "未检测到可用默认打印机，跳过开钱箱测试。");
+    }
+
+    private void OnFieldChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_loading) _dirty = true;
+        UpdatePreview();
+    }
+
+    private void OnOptionChanged(object sender, RoutedEventArgs e)
+    {
+        if (!_loading) _dirty = true;
+    }
+
+    private void UpdatePreview()
+    {
+        PreviewHeaderText.Text = string.IsNullOrWhiteSpace(HeaderBox.Text) ? "未设置店铺名称" : HeaderBox.Text.Trim();
+        PreviewWelcomeText.Text = WelcomeBox.Text.Trim();
+        PreviewWelcomeText.Visibility = string.IsNullOrWhiteSpace(WelcomeBox.Text) ? Visibility.Collapsed : Visibility.Visible;
+        PreviewPhoneText.Text = $"电话: {PhoneBox.Text.Trim()}";
+        PreviewPhoneText.Visibility = string.IsNullOrWhiteSpace(PhoneBox.Text) ? Visibility.Collapsed : Visibility.Visible;
+        PreviewAddressText.Text = $"地址: {AddressBox.Text.Trim()}";
+        PreviewAddressText.Visibility = string.IsNullOrWhiteSpace(AddressBox.Text) ? Visibility.Collapsed : Visibility.Visible;
+        PreviewFooterText.Text = string.IsNullOrWhiteSpace(FooterBox.Text) ? "谢谢惠顾，欢迎下次光临！" : FooterBox.Text.Trim();
+    }
+}

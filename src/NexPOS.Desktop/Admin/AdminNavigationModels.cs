@@ -426,13 +426,13 @@ public static class AdminMenuTreeBuilder
         };
         system.Children.Add(Leaf(KeySysUsers, "用户管理", "首页 / 系统管理 / 用户管理", "R3.1", true, userPerms));
         system.Children.Add(Leaf(KeySysRoles, "角色管理", "首页 / 系统管理 / 角色管理", "R3.1", true, rolePerms));
-        system.Children.Add(Leaf(KeySysPermissions, "权限管理", "首页 / 系统管理 / 权限管理", "R3.9", false, rolePerms));
-        system.Children.Add(Leaf(KeySysDict, "字典管理", "首页 / 系统管理 / 字典管理", "R3.9", false, storePerms));
-        system.Children.Add(Leaf(KeySysCustomerDisplay, "客显广告设置", "首页 / 系统管理 / 客显广告设置", "R3.9", true, storePerms));
-        system.Children.Add(Leaf(KeySysPrintConfig, "打印小票设置", "首页 / 系统管理 / 打印小票设置", "R3.9", true, storePerms));
-        system.Children.Add(Leaf(KeySysStrategy, "策略中心", "首页 / 系统管理 / 策略中心", "R3.9", true, storePerms));
-        system.Children.Add(Leaf(KeySysBackup, "一键备份/还原", "首页 / 系统管理 / 一键备份/还原", "R3.9", true, backupPerms));
-        system.Children.Add(Leaf(KeySysCloudSync, "Omnia Cloud 配置", "首页 / 系统管理 / Omnia Cloud 配置", "R3.10", false, storePerms));
+        system.Children.Add(Leaf(KeySysPermissions, "权限目录", "首页 / 系统管理 / 权限目录", "R3.9", true, rolePerms));
+        system.Children.Add(Leaf(KeySysDict, "字典管理", "首页 / 系统管理 / 字典管理", "R3.9", true, storePerms));
+        system.Children.Add(Leaf(KeySysCustomerDisplay, "客显副屏配置", "首页 / 系统管理 / 客显副屏配置", "R3.9", true, storePerms));
+        system.Children.Add(Leaf(KeySysPrintConfig, "小票打印配置", "首页 / 系统管理 / 小票打印配置", "R3.9", true, storePerms));
+        system.Children.Add(Leaf(KeySysStrategy, "经营策略与门店", "首页 / 系统管理 / 经营策略与门店", "R3.9", true, storePerms));
+        system.Children.Add(Leaf(KeySysBackup, "数据备份与恢复", "首页 / 系统管理 / 数据备份与恢复", "R3.9", true, backupPerms));
+        system.Children.Add(Leaf(KeySysCloudSync, "云端同步配置", "首页 / 系统管理 / 云端同步配置", "R3.10", false, storePerms));
 
         return
         [
