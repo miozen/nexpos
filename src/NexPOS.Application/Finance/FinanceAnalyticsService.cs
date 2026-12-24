@@ -18,43 +18,137 @@ public sealed class FinanceAnalyticsService
         _sessionFactory = sessionFactory;
     }
 
-    // ==================== 1. 首页仪表盘 ====================
+    // ==================== 1. 首页仪表盘（1:1 对齐 dashboard/index.vue） ====================
 
-    public async Task<DashboardSummaryDto> GetDashboardSummaryAsync(CancellationToken ct = default)
+    public async Task<DashboardSummaryDto> GetDashboardSummaryAsync(string timeRange = "today", CancellationToken ct = default)
     {
+        var range = (timeRange ?? "today").Trim().ToLowerInvariant();
+        if (range is not ("today" or "month" or "year" or "total")) range = "today";
+
         var today = DateTime.Today;
-        var start7 = today.AddDays(-6);
+        var monthStart = new DateTime(today.Year, today.Month, 1);
+        var prevMonthStart = monthStart.AddMonths(-1);
+        var prevMonthEnd = monthStart.AddDays(-1);
+        var yearStart = new DateTime(today.Year, 1, 1);
+        var prevYearStart = new DateTime(today.Year - 1, 1, 1);
+        var prevYearEnd = new DateTime(today.Year - 1, 12, 31);
 
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
         var orders = await db.ListSalesOrdersAsync(ct);
+        var items = await db.ListSalesOrderItemsAsync(ct);
+        var pays = await db.ListSalesOrderPaysAsync(ct);
         var recharges = await db.ListRechargeOrdersAsync(ct);
         var members = await db.ListMembersAsync(ct);
+        var memberBrandLevels = await db.ListMemberBrandLevelsAsync(ct);
+        var brands = (await db.ListProductBrandsAsync(ct)).ToDictionary(x => x.Id, x => x.Name);
+        var levels = (await db.ListMemberLevelsAsync(ct)).ToDictionary(x => x.LevelCode, x => x.DisplayName, StringComparer.OrdinalIgnoreCase);
+        var products = await db.ListProductsAsync(ct);
 
         var activeMembers = members.Where(m => !m.Deleted).ToList();
-        var totalLiability = PosMath.RoundHalfUp(activeMembers.Sum(m => m.Balance));
+        var activeMemberIds = activeMembers.Select(m => m.Id).ToHashSet();
+        var inventoryValue = PosMath.RoundHalfUp(products.Where(p => !p.IsCombo && p.Stock > 0m).Sum(p => p.Stock * p.AvgCostPrice));
 
-        var todayEffective = orders.Where(o => IsEffective(o.Status) && o.PaymentTime.ToLocalTime().Date == today).ToList();
-        var todaySales = PosMath.RoundHalfUp(todayEffective.Sum(o => o.FinalSalesAmount));
-        var todayCost = PosMath.RoundHalfUp(todayEffective.Sum(o => o.CostAmount));
-        var todayProfit = PosMath.RoundHalfUp(todaySales - todayCost);
-        var todayRecharge = PosMath.RoundHalfUp(recharges
-            .Where(r => r.Status == RechargeOrder.StatusPaid && r.Amount > 0m && r.CreateTime.ToLocalTime().Date == today)
-            .Sum(r => r.RealAmount));
+        var effectiveOrders = orders.Where(o => IsEffective(o.Status)).ToList();
 
-        var last7 = BuildDailyPoints(start7, today, orders, recharges);
-        var recent = orders
-            .OrderByDescending(o => o.PaymentTime)
-            .Take(8)
-            .Select(o => new DashboardRecentOrderDto(
-                o.OrderNo, o.MemberName, o.FinalSalesAmount, FormatOrderStatus(o.Status), o.PaymentTime))
+        // 4 个周期 KPI + 环比涨跌幅
+        var todayOrders = effectiveOrders.Where(o => o.PaymentTime.ToLocalTime().Date == today).ToList();
+        var prev7Orders = effectiveOrders.Where(o =>
+        {
+            var d = o.PaymentTime.ToLocalTime().Date;
+            return d >= today.AddDays(-7) && d < today;
+        }).ToList();
+        var todayKpi = BuildPeriodKpi(todayOrders, prev7Orders, divisor: 7m);
+
+        var monthOrders = effectiveOrders.Where(o => o.PaymentTime.ToLocalTime().Date >= monthStart && o.PaymentTime.ToLocalTime().Date <= today).ToList();
+        var prevMonthOrders = effectiveOrders.Where(o => o.PaymentTime.ToLocalTime().Date >= prevMonthStart && o.PaymentTime.ToLocalTime().Date <= prevMonthEnd).ToList();
+        var monthKpi = BuildPeriodKpi(monthOrders, prevMonthOrders, divisor: 1m);
+
+        var yearOrders = effectiveOrders.Where(o => o.PaymentTime.ToLocalTime().Date >= yearStart && o.PaymentTime.ToLocalTime().Date <= today).ToList();
+        var prevYearOrders = effectiveOrders.Where(o => o.PaymentTime.ToLocalTime().Date >= prevYearStart && o.PaymentTime.ToLocalTime().Date <= prevYearEnd).ToList();
+        var yearKpi = BuildPeriodKpi(yearOrders, prevYearOrders, divisor: 1m);
+
+        var totalKpi = BuildPeriodKpi(effectiveOrders, null, divisor: 1m);
+
+        // 智能经营诊断（基于今日 vs 过去 7 日均值）
+        var alerts = new List<DashboardAlertDto>();
+        var avg7Sales = prev7Orders.Count > 0 ? PosMath.RoundHalfUp(prev7Orders.Sum(o => o.FinalSalesAmount) / 7m) : 0m;
+        if (avg7Sales > 0m && todayKpi.SaleCount < avg7Sales * 0.7m)
+        {
+            alerts.Add(new DashboardAlertDto("warning", "今日营收低于近7日均值", $"今日实收 ¥{todayKpi.SaleCount:N2}，低于近7日日均（¥{avg7Sales:N2}）超 30%，建议关注客流或开展满减活动。"));
+        }
+        else if (avg7Sales > 0m && todayKpi.SaleCount >= avg7Sales * 1.2m)
+        {
+            alerts.Add(new DashboardAlertDto("success", "今日营收表现亮眼", $"今日实收 ¥{todayKpi.SaleCount:N2}，超出近7日日均（¥{avg7Sales:N2}）20% 以上。"));
+        }
+
+        var lowStockCount = products.Count(p => !p.IsCombo && p.Stock <= 5m);
+        if (lowStockCount > 0)
+        {
+            alerts.Add(new DashboardAlertDto("info", "低库存补货提醒", $"当前有 {lowStockCount} 款商品库存 ≤ 5 件，可在「周转预警中心」查看补货建议。"));
+        }
+
+        // 动态趋势序列
+        List<DailyFinancePointDto> trendSeries = range switch
+        {
+            "month" => BuildDailyPoints(monthStart, today, orders, pays, recharges),
+            "year" => BuildMonthlyPoints(today.Year, orders, recharges),
+            "total" => BuildRecentMonthsPoints(today, 12, orders, recharges),
+            _ => BuildDailyPoints(today.AddDays(-6), today, orders, pays, recharges)
+        };
+
+        // 品牌销售额（折前，按所选时间范围过滤）
+        var rangeOrderNos = (range switch
+        {
+            "month" => monthOrders,
+            "year" => yearOrders,
+            "total" => effectiveOrders,
+            _ => todayOrders
+        }).Select(o => o.OrderNo).ToHashSet(StringComparer.Ordinal);
+
+        var prodMap = products.ToDictionary(p => p.Id);
+        var brandSalesRaw = items
+            .Where(i => rangeOrderNos.Contains(i.OrderNo))
+            .Where(i => !prodMap.TryGetValue(i.GoodsId, out var p) || !p.IsCombo)
+            .Select(i =>
+            {
+                var netQty = Math.Max(0m, i.Quantity - i.ReturnQuantity);
+                var bId = i.BrandId ?? (prodMap.TryGetValue(i.GoodsId, out var p) ? p.BrandId : null);
+                var bName = bId.HasValue && brands.TryGetValue(bId.Value, out var bn) ? bn : null;
+                return (BrandName: bName, Amount: PosMath.RoundHalfUp(i.GoodsPrice * netQty));
+            })
+            .Where(x => !string.IsNullOrWhiteSpace(x.BrandName) && x.Amount > 0m)
+            .GroupBy(x => x.BrandName!)
+            .Select(g => (Name: g.Key, Amount: PosMath.RoundHalfUp(g.Sum(x => x.Amount))))
+            .OrderByDescending(x => x.Amount)
+            .ToList();
+
+        var totalBrandAmt = brandSalesRaw.Sum(x => x.Amount);
+        var brandSales = brandSalesRaw
+            .Select(x => new BrandSalesSliceDto(x.Name, x.Amount, totalBrandAmt > 0m ? PosMath.RoundHalfUp(x.Amount / totalBrandAmt * 100m, 1) : 0m))
+            .ToList();
+
+        // 品牌高等级会员分布矩阵（按品牌 × 会员等级统计人数，1:1 对齐旧版 memberBarChart）
+        var matrix = memberBrandLevels
+            .Where(x => activeMemberIds.Contains(x.MemberId))
+            .Where(x => !string.Equals(x.LevelCode, "MEMBER", StringComparison.OrdinalIgnoreCase))
+            .Select(x =>
+            {
+                var bName = long.TryParse(x.Brand, out var bid) && brands.TryGetValue(bid, out var bn) ? bn : x.Brand;
+                var lName = levels.TryGetValue(x.LevelCode, out var ln) ? ln : x.LevelCode;
+                return (BrandName: bName, x.LevelCode, LevelName: lName);
+            })
+            .GroupBy(x => new { x.BrandName, x.LevelCode, x.LevelName })
+            .Select(g => new BrandMemberLevelCountDto(g.Key.BrandName, g.Key.LevelCode, g.Key.LevelName, g.Count()))
+            .OrderBy(x => x.BrandName)
+            .ThenByDescending(x => x.MemberCount)
             .ToList();
 
         return new DashboardSummaryDto(
-            todaySales, todayProfit, todayEffective.Count, todayRecharge,
-            totalLiability, activeMembers.Count, last7, recent);
+            range, todayKpi, monthKpi, yearKpi, totalKpi,
+            inventoryValue, activeMembers.Count, alerts, trendSeries, brandSales, matrix);
     }
 
-    // ==================== 2. 今日财务大屏（资金瀑布等式） ====================
+    // ==================== 2. 今日财务大屏（资金瀑布等式 + 近 7 日 5 线趋势） ====================
 
     public async Task<FinanceTodayDto> GetFinanceTodayAsync(DateTime dateLocal, CancellationToken ct = default)
     {
@@ -69,7 +163,6 @@ public sealed class FinanceAnalyticsService
         var dayEffective = dayOrders.Where(o => IsEffective(o.Status)).ToList();
         var dayEffectiveNos = dayEffective.Select(o => o.OrderNo).ToHashSet(StringComparer.Ordinal);
 
-        // 资金瀑布等式：吊牌应收 - 会员券核销 - 店铺免券让利 - 满减活动 - 整单手工优惠 = 实付总计 - 退款冲回 = 最终净收
         var totalAmount = PosMath.RoundHalfUp(dayOrders.Sum(o => o.TotalAmount));
         var actualCouponDeduct = PosMath.RoundHalfUp(dayEffective.Sum(o => o.ActualCouponDeduct));
         var waivedCoupon = PosMath.RoundHalfUp(dayEffective.Sum(o => o.WaivedCouponAmount));
@@ -82,7 +175,7 @@ public sealed class FinanceAnalyticsService
         var grossProfit = PosMath.RoundHalfUp(netIncome - costAmount);
 
         var dayPays = pays.Where(p => dayEffectiveNos.Contains(p.OrderNo)).ToList();
-        var externalSales = dayPays.Where(p => !string.Equals(p.PayMethodCode, "BALANCE", StringComparison.OrdinalIgnoreCase)).Sum(p => p.PayAmount);
+        var externalSales = dayPays.Where(p => !IsCode(p.PayMethodCode, "BALANCE")).Sum(p => p.PayAmount);
         var dayRechargeCash = recharges
             .Where(r => r.Status == RechargeOrder.StatusPaid && r.Amount > 0m && r.CreateTime.ToLocalTime().Date == day)
             .Sum(r => r.RealAmount);
@@ -90,7 +183,7 @@ public sealed class FinanceAnalyticsService
         var totalDebt = PosMath.RoundHalfUp(members.Where(m => !m.Deleted).Sum(m => m.Balance));
 
         var breakdown = BuildPayChannelBreakdown(dayPays, dayRechargeCash);
-        var last7 = BuildDailyPoints(day.AddDays(-6), day, orders, recharges);
+        var last7 = BuildDailyPoints(day.AddDays(-6), day, orders, pays, recharges);
 
         return new FinanceTodayDto(
             day, totalAmount, actualCouponDeduct, waivedCoupon, voucherAmount, manualDiscount,
@@ -116,14 +209,8 @@ public sealed class FinanceAnalyticsService
 
         var shiftOrders = orders
             .Where(o => o.Status != SalesOrder.StatusClosed)
-            .Where(o =>
-            {
-                var t = o.PaymentTime.ToLocalTime();
-                return t >= shiftStartLocal && t <= endLocal;
-            })
-            .Where(o => filterCashier is null ||
-                        (!string.IsNullOrWhiteSpace(o.CreateBy) &&
-                         o.CreateBy.Contains(filterCashier, StringComparison.OrdinalIgnoreCase)))
+            .Where(o => { var t = o.PaymentTime.ToLocalTime(); return t >= shiftStartLocal && t <= endLocal; })
+            .Where(o => filterCashier is null || (!string.IsNullOrWhiteSpace(o.CreateBy) && o.CreateBy.Contains(filterCashier, StringComparison.OrdinalIgnoreCase)))
             .ToList();
 
         var shiftOrderNos = shiftOrders.Select(o => o.OrderNo).ToHashSet(StringComparer.Ordinal);
@@ -164,7 +251,7 @@ public sealed class FinanceAnalyticsService
             memberCouponPay, voucherCount, voucherDiscount, waivedCoupon, manualDiscount);
     }
 
-    // ==================== 4. 商品毛利排行（原利润暴击榜） ====================
+    // ==================== 4. 商品毛利排行 ====================
 
     public async Task<List<ProfitRankingItemDto>> GetProfitRankingAsync(DateTime startDateLocal, DateTime endDateLocal, CancellationToken ct = default)
     {
@@ -242,15 +329,11 @@ public sealed class FinanceAnalyticsService
         }
 
         var anomalyCount = rows.Count(x => x.IsAnomaly);
-        if (anomalyOnly)
-        {
-            rows = rows.Where(x => x.IsAnomaly).ToList();
-        }
+        if (anomalyOnly) rows = rows.Where(x => x.IsAnomaly).ToList();
 
         var safePage = Math.Max(1, page);
         var safeSize = Math.Clamp(pageSize, 10, 200);
-        var paged = rows.Skip((safePage - 1) * safeSize).Take(safeSize).ToList();
-        return new GrossMarginAuditPageDto(rows.Count, anomalyCount, paged);
+        return new GrossMarginAuditPageDto(rows.Count, anomalyCount, rows.Skip((safePage - 1) * safeSize).Take(safeSize).ToList());
     }
 
     // ==================== 6. 支付渠道占比分析 ====================
@@ -285,7 +368,7 @@ public sealed class FinanceAnalyticsService
         }
 
         var total = PosMath.RoundHalfUp(channels.Sum(c => c.Amount));
-        var daily = BuildDailyPoints(startDay, endDay, orders, recharges);
+        var daily = BuildDailyPoints(startDay, endDay, orders, pays, recharges);
         return new PayChannelAnalysisDto(startDay, endDay, total, channels, daily);
     }
 
@@ -328,8 +411,7 @@ public sealed class FinanceAnalyticsService
         var cashierRisks = orders
             .GroupBy(o => string.IsNullOrWhiteSpace(o.CreateBy) ? "未知" : o.CreateBy!)
             .Select(g => new CashierRiskItemDto(
-                g.Key,
-                g.Count(),
+                g.Key, g.Count(),
                 g.Count(o => o.Status is SalesOrder.StatusRefunded or SalesOrder.StatusPartialRefunded or SalesOrder.StatusReturn),
                 PosMath.RoundHalfUp(g.Sum(o => o.ManualDiscountAmount)),
                 PosMath.RoundHalfUp(g.Where(o => IsEffective(o.Status) && o.FinalSalesAmount < o.CostAmount).Sum(o => o.CostAmount - o.FinalSalesAmount))))
@@ -337,12 +419,10 @@ public sealed class FinanceAnalyticsService
             .ThenByDescending(x => x.RefundCount)
             .ToList();
 
-        return new RiskRadarDto(
-            startDay, endDay, abnormal.Count, totalLoss, totalManual, totalRefundCount,
-            cashierRisks, abnormal.OrderByDescending(x => x.PaymentTime).ToList());
+        return new RiskRadarDto(startDay, endDay, abnormal.Count, totalLoss, totalManual, totalRefundCount, cashierRisks, abnormal.OrderByDescending(x => x.PaymentTime).ToList());
     }
 
-    // ==================== 8. 销售大盘 ====================
+    // ==================== 8. 销售大盘（1:1 含出库总件数 + 会员 vs 散客双图） ====================
 
     public async Task<SalesOverviewDto> GetSalesOverviewAsync(DateTime startDateLocal, DateTime endDateLocal, CancellationToken ct = default)
     {
@@ -351,21 +431,42 @@ public sealed class FinanceAnalyticsService
 
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
         var orders = await db.ListSalesOrdersAsync(ct);
+        var items = await db.ListSalesOrderItemsAsync(ct);
+        var pays = await db.ListSalesOrderPaysAsync(ct);
         var recharges = await db.ListRechargeOrdersAsync(ct);
 
         var effective = orders
             .Where(o => IsEffective(o.Status))
             .Where(o => { var d = o.PaymentTime.ToLocalTime().Date; return d >= startDay && d <= endDay; })
             .ToList();
+        var effectiveNos = effective.Select(o => o.OrderNo).ToHashSet(StringComparer.Ordinal);
 
         var netSales = PosMath.RoundHalfUp(effective.Sum(o => o.FinalSalesAmount));
         var cost = PosMath.RoundHalfUp(effective.Sum(o => o.CostAmount));
         var profit = PosMath.RoundHalfUp(netSales - cost);
         var avgTicket = effective.Count > 0 ? PosMath.RoundHalfUp(netSales / effective.Count) : 0m;
         var margin = netSales > 0m ? PosMath.RoundHalfUp(profit / netSales * 100m, 1) : 0m;
-        var series = BuildDailyPoints(startDay, endDay, orders, recharges);
+        var totalGoodsCount = PosMath.RoundHalfUp(items.Where(i => effectiveNos.Contains(i.OrderNo)).Sum(i => Math.Max(0m, i.Quantity - i.ReturnQuantity)), PosMath.QuantityScale);
 
-        return new SalesOverviewDto(startDay, endDay, netSales, profit, effective.Count, avgTicket, margin, series);
+        var series = BuildDailyPoints(startDay, endDay, orders, pays, recharges);
+
+        // 会员 vs 散客 经营质量拆解（按日）
+        var byDay = effective.GroupBy(o => o.PaymentTime.ToLocalTime().Date).ToDictionary(g => g.Key, g => g.ToList());
+        var mvg = new List<MemberVsGuestPointDto>();
+        for (var d = startDay; d <= endDay; d = d.AddDays(1))
+        {
+            byDay.TryGetValue(d, out var dayOrds);
+            dayOrds ??= [];
+            var mOrds = dayOrds.Where(o => o.MemberId > 0).ToList();
+            var gOrds = dayOrds.Where(o => o.MemberId <= 0).ToList();
+            var mSales = PosMath.RoundHalfUp(mOrds.Sum(o => o.FinalSalesAmount));
+            var gSales = PosMath.RoundHalfUp(gOrds.Sum(o => o.FinalSalesAmount));
+            var mAsp = mOrds.Count > 0 ? PosMath.RoundHalfUp(mSales / mOrds.Count) : 0m;
+            var gAsp = gOrds.Count > 0 ? PosMath.RoundHalfUp(gSales / gOrds.Count) : 0m;
+            mvg.Add(new MemberVsGuestPointDto(d.ToString("MM-dd"), mSales, gSales, mAsp, gAsp));
+        }
+
+        return new SalesOverviewDto(startDay, endDay, netSales, profit, effective.Count, avgTicket, totalGoodsCount, margin, series, mvg);
     }
 
     // ==================== 9. 经营业绩汇总报表（日/周/月） ====================
@@ -406,19 +507,19 @@ public sealed class FinanceAnalyticsService
         return new PerformanceReportDto(dim, startDay, endDay, rows, totOrders, totRecv, totNet, totCost, totProfit, overallMargin);
     }
 
-    // ==================== 10. 客流价值分析（0-23 时段） ====================
+    // ==================== 10. 客流时段分析（1:1 28天采样日均 + 建议空闲窗口） ====================
 
     public async Task<List<TrafficBucketDto>> GetTrafficAnalysisAsync(int? dayOfWeekIso = null, CancellationToken ct = default)
     {
+        var windowStart = DateTime.Today.AddDays(-27);
+        var filterDow = dayOfWeekIso.HasValue && dayOfWeekIso.Value is >= 1 and <= 7 ? dayOfWeekIso.Value : (int?)null;
+        var sampleDays = filterDow.HasValue ? 4m : 28m;
+
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
         var effective = (await db.ListSalesOrdersAsync(ct))
             .Where(o => IsEffective(o.Status))
-            .Where(o =>
-            {
-                if (!dayOfWeekIso.HasValue || dayOfWeekIso.Value is < 1 or > 7) return true;
-                var dow = ToIsoDayOfWeek(o.PaymentTime.ToLocalTime().DayOfWeek);
-                return dow == dayOfWeekIso.Value;
-            })
+            .Where(o => o.PaymentTime.ToLocalTime().Date >= windowStart)
+            .Where(o => !filterDow.HasValue || ToIsoDayOfWeek(o.PaymentTime.ToLocalTime().DayOfWeek) == filterDow.Value)
             .ToList();
 
         var grouped = effective
@@ -429,14 +530,18 @@ public sealed class FinanceAnalyticsService
         for (var h = 0; h < 24; h++)
         {
             grouped.TryGetValue(h, out var v);
-            var avg = v.Count > 0 ? PosMath.RoundHalfUp(v.Amount / v.Count) : 0m;
-            result.Add(new TrafficBucketDto(h, $"{h:D2}:00", v.Count, v.Amount, avg));
+            var avgCount = PosMath.RoundHalfUp(v.Count / sampleDays, 2);
+            var avgAmount = PosMath.RoundHalfUp(v.Amount / sampleDays, 2);
+            var avgTicket = v.Count > 0 ? PosMath.RoundHalfUp(v.Amount / v.Count) : 0m;
+            // 1:1 旧版安全空闲窗口径：营业时间 09-21 点中，平均产出 < 50 元且平均单量 < 1 单
+            var suggestion = (h is >= 9 and <= 21 && avgAmount < 50m && avgCount < 1m) ? "OUT" : "STAY";
+            result.Add(new TrafficBucketDto(h, $"{h:D2}:00", v.Count, v.Amount, avgCount, avgAmount, avgTicket, sampleDays, suggestion));
         }
 
         return result;
     }
 
-    // ==================== 11. 潮汐趋势分析（周 1-7 / 月 1-31） ====================
+    // ==================== 11. 潮汐趋势分析（1:1 日均单量 + 日均产出 + 历史周期推算） ====================
 
     public async Task<TideAnalysisDto> GetTideAnalysisAsync(CancellationToken ct = default)
     {
@@ -444,6 +549,17 @@ public sealed class FinanceAnalyticsService
         var effective = (await db.ListSalesOrdersAsync(ct))
             .Where(o => IsEffective(o.Status))
             .ToList();
+
+        decimal spanDays = 1m;
+        if (effective.Count > 0)
+        {
+            var minDay = effective.Min(o => o.PaymentTime.ToLocalTime().Date);
+            var maxDay = effective.Max(o => o.PaymentTime.ToLocalTime().Date);
+            spanDays = Math.Max(1m, (decimal)(maxDay - minDay).TotalDays + 1m);
+        }
+
+        var weekCycles = Math.Max(1m, PosMath.RoundHalfUp(spanDays / 7m, 1));
+        var monthCycles = Math.Max(1m, PosMath.RoundHalfUp(spanDays / 30m, 1));
 
         var weekNames = new[] { "", "周一", "周二", "周三", "周四", "周五", "周六", "周日" };
         var byWeek = effective
@@ -453,8 +569,10 @@ public sealed class FinanceAnalyticsService
         var weekly = Enumerable.Range(1, 7).Select(d =>
         {
             byWeek.TryGetValue(d, out var v);
-            var avg = v.Count > 0 ? PosMath.RoundHalfUp(v.Amount / v.Count) : 0m;
-            return new TrafficBucketDto(d, weekNames[d], v.Count, v.Amount, avg);
+            var avgCount = PosMath.RoundHalfUp(v.Count / weekCycles, 2);
+            var avgAmt = PosMath.RoundHalfUp(v.Amount / weekCycles, 2);
+            var avgTicket = v.Count > 0 ? PosMath.RoundHalfUp(v.Amount / v.Count) : 0m;
+            return new TrafficBucketDto(d, weekNames[d], v.Count, v.Amount, avgCount, avgAmt, avgTicket, weekCycles, "STAY");
         }).ToList();
 
         var byDayOfMonth = effective
@@ -464,16 +582,49 @@ public sealed class FinanceAnalyticsService
         var monthly = Enumerable.Range(1, 31).Select(d =>
         {
             byDayOfMonth.TryGetValue(d, out var v);
-            var avg = v.Count > 0 ? PosMath.RoundHalfUp(v.Amount / v.Count) : 0m;
-            return new TrafficBucketDto(d, $"{d}日", v.Count, v.Amount, avg);
+            var avgCount = PosMath.RoundHalfUp(v.Count / monthCycles, 2);
+            var avgAmt = PosMath.RoundHalfUp(v.Amount / monthCycles, 2);
+            var avgTicket = v.Count > 0 ? PosMath.RoundHalfUp(v.Amount / v.Count) : 0m;
+            return new TrafficBucketDto(d, $"{d}日", v.Count, v.Amount, avgCount, avgAmt, avgTicket, monthCycles, "STAY");
         }).ToList();
 
-        return new TideAnalysisDto(weekly, monthly);
+        return new TideAnalysisDto(weekCycles, monthCycles, weekly, monthly);
     }
 
     // ==================== 内部辅助 ====================
 
-    private static List<DailyFinancePointDto> BuildDailyPoints(DateTime startDay, DateTime endDay, List<SalesOrder> orders, List<RechargeOrder> recharges)
+    private static DashboardPeriodKpiDto BuildPeriodKpi(List<SalesOrder> current, List<SalesOrder>? baseline, decimal divisor)
+    {
+        var sales = PosMath.RoundHalfUp(current.Sum(o => o.FinalSalesAmount));
+        var profit = PosMath.RoundHalfUp(sales - current.Sum(o => o.CostAmount));
+        var orders = current.Count;
+        var aov = orders > 0 ? PosMath.RoundHalfUp(sales / orders) : 0m;
+
+        if (baseline is null)
+        {
+            return new DashboardPeriodKpiDto(sales, profit, aov, orders, null, null, null, null);
+        }
+
+        var bSales = baseline.Sum(o => o.FinalSalesAmount) / divisor;
+        var bProfit = (baseline.Sum(o => o.FinalSalesAmount) - baseline.Sum(o => o.CostAmount)) / divisor;
+        var bOrders = baseline.Count / divisor;
+        var bAov = baseline.Count > 0 ? baseline.Sum(o => o.FinalSalesAmount) / baseline.Count : 0m;
+
+        return new DashboardPeriodKpiDto(
+            sales, profit, aov, orders,
+            CalcTrendPercent(sales, bSales),
+            CalcTrendPercent(profit, bProfit),
+            CalcTrendPercent(aov, bAov),
+            CalcTrendPercent(orders, bOrders));
+    }
+
+    private static decimal? CalcTrendPercent(decimal current, decimal baseline)
+    {
+        if (baseline <= 0m) return null;
+        return PosMath.RoundHalfUp((current - baseline) / baseline * 100m, 1);
+    }
+
+    private static List<DailyFinancePointDto> BuildDailyPoints(DateTime startDay, DateTime endDay, List<SalesOrder> orders, List<SalesOrderPay> pays, List<RechargeOrder> recharges)
     {
         var days = new List<DateTime>();
         for (var d = startDay; d <= endDay; d = d.AddDays(1)) days.Add(d);
@@ -482,6 +633,8 @@ public sealed class FinanceAnalyticsService
             .Where(o => { var d = o.PaymentTime.ToLocalTime().Date; return d >= startDay && d <= endDay; })
             .GroupBy(o => o.PaymentTime.ToLocalTime().Date)
             .ToDictionary(g => g.Key, g => g.ToList());
+
+        var paysByOrder = pays.GroupBy(p => p.OrderNo, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
 
         var rechargeByDay = recharges
             .Where(r => r.Status == RechargeOrder.StatusPaid && r.Amount > 0m)
@@ -499,7 +652,39 @@ public sealed class FinanceAnalyticsService
             var payAmt = PosMath.RoundHalfUp(dayOrds.Where(o => o.Status != SalesOrder.StatusClosed).Sum(o => o.PayAmount));
             var refund = PosMath.RoundHalfUp(Math.Max(0m, payAmt - netSales));
             rechargeByDay.TryGetValue(d, out var rec);
-            return new DailyFinancePointDto(d.ToString("MM-dd"), netSales, PosMath.RoundHalfUp(netSales - cost), rec, refund, eff.Count);
+
+            var dayPays = eff.SelectMany(o => paysByOrder.TryGetValue(o.OrderNo, out var list) ? list : []).ToList();
+            var scanPay = PosMath.RoundHalfUp(dayPays.Where(p => IsCode(p.PayMethodCode, "AGGREGATE")).Sum(p => p.PayAmount));
+            var cashPay = PosMath.RoundHalfUp(dayPays.Where(p => IsCode(p.PayMethodCode, "CASH")).Sum(p => p.PayAmount));
+            var totalInflow = PosMath.RoundHalfUp(scanPay + cashPay + rec);
+
+            return new DailyFinancePointDto(d.ToString("MM-dd"), netSales, PosMath.RoundHalfUp(netSales - cost), rec, refund, eff.Count, scanPay, cashPay, totalInflow);
+        }).ToList();
+    }
+
+    private static List<DailyFinancePointDto> BuildMonthlyPoints(int year, List<SalesOrder> orders, List<RechargeOrder> recharges)
+    {
+        return Enumerable.Range(1, 12).Select(m =>
+        {
+            var eff = orders.Where(o => IsEffective(o.Status) && o.PaymentTime.ToLocalTime().Year == year && o.PaymentTime.ToLocalTime().Month == m).ToList();
+            var net = PosMath.RoundHalfUp(eff.Sum(o => o.FinalSalesAmount));
+            var cost = PosMath.RoundHalfUp(eff.Sum(o => o.CostAmount));
+            var rec = PosMath.RoundHalfUp(recharges.Where(r => r.Status == RechargeOrder.StatusPaid && r.Amount > 0m && r.CreateTime.ToLocalTime().Year == year && r.CreateTime.ToLocalTime().Month == m).Sum(r => r.RealAmount));
+            return new DailyFinancePointDto($"{m:D2}月", net, PosMath.RoundHalfUp(net - cost), rec, 0m, eff.Count);
+        }).ToList();
+    }
+
+    private static List<DailyFinancePointDto> BuildRecentMonthsPoints(DateTime today, int count, List<SalesOrder> orders, List<RechargeOrder> recharges)
+    {
+        var anchor = new DateTime(today.Year, today.Month, 1).AddMonths(-(count - 1));
+        return Enumerable.Range(0, count).Select(i =>
+        {
+            var mStart = anchor.AddMonths(i);
+            var eff = orders.Where(o => IsEffective(o.Status) && o.PaymentTime.ToLocalTime().Year == mStart.Year && o.PaymentTime.ToLocalTime().Month == mStart.Month).ToList();
+            var net = PosMath.RoundHalfUp(eff.Sum(o => o.FinalSalesAmount));
+            var cost = PosMath.RoundHalfUp(eff.Sum(o => o.CostAmount));
+            var rec = PosMath.RoundHalfUp(recharges.Where(r => r.Status == RechargeOrder.StatusPaid && r.Amount > 0m && r.CreateTime.ToLocalTime().Year == mStart.Year && r.CreateTime.ToLocalTime().Month == mStart.Month).Sum(r => r.RealAmount));
+            return new DailyFinancePointDto(mStart.ToString("yy-MM"), net, PosMath.RoundHalfUp(net - cost), rec, 0m, eff.Count);
         }).ToList();
     }
 
@@ -539,15 +724,6 @@ public sealed class FinanceAnalyticsService
     private static int ToIsoDayOfWeek(DayOfWeek dow) => dow == DayOfWeek.Sunday ? 7 : (int)dow;
     private static bool IsEffective(string? s) => (s ?? "").Trim().ToUpperInvariant() is SalesOrder.StatusPaid or SalesOrder.StatusPartialRefunded;
     private static bool IsCode(string? a, string b) => string.Equals(a?.Trim(), b, StringComparison.OrdinalIgnoreCase);
-
-    private static string FormatOrderStatus(string? s) => (s ?? "").Trim().ToUpperInvariant() switch
-    {
-        SalesOrder.StatusPaid => "已支付",
-        SalesOrder.StatusPartialRefunded => "部分退款",
-        SalesOrder.StatusRefunded or SalesOrder.StatusReturn => "已退款",
-        SalesOrder.StatusClosed => "已关闭",
-        _ => s ?? string.Empty
-    };
 
     private static string ResolvePayTagName(string tag) => tag.ToUpperInvariant() switch
     {

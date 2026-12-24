@@ -3,91 +3,182 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
     <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
-        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="14,10" Margin="0,0,0,10">
-            <DockPanel LastChildFill="False">
-                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
-                    <TextBlock Text="门店经营总览仪表盘" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
-                    <TextBlock x:Name="DateHintText" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" />
-                </StackPanel>
-                <Button DockPanel.Dock="Right" Content="刷新" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
-            </DockPanel>
-        </Border>
-
-        <UniformGrid Grid.Row="1" Columns="5" Margin="0,0,0,10">
-            <Border Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,8,0">
-                <StackPanel>
-                    <TextBlock Text="今日净销售额" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
-                    <TextBlock x:Name="KpiTodaySales" Text="¥0.00" FontSize="20" FontWeight="Bold" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,4,0,0" />
-                </StackPanel>
-            </Border>
-            <Border Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,8,0">
-                <StackPanel>
-                    <TextBlock Text="今日毛利额" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
-                    <TextBlock x:Name="KpiTodayProfit" Text="¥0.00" FontSize="20" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0" />
-                </StackPanel>
-            </Border>
-            <Border Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,8,0">
-                <StackPanel>
-                    <TextBlock Text="今日有效单数" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
-                    <TextBlock x:Name="KpiTodayOrders" Text="0 单" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0" />
-                </StackPanel>
-            </Border>
-            <Border Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,8,0">
-                <StackPanel>
-                    <TextBlock Text="今日充值实收" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
-                    <TextBlock x:Name="KpiTodayRecharge" Text="¥0.00" FontSize="20" FontWeight="Bold" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0" />
-                </StackPanel>
-            </Border>
-            <Border Style="{StaticResource SurfaceCard}" Padding="14,12">
-                <StackPanel>
-                    <TextBlock Text="会员储值余额负债" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
-                    <TextBlock x:Name="KpiLiability" Text="¥0.00" FontSize="20" FontWeight="Bold" Foreground="{StaticResource BrandSecondaryBrush}" Margin="0,4,0,0" />
-                </StackPanel>
-            </Border>
-        </UniformGrid>
-
-        <Grid Grid.Row="2">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="7*" />
-                <ColumnDefinition Width="5*" />
-            </Grid.ColumnDefinitions>
-
-            <Border Grid.Column="0" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,10,0">
-                <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" LastChildFill="False">
-                        <TextBlock DockPanel.Dock="Left" Text="近 7 日销售额与毛利趋势" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,0,8">
+                <!-- 顶部标题 + 四周期切换 -->
+                <Border Style="{StaticResource SurfaceCard}" Padding="14,10" Margin="0,0,0,10">
+                    <DockPanel LastChildFill="False">
+                        <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                            <TextBlock Text="门店经营总览仪表盘" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                            <TextBlock x:Name="DateHintText" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                        </StackPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Width="10" Height="10" CornerRadius="5" Background="{StaticResource BrandPrimaryBrush}" Margin="0,0,4,0" />
-                            <TextBlock Text="净销售额" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,10,0" />
-                            <Border Width="10" Height="10" CornerRadius="5" Background="{StaticResource SuccessBrush}" Margin="0,0,4,0" />
-                            <TextBlock Text="毛利额" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <Button x:Name="BtnToday" Content="今日" Style="{StaticResource SoftPrimaryButton}" Height="32" Padding="12,0" Margin="0,0,6,0" Click="OnRangeClick" Tag="today" />
+                            <Button x:Name="BtnMonth" Content="本月" Style="{StaticResource OutlineButton}" Height="32" Padding="12,0" Margin="0,0,6,0" Click="OnRangeClick" Tag="month" />
+                            <Button x:Name="BtnYear" Content="本年" Style="{StaticResource OutlineButton}" Height="32" Padding="12,0" Margin="0,0,6,0" Click="OnRangeClick" Tag="year" />
+                            <Button x:Name="BtnTotal" Content="总计" Style="{StaticResource OutlineButton}" Height="32" Padding="12,0" Margin="0,0,12,0" Click="OnRangeClick" Tag="total" />
+                            <Button Content="刷新" Style="{StaticResource OutlineButton}" Height="32" Padding="12,0" Click="OnRefreshClick" />
                         </StackPanel>
                     </DockPanel>
-                    <Canvas x:Name="TrendCanvas" Background="White" SizeChanged="OnChartSizeChanged" ClipToBounds="True" />
-                </DockPanel>
-            </Border>
+                </Border>
 
-            <Border Grid.Column="1" Style="{StaticResource SurfaceCard}" Padding="14,12">
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="最近交易单据" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                    <DataGrid x:Name="RecentOrdersGrid" Style="{StaticResource AppDataGrid}" BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="订单号" Binding="{Binding OrderNo}" Width="*" MinWidth="135" />
-                            <DataGridTextColumn Header="会员" Binding="{Binding MemberName}" Width="75" />
-                            <DataGridTextColumn Header="净收" Binding="{Binding FinalSalesAmount, StringFormat=¥{0:N2}}" Width="85" />
-                            <DataGridTextColumn Header="状态" Binding="{Binding StatusText}" Width="68" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </DockPanel>
-            </Border>
-        </Grid>
+                <!-- 智能经营诊断预警条 -->
+                <ItemsControl x:Name="AlertsList" Margin="0,0,0,8" Visibility="Collapsed">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{Binding BackgroundBrush}" BorderBrush="{Binding BorderBrush}" BorderThickness="1"
+                                    CornerRadius="6" Padding="12,8" Margin="0,0,0,6">
+                                <DockPanel LastChildFill="False">
+                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"
+                                               Foreground="{Binding ForegroundBrush}" Margin="0,0,12,0" VerticalAlignment="Center" />
+                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Description}" FontSize="12"
+                                               Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
 
-        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="3" />
+                <!-- 核心 KPI 指标卡（4 张主卡 + 总计视角附带库存成本货值卡） -->
+                <UniformGrid x:Name="KpiGrid" Rows="1" Margin="0,0,0,10">
+                    <Border Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock x:Name="LblSales" Text="今日实收营业额" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="KpiSales" Text="¥0.00" FontSize="22" FontWeight="Bold" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,4,0,4" />
+                            <TextBlock x:Name="TrendSales" Text="—" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock x:Name="LblProfit" Text="今日净利润" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="KpiProfit" Text="¥0.00" FontSize="22" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,4" />
+                            <TextBlock x:Name="TrendProfit" Text="—" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock x:Name="LblAsp" Text="今日客单价" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="KpiAsp" Text="¥0.00" FontSize="22" FontWeight="Bold" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,4" />
+                            <TextBlock x:Name="TrendAsp" Text="—" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock x:Name="LblOrders" Text="今日交易单量" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="KpiOrders" Text="0 单" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,4" />
+                            <TextBlock x:Name="TrendOrders" Text="—" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="InventoryCard" Style="{StaticResource SurfaceCard}" Padding="14,12" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Text="当前库存总货值（成本）" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="KpiInventory" Text="¥0.00" FontSize="22" FontWeight="Bold" Foreground="{StaticResource BrandSecondaryBrush}" Margin="0,4,0,4" />
+                            <TextBlock Text="在售库存实时成本估值" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <!-- 中部：左侧趋势折线图 + 右侧品牌销售额（折前）分布 -->
+                <Grid Height="260" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="7*" />
+                        <ColumnDefinition Width="5*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,10,0">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" LastChildFill="False">
+                                <TextBlock x:Name="TrendTitleText" DockPanel.Dock="Left" Text="近 7 日销售额与净利润趋势" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border Width="10" Height="10" CornerRadius="5" Background="{StaticResource BrandPrimaryBrush}" Margin="0,0,4,0" />
+                                    <TextBlock Text="实收营业额" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,10,0" />
+                                    <Border Width="10" Height="10" CornerRadius="5" Background="{StaticResource SuccessBrush}" Margin="0,0,4,0" />
+                                    <TextBlock Text="净利润" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
+                                </StackPanel>
+                            </DockPanel>
+                            <Canvas x:Name="TrendCanvas" Background="White" SizeChanged="OnChartSizeChanged" ClipToBounds="True" />
+                        </DockPanel>
+                    </Border>
+
+                    <Border Grid.Column="1" Style="{StaticResource SurfaceCard}" Padding="14,12">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="品牌销售额（折前）分布" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,10" />
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
+                                    <TextBlock x:Name="BrandSalesEmptyText" Text="当前周期暂无品牌销售记录" FontSize="12" Foreground="{StaticResource TextMutedBrush}"
+                                               HorizontalAlignment="Center" Margin="0,48,0,0" Visibility="Collapsed" />
+                                    <ItemsControl x:Name="BrandSalesList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Margin="0,0,0,10">
+                                                    <DockPanel Margin="0,0,0,4" LastChildFill="False">
+                                                        <TextBlock DockPanel.Dock="Left" Text="{Binding BrandName}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding SummaryText}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                    </DockPanel>
+                                                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding SharePercent, Mode=OneWay}" Height="8"
+                                                                 BorderThickness="0" Background="{StaticResource AdminBackgroundBrush}" Foreground="{Binding BarBrush}" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+
+                <!-- 底部全宽：品牌高等级会员分布矩阵 -->
+                <Border Style="{StaticResource SurfaceCard}" Padding="14,12">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10" LastChildFill="False">
+                            <TextBlock DockPanel.Dock="Left" Text="品牌高等级会员分布矩阵" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                            <Border DockPanel.Dock="Right" Background="{StaticResource NavSelectedBrush}" CornerRadius="10" Padding="10,3">
+                                <TextBlock x:Name="TotalMembersBadge" Text="活跃会员总计：0 人" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" />
+                            </Border>
+                        </DockPanel>
+
+                        <TextBlock x:Name="MemberMatrixEmptyText" Text="暂无已配置的品牌会员等级分布数据" FontSize="12" Foreground="{StaticResource TextMutedBrush}"
+                                   HorizontalAlignment="Center" Margin="0,16" Visibility="Collapsed" />
+
+                        <ItemsControl x:Name="MemberMatrixList">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource AdminBackgroundBrush}" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1"
+                                            CornerRadius="8" Padding="12,10" Margin="0,0,10,10" Width="250">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,8" LastChildFill="False">
+                                                <TextBlock DockPanel.Dock="Left" Text="{Binding BrandName}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding BrandTotalText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" />
+                                            </DockPanel>
+                                            <ItemsControl ItemsSource="{Binding Levels}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Margin="0,0,0,6">
+                                                            <DockPanel Margin="0,0,0,3" LastChildFill="False">
+                                                                <TextBlock DockPanel.Dock="Left" Text="{Binding LevelDisplayName}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                                <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                                            </DockPanel>
+                                                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding SharePercent, Mode=OneWay}" Height="6"
+                                                                         BorderThickness="0" Background="White" Foreground="{Binding BarBrush}" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <controls:FeedbackBanner x:Name="FeedbackBar" />
     </Grid>
 </UserControl>

@@ -25,45 +25,71 @@
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="5*" />
                 <ColumnDefinition Width="7*" />
+                <ColumnDefinition Width="5*" />
             </Grid.ColumnDefinitions>
 
+            <!-- 左侧：按日营业额与支付趋势图（1:1 对齐旧版） -->
             <Border Grid.Column="0" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,10,0">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="营业额支付渠道构成占比" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,12" />
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ItemsControl x:Name="ChannelBarsList">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Margin="0,0,0,12">
-                                        <DockPanel Margin="0,0,0,4" LastChildFill="False">
-                                            <TextBlock DockPanel.Dock="Left" Text="{Binding ChannelName}" FontSize="13" FontWeight="SemiBold" />
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding SummaryText}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
-                                        </DockPanel>
-                                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding SharePercent, Mode=OneWay}" Height="10"
-                                                     BorderThickness="0" Background="{StaticResource AdminBackgroundBrush}" Foreground="{Binding BarBrush}" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" LastChildFill="False">
+                        <TextBlock DockPanel.Dock="Left" Text="按日营业额与支付方式趋势" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="8" Height="8" CornerRadius="4" Background="{StaticResource BrandPrimaryBrush}" Margin="0,0,4,0" />
+                            <TextBlock Text="净销售额" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,10,0" />
+                            <Border Width="8" Height="8" CornerRadius="4" Background="{StaticResource SuccessBrush}" Margin="0,0,4,0" />
+                            <TextBlock Text="聚合扫码" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,10,0" />
+                            <Border Width="8" Height="8" CornerRadius="4" Background="{StaticResource WarningBrush}" Margin="0,0,4,0" />
+                            <TextBlock Text="现金收款" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <Canvas x:Name="DailyTrendCanvas" Background="White" SizeChanged="OnChartSizeChanged" ClipToBounds="True" />
                 </DockPanel>
             </Border>
 
-            <Border Grid.Column="1" Style="{StaticResource SurfaceCard}" Padding="14,12">
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="支付渠道明细统计" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                    <DataGrid x:Name="ChannelGrid" Style="{StaticResource AppDataGrid}" BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="支付渠道" Binding="{Binding ChannelName}" Width="*" />
-                            <DataGridTextColumn Header="交易笔数" Binding="{Binding Count}" Width="90" />
-                            <DataGridTextColumn Header="金额" Binding="{Binding Amount, StringFormat=¥{0:N2}}" Width="120" />
-                            <DataGridTextColumn Header="占比" Binding="{Binding SharePercent, StringFormat={}{0:0.#}%}" Width="90" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </DockPanel>
-            </Border>
+            <!-- 右侧：渠道构成占比 + 明细统计 -->
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,0,10">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="支付渠道构成占比" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,10" />
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl x:Name="ChannelBarsList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,0,0,10">
+                                            <DockPanel Margin="0,0,0,4" LastChildFill="False">
+                                                <TextBlock DockPanel.Dock="Left" Text="{Binding ChannelName}" FontSize="13" FontWeight="SemiBold" />
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding SummaryText}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                                            </DockPanel>
+                                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding SharePercent, Mode=OneWay}" Height="8"
+                                                         BorderThickness="0" Background="{StaticResource AdminBackgroundBrush}" Foreground="{Binding BarBrush}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+
+                <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="14,12">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="支付渠道明细统计" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <DataGrid x:Name="ChannelGrid" Style="{StaticResource AppDataGrid}" BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="支付渠道" Binding="{Binding ChannelName}" Width="*" />
+                                <DataGridTextColumn Header="笔数" Binding="{Binding Count}" Width="60" />
+                                <DataGridTextColumn Header="金额" Binding="{Binding Amount, StringFormat=¥{0:N2}}" Width="100" />
+                                <DataGridTextColumn Header="占比" Binding="{Binding SharePercent, StringFormat={}{0:0.#}%}" Width="65" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </Border>
+            </Grid>
         </Grid>
 
         <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="2" />

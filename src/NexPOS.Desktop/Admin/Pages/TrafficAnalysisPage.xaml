@@ -3,53 +3,97 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
     <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="11*" />
-            <RowDefinition Height="9*" />
-        </Grid.RowDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,0,8">
+                <!-- 顶部筛选与指标切换栏 -->
+                <Border Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
+                    <DockPanel LastChildFill="False">
+                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="星期维度：" Style="{StaticResource FieldLabelText}" Margin="0,0,6,0" />
+                            <ComboBox x:Name="DayOfWeekCombo" Style="{StaticResource AppComboBox}" Width="140" Margin="0,0,12,0" SelectionChanged="OnFilterChanged">
+                                <ComboBoxItem Content="28天全盘平均" Tag="0" IsSelected="True" />
+                                <ComboBoxItem Content="周一" Tag="1" />
+                                <ComboBoxItem Content="周二" Tag="2" />
+                                <ComboBoxItem Content="周三" Tag="3" />
+                                <ComboBoxItem Content="周四" Tag="4" />
+                                <ComboBoxItem Content="周五" Tag="5" />
+                                <ComboBoxItem Content="周六" Tag="6" />
+                                <ComboBoxItem Content="周日" Tag="7" />
+                            </ComboBox>
+                            <Button x:Name="BtnAvgSales" Content="日均产出" Style="{StaticResource SoftPrimaryButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="OnMetricClick" Tag="avg_sales" />
+                            <Button x:Name="BtnAvgOrders" Content="日均单量" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="OnMetricClick" Tag="avg_orders" />
+                            <Button x:Name="BtnTotalSales" Content="累计总额" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,10,0" Click="OnMetricClick" Tag="total_sales" />
+                            <Button Content="刷新分析" Style="{StaticResource PrimaryButton}" Click="OnRefreshClick" />
+                        </StackPanel>
+                        <TextBlock x:Name="PeakHintText" DockPanel.Dock="Right" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{StaticResource BrandPrimaryBrush}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
 
-        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
-            <DockPanel LastChildFill="False">
-                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="星期筛选：" Style="{StaticResource FieldLabelText}" Margin="0,0,6,0" />
-                    <ComboBox x:Name="DayOfWeekCombo" Style="{StaticResource AppComboBox}" Width="120" Margin="0,0,8,0" SelectionChanged="OnFilterChanged">
-                        <ComboBoxItem Content="全部星期" Tag="0" IsSelected="True" />
-                        <ComboBoxItem Content="周一" Tag="1" />
-                        <ComboBoxItem Content="周二" Tag="2" />
-                        <ComboBoxItem Content="周三" Tag="3" />
-                        <ComboBoxItem Content="周四" Tag="4" />
-                        <ComboBoxItem Content="周五" Tag="5" />
-                        <ComboBoxItem Content="周六" Tag="6" />
-                        <ComboBoxItem Content="周日" Tag="7" />
-                    </ComboBox>
-                    <Button Content="刷新分析" Style="{StaticResource PrimaryButton}" Click="OnRefreshClick" />
-                </StackPanel>
-                <TextBlock x:Name="PeakHintText" DockPanel.Dock="Right" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" VerticalAlignment="Center" />
-            </DockPanel>
-        </Border>
+                <!-- 建议空闲窗口智能诊断条 -->
+                <Border x:Name="IdleWindowBanner" Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,10">
+                    <DockPanel LastChildFill="False">
+                        <TextBlock x:Name="IdleWindowTitle" DockPanel.Dock="Left" Text="排班与空闲窗口建议：" FontSize="13" FontWeight="Bold"
+                                   Foreground="{StaticResource SuccessBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="IdleWindowText" DockPanel.Dock="Left" Text="正在计算近 28 天客流规律..." FontSize="13"
+                                   Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
 
-        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,0,10">
-            <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="24 小时客流营业额分布图（00:00 ～ 23:00）" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                <Canvas x:Name="HourlyCanvas" Background="White" SizeChanged="OnChartSizeChanged" ClipToBounds="True" />
-            </DockPanel>
-        </Border>
+                <!-- 24 小时柱状图 -->
+                <Border Style="{StaticResource SurfaceCard}" Padding="14,12" Height="250" Margin="0,0,0,10">
+                    <DockPanel>
+                        <TextBlock x:Name="ChartTitleText" DockPanel.Dock="Top" Text="24 小时客流日均产出分布（00:00 ～ 23:00）" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <Canvas x:Name="HourlyCanvas" Background="White" SizeChanged="OnChartSizeChanged" ClipToBounds="True" />
+                    </DockPanel>
+                </Border>
 
-        <Border Grid.Row="2" Style="{StaticResource SurfaceCard}" Padding="14,12">
-            <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="各时段客流与客单价明细" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                <DataGrid x:Name="TrafficGrid" Style="{StaticResource AppDataGrid}" BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="时段" Binding="{Binding Label}" Width="100" />
-                        <DataGridTextColumn Header="成交笔数" Binding="{Binding OrderCount}" Width="110" />
-                        <DataGridTextColumn Header="时段营业额" Binding="{Binding SalesAmount, StringFormat=¥{0:N2}}" Width="*" />
-                        <DataGridTextColumn Header="平均客单价" Binding="{Binding AvgTicket, StringFormat=¥{0:N2}}" Width="*" />
-                    </DataGrid.Columns>
-                </DataGrid>
-            </DockPanel>
-        </Border>
+                <!-- 三张算法与阅图说明卡（1:1 对齐旧版） -->
+                <UniformGrid Columns="3" Margin="0,0,0,10">
+                    <Border Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock Text="采样算法" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,0,0,4" />
+                            <TextBlock x:Name="SampleDescText" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                                       Text="默认回溯近 28 天（完整 4 周）成交记录；按全盘平均时分母为 28 天，按单星期筛选时分母为对应 4 个工作日。" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock Text="计算逻辑" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource SuccessBrush}" Margin="0,0,0,4" />
+                            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                                       Text="日均产出 = 时段累计净额 ÷ 采样天数；日均单量 = 时段累计单数 ÷ 采样天数；营业时段（09:00–21:00）内满足日均产出 &lt; ¥50 且日均单量 &lt; 1 单标记为空闲窗口。" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SurfaceCard}" Padding="12,10">
+                        <StackPanel>
+                            <TextBlock Text="阅图指南" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,4" />
+                            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                                       Text="高峰时段建议安排核心导购值守并提前备货；建议空闲窗口可灵活安排理货、盘点或短时外出，降低人力空耗。" />
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
 
-        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="3" />
+                <!-- 各时段明细表 -->
+                <Border Style="{StaticResource SurfaceCard}" Padding="14,12">
+                    <StackPanel>
+                        <TextBlock Text="24 小时各时段日均与累计客流明细" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <DataGrid x:Name="TrafficGrid" Style="{StaticResource AppDataGrid}" MaxHeight="280" BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="时段" Binding="{Binding Label}" Width="90" />
+                                <DataGridTextColumn Header="日均产出" Binding="{Binding AvgSalesAmount, StringFormat=¥{0:N2}}" Width="*" />
+                                <DataGridTextColumn Header="日均单量" Binding="{Binding AvgOrderCount, StringFormat={}{0:0.##} 单}" Width="100" />
+                                <DataGridTextColumn Header="28天累计产出" Binding="{Binding TotalSalesAmount, StringFormat=¥{0:N2}}" Width="*" />
+                                <DataGridTextColumn Header="28天累计单数" Binding="{Binding TotalOrderCount}" Width="105" />
+                                <DataGridTextColumn Header="平均客单价" Binding="{Binding AvgTicket, StringFormat=¥{0:N2}}" Width="105" />
+                                <DataGridTextColumn Header="值守建议" Binding="{Binding SuggestionText}" Width="95" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <controls:FeedbackBanner x:Name="FeedbackBar" />
     </Grid>
 </UserControl>

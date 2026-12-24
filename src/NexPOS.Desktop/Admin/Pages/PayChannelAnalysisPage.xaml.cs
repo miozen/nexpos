@@ -11,6 +11,7 @@ public partial class PayChannelAnalysisPage : UserControl, IAdminPage
 {
     private readonly FinanceAnalyticsService _finance;
     private readonly CurrentUserSession _session;
+    private PayChannelAnalysisDto? _data;
 
     public PayChannelAnalysisPage(FinanceAnalyticsService finance, CurrentUserSession session)
     {
@@ -34,21 +35,21 @@ public partial class PayChannelAnalysisPage : UserControl, IAdminPage
         var end = EndDatePicker.SelectedDate ?? DateTime.Today;
         try
         {
-            PayChannelAnalysisDto dto;
             using (_session.BeginAdminScope())
             {
-                dto = await _finance.GetPayChannelAnalysisAsync(start, end);
+                _data = await _finance.GetPayChannelAnalysisAsync(start, end);
             }
 
-            TotalHeaderText.Text = $"区间合计：¥{dto.TotalAmount:N2}";
-            ChannelGrid.ItemsSource = dto.Channels;
-            ChannelBarsList.ItemsSource = dto.Channels.Select((c, idx) => new ChannelBarRow
+            TotalHeaderText.Text = $"区间合计：¥{_data.TotalAmount:N2}";
+            ChannelGrid.ItemsSource = _data.Channels;
+            ChannelBarsList.ItemsSource = _data.Channels.Select((c, idx) => new ChannelBarRow
             {
                 ChannelName = c.ChannelName,
                 SharePercent = (double)c.SharePercent,
                 SummaryText = $"¥{c.Amount:N2}（{c.SharePercent:0.#}%）",
                 BarBrush = new SolidColorBrush(NebulaChartRenderer.Palette[idx % NebulaChartRenderer.Palette.Length])
             }).ToList();
+            RenderChart();
         }
         catch (Exception ex)
         {
@@ -56,6 +57,20 @@ public partial class PayChannelAnalysisPage : UserControl, IAdminPage
         }
     }
 
+    private void RenderChart()
+    {
+        if (_data is null || _data.DailyTrend.Count == 0) return;
+        NebulaChartRenderer.RenderLineChart(
+            DailyTrendCanvas,
+            _data.DailyTrend.Select(x => x.DateLabel).ToList(),
+            [
+                ("净销售额", _data.DailyTrend.Select(x => x.NetSales).ToList(), NebulaChartRenderer.Palette[0]),
+                ("聚合扫码", _data.DailyTrend.Select(x => x.ScanPay).ToList(), NebulaChartRenderer.Palette[1]),
+                ("现金收款", _data.DailyTrend.Select(x => x.CashPay).ToList(), NebulaChartRenderer.Palette[2])
+            ]);
+    }
+
+    private void OnChartSizeChanged(object sender, SizeChangedEventArgs e) => RenderChart();
     private void On7DaysClick(object sender, RoutedEventArgs e) { StartDatePicker.SelectedDate = DateTime.Today.AddDays(-6); EndDatePicker.SelectedDate = DateTime.Today; _ = LoadAsync(); }
     private void On30DaysClick(object sender, RoutedEventArgs e) { StartDatePicker.SelectedDate = DateTime.Today.AddDays(-29); EndDatePicker.SelectedDate = DateTime.Today; _ = LoadAsync(); }
     private void OnThisMonthClick(object sender, RoutedEventArgs e) { var t = DateTime.Today; StartDatePicker.SelectedDate = new DateTime(t.Year, t.Month, 1); EndDatePicker.SelectedDate = t; _ = LoadAsync(); }

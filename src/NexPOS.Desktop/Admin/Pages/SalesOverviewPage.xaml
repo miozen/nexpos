@@ -3,91 +3,131 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
     <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,0,8">
+                <!-- 顶部筛选栏 -->
+                <Border Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
+                    <DockPanel LastChildFill="False">
+                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="今天" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="OnTodayClick" />
+                            <Button Content="近7天" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="On7DaysClick" />
+                            <Button Content="近30天" Style="{StaticResource SoftPrimaryButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="On30DaysClick" />
+                            <Button Content="本月" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,12,0" Click="OnMonthClick" />
+                            <DatePicker x:Name="StartDatePicker" Style="{StaticResource AppDatePicker}" Width="130" Margin="0,0,6,0" />
+                            <TextBlock Text="至" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0" />
+                            <DatePicker x:Name="EndDatePicker" Style="{StaticResource AppDatePicker}" Width="130" Margin="0,0,8,0" />
+                            <Button Content="更新大盘" Style="{StaticResource PrimaryButton}" Click="OnRefreshClick" />
+                        </StackPanel>
+                        <TextBlock x:Name="MarginHintText" DockPanel.Dock="Right" Text="综合毛利率：0.0%" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{StaticResource BrandSecondaryBrush}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
 
-        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
-            <DockPanel LastChildFill="False">
-                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="今天" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="OnTodayClick" />
-                    <Button Content="近7天" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="On7DaysClick" />
-                    <Button Content="近30天" Style="{StaticResource SoftPrimaryButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="On30DaysClick" />
-                    <Button Content="本月" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,12,0" Click="OnMonthClick" />
-                    <DatePicker x:Name="StartDatePicker" Style="{StaticResource AppDatePicker}" Width="130" Margin="0,0,6,0" />
-                    <TextBlock Text="至" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0" />
-                    <DatePicker x:Name="EndDatePicker" Style="{StaticResource AppDatePicker}" Width="130" Margin="0,0,8,0" />
-                    <Button Content="更新大盘" Style="{StaticResource PrimaryButton}" Click="OnRefreshClick" />
-                </StackPanel>
-                <TextBlock DockPanel.Dock="Right" Text="门店核心营收与毛利趋势总览" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
-            </DockPanel>
-        </Border>
+                <!-- 4 大核心经营指标卡（1:1 对齐旧版） -->
+                <UniformGrid Columns="4" Margin="0,0,0,10">
+                    <Border Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock Text="期间总销售额" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="KpiSales" Text="¥0.00" FontSize="22" FontWeight="Bold" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,4,0,2" />
+                            <TextBlock x:Name="KpiProfitSub" Text="毛利额：¥0.00" FontSize="11" Foreground="{StaticResource SuccessBrush}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock Text="接单笔数" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="KpiOrders" Text="0 单" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,2" />
+                            <TextBlock Text="有效成交订单总笔数" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock Text="平均客单价" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="KpiTicket" Text="¥0.00" FontSize="22" FontWeight="Bold" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,2" />
+                            <TextBlock Text="期间总销售额 / 接单笔数" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SurfaceCard}" Padding="14,12">
+                        <StackPanel>
+                            <TextBlock Text="出库商品总件数" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="KpiGoodsCount" Text="0 件" FontSize="22" FontWeight="Bold" Foreground="{StaticResource BrandSecondaryBrush}" Margin="0,4,0,2" />
+                            <TextBlock Text="已扣减退货件数" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
 
-        <UniformGrid Grid.Row="1" Columns="5" Margin="0,0,0,10">
-            <Border Style="{StaticResource SurfaceCard}" Padding="14,10" Margin="0,0,8,0">
-                <StackPanel>
-                    <TextBlock Text="区间净销售额" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
-                    <TextBlock x:Name="KpiSales" Text="¥0.00" FontSize="20" FontWeight="Bold" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,4,0,0" />
-                </StackPanel>
-            </Border>
-            <Border Style="{StaticResource SurfaceCard}" Padding="14,10" Margin="0,0,8,0">
-                <StackPanel>
-                    <TextBlock Text="区间毛利额" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
-                    <TextBlock x:Name="KpiProfit" Text="¥0.00" FontSize="20" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0" />
-                </StackPanel>
-            </Border>
-            <Border Style="{StaticResource SurfaceCard}" Padding="14,10" Margin="0,0,8,0">
-                <StackPanel>
-                    <TextBlock Text="有效订单数" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
-                    <TextBlock x:Name="KpiOrders" Text="0 单" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0" />
-                </StackPanel>
-            </Border>
-            <Border Style="{StaticResource SurfaceCard}" Padding="14,10" Margin="0,0,8,0">
-                <StackPanel>
-                    <TextBlock Text="平均客单价" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
-                    <TextBlock x:Name="KpiTicket" Text="¥0.00" FontSize="20" FontWeight="Bold" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0" />
-                </StackPanel>
-            </Border>
-            <Border Style="{StaticResource SurfaceCard}" Padding="14,10">
-                <StackPanel>
-                    <TextBlock Text="综合毛利率" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
-                    <TextBlock x:Name="KpiMargin" Text="0.0%" FontSize="20" FontWeight="Bold" Foreground="{StaticResource BrandSecondaryBrush}" Margin="0,4,0,0" />
-                </StackPanel>
-            </Border>
-        </UniformGrid>
+                <!-- 主营收与毛利趋势折线图 -->
+                <Border Style="{StaticResource SurfaceCard}" Padding="14,12" Height="240" Margin="0,0,0,10">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" LastChildFill="False">
+                            <TextBlock DockPanel.Dock="Left" Text="日销售额与毛利额趋势曲线" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Width="10" Height="10" CornerRadius="5" Background="{StaticResource BrandPrimaryBrush}" Margin="0,0,4,0" />
+                                <TextBlock Text="净销售额" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,10,0" />
+                                <Border Width="10" Height="10" CornerRadius="5" Background="{StaticResource SuccessBrush}" Margin="0,0,4,0" />
+                                <TextBlock Text="毛利额" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
+                            </StackPanel>
+                        </DockPanel>
+                        <Canvas x:Name="SalesCanvas" Background="White" SizeChanged="OnChartSizeChanged" ClipToBounds="True" />
+                    </DockPanel>
+                </Border>
 
-        <Grid Grid.Row="2">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="11*" />
-                <RowDefinition Height="9*" />
-            </Grid.RowDefinitions>
+                <!-- 会员 vs 散客经营质量拆解（双列对比图表） -->
+                <Grid Height="240" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
 
-            <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,0,10">
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="日销售额与毛利额趋势曲线" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                    <Canvas x:Name="SalesCanvas" Background="White" SizeChanged="OnChartSizeChanged" ClipToBounds="True" />
-                </DockPanel>
-            </Border>
+                    <Border Grid.Column="0" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,10,0">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" LastChildFill="False">
+                                <TextBlock DockPanel.Dock="Left" Text="会员 vs 散客销售额构成趋势" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border Width="10" Height="10" CornerRadius="5" Background="{StaticResource BrandPrimaryBrush}" Margin="0,0,4,0" />
+                                    <TextBlock Text="会员消费" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,10,0" />
+                                    <Border Width="10" Height="10" CornerRadius="5" Background="{StaticResource WarningBrush}" Margin="0,0,4,0" />
+                                    <TextBlock Text="散客消费" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
+                                </StackPanel>
+                            </DockPanel>
+                            <Canvas x:Name="MemberSalesCanvas" Background="White" SizeChanged="OnChartSizeChanged" ClipToBounds="True" />
+                        </DockPanel>
+                    </Border>
 
-            <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="14,12">
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="每日经营流水明细" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                    <DataGrid x:Name="DailyGrid" Style="{StaticResource AppDataGrid}" BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="日期" Binding="{Binding DateLabel}" Width="100" />
-                            <DataGridTextColumn Header="有效单数" Binding="{Binding OrderCount}" Width="90" />
-                            <DataGridTextColumn Header="净销售额" Binding="{Binding NetSales, StringFormat=¥{0:N2}}" Width="*" />
-                            <DataGridTextColumn Header="毛利额" Binding="{Binding GrossProfit, StringFormat=¥{0:N2}}" Width="*" />
-                            <DataGridTextColumn Header="充值实收" Binding="{Binding RechargeIncome, StringFormat=¥{0:N2}}" Width="*" />
-                            <DataGridTextColumn Header="退款冲回" Binding="{Binding RefundAmount, StringFormat=¥{0:N2}}" Width="*" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </DockPanel>
-            </Border>
-        </Grid>
+                    <Border Grid.Column="1" Style="{StaticResource SurfaceCard}" Padding="14,12">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" LastChildFill="False">
+                                <TextBlock DockPanel.Dock="Left" Text="会员 vs 散客客单价对比" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border Width="10" Height="10" CornerRadius="5" Background="{StaticResource SuccessBrush}" Margin="0,0,4,0" />
+                                    <TextBlock Text="会员客单价" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,10,0" />
+                                    <Border Width="10" Height="10" CornerRadius="5" Background="{StaticResource BrandSecondaryBrush}" Margin="0,0,4,0" />
+                                    <TextBlock Text="散客客单价" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
+                                </StackPanel>
+                            </DockPanel>
+                            <Canvas x:Name="MemberAspCanvas" Background="White" SizeChanged="OnChartSizeChanged" ClipToBounds="True" />
+                        </DockPanel>
+                    </Border>
+                </Grid>
 
-        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="3" />
+                <!-- 每日经营流水明细表 -->
+                <Border Style="{StaticResource SurfaceCard}" Padding="14,12">
+                    <StackPanel>
+                        <TextBlock Text="每日经营流水明细" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <DataGrid x:Name="DailyGrid" Style="{StaticResource AppDataGrid}" MaxHeight="260" BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="日期" Binding="{Binding DateLabel}" Width="100" />
+                                <DataGridTextColumn Header="接单笔数" Binding="{Binding OrderCount}" Width="90" />
+                                <DataGridTextColumn Header="净销售额" Binding="{Binding NetSales, StringFormat=¥{0:N2}}" Width="*" />
+                                <DataGridTextColumn Header="毛利额" Binding="{Binding GrossProfit, StringFormat=¥{0:N2}}" Width="*" />
+                                <DataGridTextColumn Header="充值实收" Binding="{Binding RechargeIncome, StringFormat=¥{0:N2}}" Width="*" />
+                                <DataGridTextColumn Header="退款冲回" Binding="{Binding RefundAmount, StringFormat=¥{0:N2}}" Width="*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <controls:FeedbackBanner x:Name="FeedbackBar" />
     </Grid>
 </UserControl>

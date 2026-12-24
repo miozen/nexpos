@@ -3,34 +3,77 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
     <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,0,8">
+                <!-- 顶部标签页切换 + 指标切换 -->
+                <Border Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
+                    <DockPanel LastChildFill="False">
+                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="TabWeeklyBtn" Content="每周规律（周一至周日）" Style="{StaticResource SoftPrimaryButton}" Height="32" Padding="12,0" Margin="0,0,6,0" Click="OnTabClick" Tag="weekly" />
+                            <Button x:Name="TabMonthlyBtn" Content="月内分布（1 日至 31 日）" Style="{StaticResource OutlineButton}" Height="32" Padding="12,0" Margin="0,0,16,0" Click="OnTabClick" Tag="monthly" />
+                            <Button x:Name="BtnAvgSales" Content="日均产出" Style="{StaticResource SoftPrimaryButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="OnMetricClick" Tag="avg_sales" />
+                            <Button x:Name="BtnAvgOrders" Content="日均单量" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="OnMetricClick" Tag="avg_orders" />
+                            <Button x:Name="BtnTotalSales" Content="周期累计" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Click="OnMetricClick" Tag="total_sales" />
+                        </StackPanel>
+                        <Button DockPanel.Dock="Right" Content="刷新" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
+                    </DockPanel>
+                </Border>
 
-        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
-            <DockPanel LastChildFill="False">
-                <TextBlock DockPanel.Dock="Left" Text="门店宏观潮汐趋势（按周 / 按月消费节律）" FontSize="15" FontWeight="SemiBold"
-                           Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                <Button DockPanel.Dock="Right" Content="刷新" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
-            </DockPanel>
-        </Border>
+                <!-- 主潮汐柱状图 -->
+                <Border Style="{StaticResource SurfaceCard}" Padding="14,12" Height="270" Margin="0,0,0,10">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" LastChildFill="False">
+                            <TextBlock x:Name="ChartTitleText" DockPanel.Dock="Left" Text="每周消费潮汐分布（周一至周日 · 日均产出）" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                            <TextBlock x:Name="PeakBadgeText" DockPanel.Dock="Right" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <Canvas x:Name="TideCanvas" Background="White" SizeChanged="OnChartSizeChanged" ClipToBounds="True" />
+                    </DockPanel>
+                </Border>
 
-        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,0,10">
-            <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="周潮汐分布（周一至周日营业额）" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                <Canvas x:Name="WeeklyCanvas" Background="White" SizeChanged="OnChartSizeChanged" ClipToBounds="True" />
-            </DockPanel>
-        </Border>
+                <!-- 三张算法与阅图说明卡（1:1 对齐旧版） -->
+                <UniformGrid Columns="3" Margin="0,0,0,10">
+                    <Border Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock Text="采样算法" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,0,0,4" />
+                            <TextBlock x:Name="SampleDescText" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                                       Text="每周规律基于近 180 天完整历史周次平滑计算；月内分布基于近 365 天（12 个自然月）聚合采样。" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock Text="计算逻辑" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource SuccessBrush}" Margin="0,0,0,4" />
+                            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                                       Text="按自然周（周一至周日）或月内日期（1–31 日）汇总净收与单量后除以采样周期数，消除单次大促偶发偏差。" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SurfaceCard}" Padding="12,10">
+                        <StackPanel>
+                            <TextBlock Text="阅图指南" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,4" />
+                            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                                       Text="结合周峰谷规划周末排班与补货节奏；结合月内发薪日/会员日峰谷提前 2–3 天投放满减券与库存备货。" />
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
 
-        <Border Grid.Row="2" Style="{StaticResource SurfaceCard}" Padding="14,12">
-            <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="月潮汐分布（1 日至 31 日营业额）" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                <Canvas x:Name="MonthlyCanvas" Background="White" SizeChanged="OnChartSizeChanged" ClipToBounds="True" />
-            </DockPanel>
-        </Border>
+                <!-- 潮汐明细表 -->
+                <Border Style="{StaticResource SurfaceCard}" Padding="14,12">
+                    <StackPanel>
+                        <TextBlock x:Name="GridTitleText" Text="每周消费潮汐明细" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <DataGrid x:Name="TideGrid" Style="{StaticResource AppDataGrid}" MaxHeight="280" BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="周期节点" Binding="{Binding Label}" Width="100" />
+                                <DataGridTextColumn Header="日均产出" Binding="{Binding AvgSalesAmount, StringFormat=¥{0:N2}}" Width="*" />
+                                <DataGridTextColumn Header="日均单量" Binding="{Binding AvgOrderCount, StringFormat={}{0:0.##} 单}" Width="110" />
+                                <DataGridTextColumn Header="周期累计产出" Binding="{Binding TotalSalesAmount, StringFormat=¥{0:N2}}" Width="*" />
+                                <DataGridTextColumn Header="周期累计单数" Binding="{Binding TotalOrderCount}" Width="110" />
+                                <DataGridTextColumn Header="平均客单价" Binding="{Binding AvgTicket, StringFormat=¥{0:N2}}" Width="110" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
 
-        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="3" />
+        <controls:FeedbackBanner x:Name="FeedbackBar" />
     </Grid>
 </UserControl>

@@ -40,12 +40,13 @@ public partial class SalesOverviewPage : UserControl, IAdminPage
             }
 
             KpiSales.Text = $"¥{_data.NetSales:N2}";
-            KpiProfit.Text = $"¥{_data.GrossProfit:N2}";
+            KpiProfitSub.Text = $"毛利额：¥{_data.GrossProfit:N2}";
             KpiOrders.Text = $"{_data.OrderCount} 单";
             KpiTicket.Text = $"¥{_data.AvgTicket:N2}";
-            KpiMargin.Text = $"{_data.ProfitMarginPercent:0.#}%";
-            DailyGrid.ItemsSource = _data.DailySeries.Reverse().ToList();
-            RenderChart();
+            KpiGoodsCount.Text = $"{_data.TotalGoodsCount:0.##} 件";
+            MarginHintText.Text = $"综合毛利率：{_data.ProfitMarginPercent:0.#}%";
+            DailyGrid.ItemsSource = _data.DailySeries;
+            RenderCharts();
         }
         catch (Exception ex)
         {
@@ -53,7 +54,7 @@ public partial class SalesOverviewPage : UserControl, IAdminPage
         }
     }
 
-    private void RenderChart()
+    private void RenderCharts()
     {
         if (_data is null) return;
         NebulaChartRenderer.RenderLineChart(
@@ -63,10 +64,28 @@ public partial class SalesOverviewPage : UserControl, IAdminPage
                 ("净销售额", _data.DailySeries.Select(x => x.NetSales).ToList(), NebulaChartRenderer.Palette[0]),
                 ("毛利额", _data.DailySeries.Select(x => x.GrossProfit).ToList(), NebulaChartRenderer.Palette[1])
             ]);
+
+        var mvg = _data.MemberVsGuestSeries;
+        var mvgLabels = mvg.Select(x => x.DateLabel).ToList();
+        NebulaChartRenderer.RenderLineChart(
+            MemberSalesCanvas,
+            mvgLabels,
+            [
+                ("会员消费", mvg.Select(x => x.MemberSales).ToList(), NebulaChartRenderer.Palette[0]),
+                ("散客消费", mvg.Select(x => x.GuestSales).ToList(), NebulaChartRenderer.Palette[2])
+            ]);
+
+        NebulaChartRenderer.RenderLineChart(
+            MemberAspCanvas,
+            mvgLabels,
+            [
+                ("会员客单价", mvg.Select(x => x.MemberAsp).ToList(), NebulaChartRenderer.Palette[1]),
+                ("散客客单价", mvg.Select(x => x.GuestAsp).ToList(), NebulaChartRenderer.Palette[4])
+            ]);
     }
 
-    private void OnChartSizeChanged(object sender, SizeChangedEventArgs e) => RenderChart();
-    private void OnTodayClick(object sender, RoutedEventArgs e) { StartDatePicker.SelectedDate = EndDatePicker.SelectedDate = DateTime.Today; _ = LoadAsync(); }
+    private void OnChartSizeChanged(object sender, SizeChangedEventArgs e) => RenderCharts();
+    private void OnTodayClick(object sender, RoutedEventArgs e) { StartDatePicker.SelectedDate = DateTime.Today; EndDatePicker.SelectedDate = DateTime.Today; _ = LoadAsync(); }
     private void On7DaysClick(object sender, RoutedEventArgs e) { StartDatePicker.SelectedDate = DateTime.Today.AddDays(-6); EndDatePicker.SelectedDate = DateTime.Today; _ = LoadAsync(); }
     private void On30DaysClick(object sender, RoutedEventArgs e) { StartDatePicker.SelectedDate = DateTime.Today.AddDays(-29); EndDatePicker.SelectedDate = DateTime.Today; _ = LoadAsync(); }
     private void OnMonthClick(object sender, RoutedEventArgs e) { var t = DateTime.Today; StartDatePicker.SelectedDate = new DateTime(t.Year, t.Month, 1); EndDatePicker.SelectedDate = t; _ = LoadAsync(); }

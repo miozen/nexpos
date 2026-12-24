@@ -233,7 +233,7 @@ public partial class AdminWorkbenchWindow : Window
                 new FinanceTodayPage(_financeService, _session),
 
             AdminMenuTreeBuilder.KeyShiftHandover when _financeService is not null =>
-                new ShiftHandoverPage(_financeService, _session),
+                new ShiftHandoverPage(_financeService, _session, _receiptPrint),
 
             AdminMenuTreeBuilder.KeyProfitBoard when _financeService is not null =>
                 new ProfitBoardPage(_financeService, _session),

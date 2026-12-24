@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using NexPOS.Application.Finance;
 using NexPOS.Application.System;
 using NexPOS.Desktop.Controls;
+using NexPOS.Desktop.Pos;
 
 namespace NexPOS.Desktop.Admin.Pages;
 
@@ -10,13 +11,18 @@ public partial class ShiftHandoverPage : UserControl, IAdminPage
 {
     private readonly FinanceAnalyticsService _finance;
     private readonly CurrentUserSession _session;
+    private readonly ReceiptPrintCoordinator? _receiptPrint;
     private ShiftHandoverDto? _data;
 
-    public ShiftHandoverPage(FinanceAnalyticsService finance, CurrentUserSession session)
+    public ShiftHandoverPage(
+        FinanceAnalyticsService finance,
+        CurrentUserSession session,
+        ReceiptPrintCoordinator? receiptPrint = null)
     {
         InitializeComponent();
         _finance = finance;
         _session = session;
+        _receiptPrint = receiptPrint;
         ShiftDatePicker.SelectedDate = DateTime.Today;
         Loaded += async (_, _) => await CalcAsync();
     }
@@ -67,6 +73,26 @@ public partial class ShiftHandoverPage : UserControl, IAdminPage
     }
 
     private void OnCalcClick(object sender, RoutedEventArgs e) => _ = CalcAsync();
+
+    private void OnPrintClick(object sender, RoutedEventArgs e)
+    {
+        if (_data is null) return;
+        if (_receiptPrint is null)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "当前环境未装配小票打印服务，请使用「复制对账单摘要」。");
+            return;
+        }
+
+        var printed = _receiptPrint.PrintShiftHandover(_data);
+        if (printed)
+        {
+            FeedbackBar.Show(FeedbackLevel.Success, "交接班对账单已发送至默认热敏打印机。");
+        }
+        else
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "未检测到可用默认打印机，已跳过热敏打印；可先「复制对账单摘要」留存。");
+        }
+    }
 
     private void OnCopySummaryClick(object sender, RoutedEventArgs e)
     {

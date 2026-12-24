@@ -65,8 +65,11 @@ public partial class FinanceTodayPage : UserControl, IAdminPage
             TrendCanvas,
             _data.Last7Days.Select(x => x.DateLabel).ToList(),
             [
-                ("净销售", _data.Last7Days.Select(x => x.NetSales).ToList(), NebulaChartRenderer.Palette[0]),
-                ("充值实收", _data.Last7Days.Select(x => x.RechargeIncome).ToList(), NebulaChartRenderer.Palette[2])
+                ("扫码收款", _data.Last7Days.Select(x => x.ScanPay).ToList(), NebulaChartRenderer.Palette[0]),
+                ("现金收款", _data.Last7Days.Select(x => x.CashPay).ToList(), NebulaChartRenderer.Palette[1]),
+                ("充值实收", _data.Last7Days.Select(x => x.RechargeIncome).ToList(), NebulaChartRenderer.Palette[2]),
+                ("总流入", _data.Last7Days.Select(x => x.TotalInflow).ToList(), NebulaChartRenderer.Palette[4]),
+                ("退款冲回", _data.Last7Days.Select(x => x.RefundAmount).ToList(), NebulaChartRenderer.Palette[3])
             ]);
     }
 

@@ -19,7 +19,10 @@
                     <TextBox x:Name="ShiftTimeBox" Style="{StaticResource AppTextBox}" Width="82" Text="08:00:00" Margin="0,0,10,0" />
                     <Button Content="核算对账单" Style="{StaticResource PrimaryButton}" Click="OnCalcClick" />
                 </StackPanel>
-                <Button DockPanel.Dock="Right" Content="复制对账单摘要" Style="{StaticResource SoftPrimaryButton}" Click="OnCopySummaryClick" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="复制对账单摘要" Style="{StaticResource OutlineButton}" Margin="0,0,8,0" Click="OnCopySummaryClick" />
+                    <Button Content="打印交班单" Style="{StaticResource SoftPrimaryButton}" Click="OnPrintClick" />
+                </StackPanel>
             </DockPanel>
         </Border>
 

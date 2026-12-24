@@ -97,8 +97,22 @@
 
             <Border Grid.Column="0" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,10,0">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="近 7 天真实资金流水趋势（净销售 / 充值实收）" FontSize="14" FontWeight="SemiBold"
-                               Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" LastChildFill="False">
+                        <TextBlock DockPanel.Dock="Left" Text="近 7 天真实资金流水趋势" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimaryBrush}" />
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="8" Height="8" CornerRadius="4" Background="{StaticResource BrandPrimaryBrush}" Margin="0,0,3,0" />
+                            <TextBlock Text="扫码" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,8,0" />
+                            <Border Width="8" Height="8" CornerRadius="4" Background="{StaticResource SuccessBrush}" Margin="0,0,3,0" />
+                            <TextBlock Text="现金" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,8,0" />
+                            <Border Width="8" Height="8" CornerRadius="4" Background="{StaticResource WarningBrush}" Margin="0,0,3,0" />
+                            <TextBlock Text="充值" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,8,0" />
+                            <Border Width="8" Height="8" CornerRadius="4" Background="{StaticResource BrandSecondaryBrush}" Margin="0,0,3,0" />
+                            <TextBlock Text="总流入" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,8,0" />
+                            <Border Width="8" Height="8" CornerRadius="4" Background="{StaticResource DangerBrush}" Margin="0,0,3,0" />
+                            <TextBlock Text="退款" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
+                        </StackPanel>
+                    </DockPanel>
                     <Canvas x:Name="TrendCanvas" Background="White" SizeChanged="OnChartSizeChanged" ClipToBounds="True" />
                 </DockPanel>
             </Border>

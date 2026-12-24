@@ -32,11 +32,14 @@ public sealed class R38FinanceAndDashboardTests : IDisposable
         var sessionFactory = sp.GetRequiredService<IPersistenceSessionFactory>();
 
         var brandId = await goodsSvc.AddBrandAsync(new CreateProductBrandRequest("绿叶", null, null));
+        await goodsSvc.UpsertMemberLevelAsync(new UpsertMemberLevelRequest("LY-VIP", "绿叶VIP", 1, true));
+        await goodsSvc.SetBrandPricingAsync(brandId, new SetBrandPricingRequest(false, "LY-VIP"));
         var catId = await goodsSvc.AddCategoryAsync(new CreateProductCategoryRequest(0, "洗护", null));
         var g1 = await goodsSvc.AddProductAsync(new CreateProductRequest(brandId, catId, "6909901", "盈利商品", 20m, 100m, "瓶", "", "", true, false, null));
         var g2 = await goodsSvc.AddProductAsync(new CreateProductRequest(brandId, catId, "6909902", "倒挂商品", 50m, 40m, "盒", "", "", true, false, null));
 
-        var mId = await memberSvc.UpsertAsync(new MemberUpsertRequest(null, "财务测试会员", "MEMBER", "13800009991", "", "", "", "", 0m, "", null));
+        var mId = await memberSvc.UpsertAsync(new MemberUpsertRequest(null, "财务测试会员", "MEMBER", "13800009991", "", "", "", "", 0m, "",
+            new Dictionary<string, string> { [brandId.ToString()] = "LY-VIP" }));
         await assetSvc.RechargeAsync(new MemberRechargeRequest(mId, RechargeOrder.TypeBalance, 300m, RealAmount: 300m, Remark: "储值测试"));
 
         var nowUtc = DateTime.UtcNow;
@@ -57,7 +60,7 @@ public sealed class R38FinanceAndDashboardTests : IDisposable
             await db.SaveChangesAsync();
         }
 
-        // 1. 今日财务大屏
+        // 1. 今日财务大屏 + 5 线趋势字段
         var today = await finance.GetFinanceTodayAsync(DateTime.Today);
         Assert.Equal(240m, today.TotalAmount);
         Assert.Equal(10m, today.ManualDiscountAmount);
@@ -65,6 +68,36 @@ public sealed class R38FinanceAndDashboardTests : IDisposable
         Assert.Equal(140m, today.GrossProfit); // 230 - 90
         Assert.Equal(530m, today.ExternalIncome); // 230 销售实收 + 300 充值实收
         Assert.Equal(300m, today.TotalDebt);
+        var todayPoint = today.Last7Days.Last();
+        Assert.Equal(150m, todayPoint.ScanPay);
+        Assert.Equal(80m, todayPoint.CashPay);
+        Assert.Equal(530m, todayPoint.TotalInflow);
+
+        // 1b. 仪表盘四周期 + 品牌销售额 + 品牌高等级会员分布矩阵
+        var dashToday = await finance.GetDashboardSummaryAsync("today");
+        Assert.Equal(230m, dashToday.Today.SaleCount);
+        Assert.Equal(140m, dashToday.Today.Profit);
+        Assert.Equal(2, dashToday.Today.OrderCount);
+        Assert.Equal(1, dashToday.TotalActiveMembers);
+        Assert.NotEmpty(dashToday.BrandSales);
+        Assert.Equal("绿叶", dashToday.BrandSales[0].BrandName);
+        var vipCell = Assert.Single(dashToday.MemberLevelMatrix, x => x.LevelCode == "LY-VIP");
+        Assert.Equal("绿叶", vipCell.BrandName);
+        Assert.Equal("绿叶VIP", vipCell.LevelDisplayName);
+        Assert.Equal(1, vipCell.MemberCount);
+
+        var dashTotal = await finance.GetDashboardSummaryAsync("total");
+        Assert.Equal("total", dashTotal.TimeRange);
+        Assert.Equal(230m, dashTotal.Total.SaleCount);
+
+        // 1c. 销售大盘（出库件数 + 会员 vs 散客拆解）
+        var overview = await finance.GetSalesOverviewAsync(DateTime.Today, DateTime.Today);
+        Assert.Equal(3m, overview.TotalGoodsCount);
+        var mvgToday = Assert.Single(overview.MemberVsGuestSeries);
+        Assert.Equal(190m, mvgToday.MemberSales);
+        Assert.Equal(40m, mvgToday.GuestSales);
+        Assert.Equal(190m, mvgToday.MemberAsp);
+        Assert.Equal(40m, mvgToday.GuestAsp);
 
         // 2. 交接班对账单（按 cashier01 过滤）
         var shift = await finance.GetShiftHandoverAsync(DateTime.Today, DateTime.Now.AddMinutes(1), "cashier01");
@@ -100,11 +133,15 @@ public sealed class R38FinanceAndDashboardTests : IDisposable
 
         var traffic = await finance.GetTrafficAnalysisAsync(null);
         Assert.Equal(24, traffic.Count);
-        Assert.Equal(2, traffic.Sum(x => x.OrderCount));
+        Assert.Equal(2, traffic.Sum(x => x.TotalOrderCount));
+        Assert.Equal(28m, traffic[0].SampleDays);
+        Assert.Contains(traffic, x => x.Suggestion is "OUT" or "STAY");
 
         var tide = await finance.GetTideAnalysisAsync();
         Assert.Equal(7, tide.WeeklyBuckets.Count);
         Assert.Equal(31, tide.MonthlyBuckets.Count);
+        Assert.True(tide.WeeklySampleCycles > 0);
+        Assert.True(tide.MonthlySampleCycles > 0);
     }
 
     private async Task<ServiceProvider> InitAsync()

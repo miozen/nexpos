@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Text;
+using NexPOS.Application.Finance;
 using NexPOS.Application.Pos;
 
 namespace NexPOS.Desktop.Pos;
@@ -137,6 +138,58 @@ public static class ReceiptBuilder
         using var ms = new MemoryStream();
         ms.Write(Init);
         ms.Write(OpenCashDrawer);
+        return ms.ToArray();
+    }
+
+    /// <summary>构建交接班对账单 ESC/POS 热敏小票字节。</summary>
+    public static byte[] BuildShiftHandover(ShiftHandoverDto dto)
+    {
+        ArgumentNullException.ThrowIfNull(dto);
+        var gbk = Encoding.GetEncoding("GBK");
+        using var ms = new MemoryStream();
+        ms.Write(Init);
+
+        ms.Write(AlignCenter);
+        ms.Write(BoldOn);
+        ms.Write(FontLarge);
+        WriteLine(ms, gbk, "门店交接班对账单");
+        ms.Write(FontNormal);
+        ms.Write(BoldOff);
+        ms.Write(AlignLeft);
+
+        WriteLine(ms, gbk, $"当班收银员: {dto.CashierName}");
+        WriteLine(ms, gbk, $"开始: {dto.ShiftStartTime:yyyy-MM-dd HH:mm}");
+        WriteLine(ms, gbk, $"截止: {dto.ShiftEndTime:yyyy-MM-dd HH:mm}");
+        WriteLine(ms, gbk, $"有效订单: {dto.OrderCount} 笔");
+        WriteLine(ms, gbk, Separator);
+
+        WriteLine(ms, gbk, $"现金支付:   {Money(dto.CashPay)}");
+        WriteLine(ms, gbk, $"聚合扫码:   {Money(dto.ScanPay)}");
+        foreach (var ch in dto.ScanPayBreakdown)
+        {
+            WriteLine(ms, gbk, $"  - {ch.ChannelName}: {Money(ch.Amount)}");
+        }
+        WriteLine(ms, gbk, $"会员余额:   {Money(dto.BalancePay)}");
+        WriteLine(ms, gbk, Separator);
+
+        WriteLine(ms, gbk, $"全渠道实收: {Money(dto.GrossReceived)}");
+        WriteLine(ms, gbk, $"售后退款:  -{Money(dto.RefundAmount)}");
+        ms.Write(BoldOn);
+        WriteLine(ms, gbk, $"净收总额:   {Money(dto.NetIncome)}");
+        ms.Write(BoldOff);
+        WriteLine(ms, gbk, Separator);
+
+        WriteLine(ms, gbk, $"会员券核销: {Money(dto.MemberCouponPay)}");
+        WriteLine(ms, gbk, $"满减券抵扣: {Money(dto.VoucherDiscount)} ({dto.VoucherCount}张)");
+        WriteLine(ms, gbk, $"店铺免券让利: {Money(dto.WaivedCouponAmount)}");
+        WriteLine(ms, gbk, $"手工整单优惠: {Money(dto.ManualDiscount)}");
+        WriteLine(ms, gbk, Separator);
+
+        ms.Write(AlignCenter);
+        WriteLine(ms, gbk, $"打印时间: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        WriteLine(ms, gbk, "收银员签字: ______________");
+        WriteLine(ms, gbk, string.Empty);
+        ms.Write(CutPaper);
         return ms.ToArray();
     }
 

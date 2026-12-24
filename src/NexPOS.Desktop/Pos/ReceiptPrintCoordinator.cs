@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using NexPOS.Application.Finance;
 using NexPOS.Application.Pos;
 
 namespace NexPOS.Desktop.Pos;
@@ -33,6 +34,31 @@ public sealed class ReceiptPrintCoordinator
     /// <summary>订单重打：不受 autoPrint 开关限制，但始终不开钱箱（旧版 :37-39）。</summary>
     public Task<bool> ReprintAsync(string orderNo)
         => PrintInternalAsync(orderNo, hasCashPayment: false, respectAutoPrint: false);
+
+    /// <summary>打印交接班对账单（不开钱箱；无默认打印机时降级返回 false）。</summary>
+    public bool PrintShiftHandover(ShiftHandoverDto dto)
+    {
+        var printer = WindowsRawPrinterService.GetDefaultPrinterName();
+        if (string.IsNullOrWhiteSpace(printer))
+        {
+            _logger.LogWarning("未检测到默认打印机，跳过交接班对账单打印。");
+            return false;
+        }
+
+        try
+        {
+            var bytes = ReceiptBuilder.BuildShiftHandover(dto);
+            var written = WindowsRawPrinterService.SendRawBytes(printer, bytes, "WanxiangPOS-ShiftHandover");
+            _logger.LogInformation("交接班对账单已发送 Printer={Printer} Written={Written}/{Total}",
+                printer, written, bytes.Length);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "交接班对账单打印失败，已降级跳过。Printer={Printer}", printer);
+            return false;
+        }
+    }
 
     /// <summary>手动开钱箱（旧版 :193-203），失败降级为告警。</summary>
     public bool OpenCashDrawer()

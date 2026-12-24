@@ -1,29 +1,54 @@
 namespace NexPOS.Application.Finance;
 
-public sealed record DashboardRecentOrderDto(
-    string OrderNo,
-    string MemberName,
-    decimal FinalSalesAmount,
-    string StatusText,
-    DateTime PaymentTime);
-
 public sealed record DailyFinancePointDto(
     string DateLabel,
     decimal NetSales,
     decimal GrossProfit,
     decimal RechargeIncome,
     decimal RefundAmount,
-    int OrderCount);
+    int OrderCount,
+    decimal ScanPay = 0m,
+    decimal CashPay = 0m,
+    decimal TotalInflow = 0m);
+
+public sealed record DashboardPeriodKpiDto(
+    decimal SaleCount,
+    decimal Profit,
+    decimal AvgOrderValue,
+    int OrderCount,
+    decimal? SalesTrendPercent,
+    decimal? ProfitTrendPercent,
+    decimal? AspTrendPercent,
+    decimal? OrdersTrendPercent);
+
+public sealed record DashboardAlertDto(
+    string Level, // info / success / warning / error
+    string Title,
+    string Description);
+
+public sealed record BrandSalesSliceDto(
+    string BrandName,
+    decimal SalesAmount,
+    decimal SharePercent);
+
+public sealed record BrandMemberLevelCountDto(
+    string BrandName,
+    string LevelCode,
+    string LevelDisplayName,
+    int MemberCount);
 
 public sealed record DashboardSummaryDto(
-    decimal TodayNetSales,
-    decimal TodayGrossProfit,
-    int TodayOrderCount,
-    decimal TodayRechargeIncome,
-    decimal TotalMemberBalanceLiability,
+    string TimeRange,
+    DashboardPeriodKpiDto Today,
+    DashboardPeriodKpiDto Month,
+    DashboardPeriodKpiDto Year,
+    DashboardPeriodKpiDto Total,
+    decimal InventoryValue,
     int TotalActiveMembers,
-    IReadOnlyList<DailyFinancePointDto> Last7Days,
-    IReadOnlyList<DashboardRecentOrderDto> RecentOrders);
+    IReadOnlyList<DashboardAlertDto> Alerts,
+    IReadOnlyList<DailyFinancePointDto> TrendSeries,
+    IReadOnlyList<BrandSalesSliceDto> BrandSales,
+    IReadOnlyList<BrandMemberLevelCountDto> MemberLevelMatrix);
 
 public sealed record PayChannelItemDto(
     string ChannelCode,
@@ -133,6 +158,13 @@ public sealed record RiskRadarDto(
     IReadOnlyList<CashierRiskItemDto> CashierRisks,
     IReadOnlyList<AbnormalOrderRiskDto> AbnormalOrders);
 
+public sealed record MemberVsGuestPointDto(
+    string DateLabel,
+    decimal MemberSales,
+    decimal GuestSales,
+    decimal MemberAsp,
+    decimal GuestAsp);
+
 public sealed record SalesOverviewDto(
     DateTime StartDate,
     DateTime EndDate,
@@ -140,8 +172,10 @@ public sealed record SalesOverviewDto(
     decimal GrossProfit,
     int OrderCount,
     decimal AvgTicket,
+    decimal TotalGoodsCount,
     decimal ProfitMarginPercent,
-    IReadOnlyList<DailyFinancePointDto> DailySeries);
+    IReadOnlyList<DailyFinancePointDto> DailySeries,
+    IReadOnlyList<MemberVsGuestPointDto> MemberVsGuestSeries);
 
 public sealed record PerformanceReportRowDto(
     string Period,
@@ -167,10 +201,16 @@ public sealed record PerformanceReportDto(
 public sealed record TrafficBucketDto(
     int Key,
     string Label,
-    int OrderCount,
-    decimal SalesAmount,
-    decimal AvgTicket);
+    int TotalOrderCount,
+    decimal TotalSalesAmount,
+    decimal AvgOrderCount,
+    decimal AvgSalesAmount,
+    decimal AvgTicket,
+    decimal SampleDays,
+    string Suggestion); // OUT / STAY
 
 public sealed record TideAnalysisDto(
+    decimal WeeklySampleCycles,
+    decimal MonthlySampleCycles,
     IReadOnlyList<TrafficBucketDto> WeeklyBuckets,
     IReadOnlyList<TrafficBucketDto> MonthlyBuckets);
