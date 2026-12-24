@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -57,6 +58,7 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
         Loaded += async (_, _) =>
         {
             await LoadAsync();
+            StartMarqueeAnimation();
             _carouselTimer.Start();
         };
     }
@@ -70,6 +72,7 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
     {
         _carouselTimer.Stop();
         _carouselTimer.Tick -= OnCarouselTick;
+        PreviewWelcomeText.BeginAnimation(Canvas.LeftProperty, null);
         if (_displayState is not null)
         {
             _displayState.PropertyChanged -= OnPosDisplayStateChanged;
@@ -387,7 +390,17 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
         {
             IdlePreviewPanel.Visibility = Visibility.Visible;
             SplitLivePanel.Visibility = Visibility.Collapsed;
-            PreviewWelcomeText.Text = string.IsNullOrWhiteSpace(WelcomeTextBox.Text) ? "欢迎光临！" : WelcomeTextBox.Text.Trim();
+            var welcome = string.IsNullOrWhiteSpace(WelcomeTextBox.Text) ? "欢迎光临！" : WelcomeTextBox.Text.Trim();
+            if (!string.Equals(PreviewWelcomeText.Text, welcome, StringComparison.Ordinal))
+            {
+                PreviewWelcomeText.Text = welcome;
+                StartMarqueeAnimation();
+            }
+            else if (PreviewWelcomeText.GetAnimationBaseValue(Canvas.LeftProperty) is double d && double.IsNaN(d))
+            {
+                StartMarqueeAnimation();
+            }
+
             PreviewIntervalHint.Text = $"待机海报轮播间隔：{IntervalBox.Text.Trim()} 秒";
 
             if (_playlist.Count > 0)
@@ -397,14 +410,12 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
                 PreviewPosterImage.Source = bmp;
                 PreviewPosterImage.Visibility = bmp is not null ? Visibility.Visible : Visibility.Collapsed;
                 PreviewPosterFallback.Visibility = bmp is not null ? Visibility.Collapsed : Visibility.Visible;
-                PreviewSlideBadge.Text = $"{_currentSlideIndex + 1} / {_playlist.Count}";
             }
             else
             {
                 PreviewPosterImage.Source = null;
                 PreviewPosterImage.Visibility = Visibility.Collapsed;
                 PreviewPosterFallback.Visibility = Visibility.Visible;
-                PreviewSlideBadge.Text = string.Empty;
             }
             return;
         }
@@ -444,6 +455,22 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
             LiveRightTitleText.Text = "订单总计";
             LivePayQrSection.Visibility = Visibility.Collapsed;
         }
+    }
+
+    private void StartMarqueeAnimation()
+    {
+        PreviewWelcomeText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var textWidth = Math.Max(120, PreviewWelcomeText.DesiredSize.Width);
+        const double trackWidth = 480;
+        var durationSec = Math.Max(6, (trackWidth + textWidth) / 55.0);
+        var anim = new DoubleAnimation
+        {
+            From = trackWidth,
+            To = -textWidth,
+            Duration = TimeSpan.FromSeconds(durationSec),
+            RepeatBehavior = RepeatBehavior.Forever
+        };
+        PreviewWelcomeText.BeginAnimation(Canvas.LeftProperty, anim);
     }
 
     private void OnEnabledChanged(object sender, RoutedEventArgs e)

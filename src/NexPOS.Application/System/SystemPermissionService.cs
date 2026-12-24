@@ -34,7 +34,7 @@ public sealed record UpsertSysPermissionRequest(
 
 /// <summary>
 /// 1:1 复刻旧版系统资源权限管理（sys_permission）：
-/// 支持目录（DIR）/ 菜单（MENU）/ 按钮（BUTTON）全量树形增删改查及级联删除子节点。
+/// 完整纳管后台全部 7 个目录与所有菜单项，支持改名称、隐藏、调排序并实时驱动后台左侧导航树。
 /// </summary>
 public sealed class SystemPermissionService
 {
@@ -55,10 +55,26 @@ public sealed class SystemPermissionService
         _logger = logger;
     }
 
+    /// <summary>供后台导航树加载实时目录/菜单配置（名称、隐藏、排序）。</summary>
+    public async Task<List<SysPermissionView>> ListForNavigationAsync(CancellationToken ct = default)
+    {
+        await EnsureSeededAndReconciledAsync(ct);
+        await using var session = await _sessionFactory.CreateSessionAsync(ct);
+        var all = await session.ListSysPermissionsAsync(ct);
+        return all
+            .Where(x => x.PermissionType is SysPermission.TypeDir or SysPermission.TypeMenu)
+            .OrderBy(x => x.Sort).ThenBy(x => x.Id)
+            .Select(c => new SysPermissionView(
+                c.Id, c.PermissionName, c.PermissionType, c.ParentId,
+                c.Icon, c.Permission, c.RouterPath, c.ComponentName, c.ComponentPath,
+                c.Sort, c.Hidden, c.ParentId > 0 ? 1 : 0))
+            .ToList();
+    }
+
     public async Task<List<SysPermissionView>> ListTreeFlatAsync(string? keyword = null, string? permissionType = null, CancellationToken ct = default)
     {
         _currentUser.EnsurePermission(PermissionCatalog.RoleView);
-        await EnsureSeededAsync(ct);
+        await EnsureSeededAndReconciledAsync(ct);
 
         await using var session = await _sessionFactory.CreateSessionAsync(ct);
         var all = await session.ListSysPermissionsAsync(ct);
@@ -79,7 +95,6 @@ public sealed class SystemPermissionService
         }
         Visit(0, 0);
 
-        // 兜底孤儿节点
         var visitedIds = ordered.Select(x => x.Id).ToHashSet();
         foreach (var orphan in all.Where(x => !visitedIds.Contains(x.Id)))
         {
@@ -146,7 +161,6 @@ public sealed class SystemPermissionService
         }, ct);
     }
 
-    /// <summary>级联删除节点及其全部子节点（1:1 复刻旧版“确定删除该节点及其子节点?”逻辑）。</summary>
     public Task<int> DeleteCascadeAsync(long id, CancellationToken ct = default)
     {
         _currentUser.EnsurePermission(PermissionCatalog.RoleEdit);
@@ -193,73 +207,64 @@ public sealed class SystemPermissionService
         }, ct);
     }
 
-    private async Task EnsureSeededAsync(CancellationToken ct)
+    /// <summary>
+    /// 幂等补齐后台全部 7 个目录与所有菜单项（以 RouterPath 唯一匹配，保留管理员已修改的名称/隐藏/排序）。
+    /// </summary>
+    private async Task EnsureSeededAndReconciledAsync(CancellationToken ct)
     {
+        var blueprint = BuildFullMenuBlueprint();
+        var requiredKeys = blueprint.SelectMany(d => new[] { d.RouteKey }.Concat(d.Menus.Select(m => m.RouteKey)))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         await using (var check = await _sessionFactory.CreateSessionAsync(ct))
         {
-            if ((await check.ListSysPermissionsAsync(ct)).Count > 0) return;
+            var existingKeys = (await check.ListSysPermissionsAsync(ct))
+                .Where(x => !string.IsNullOrWhiteSpace(x.RouterPath))
+                .Select(x => x.RouterPath!)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (requiredKeys.All(k => existingKeys.Contains(k))) return;
         }
 
         await _writeCoordinator.ExecuteWriteAsync(async token =>
         {
             await using var session = await _sessionFactory.CreateSessionAsync(token);
-            if ((await session.ListSysPermissionsAsync(token)).Count > 0) return;
+            var existing = await session.ListSysPermissionsAsync(token);
+            var byRoute = existing
+                .Where(x => !string.IsNullOrWhiteSpace(x.RouterPath))
+                .GroupBy(x => x.RouterPath!, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
             await session.BeginTransactionAsync(token);
             try
             {
                 var now = DateTime.UtcNow;
-
-                async Task<long> AddAsync(string name, string type, long parentId, string? icon, string? perm, string? route, string? compName, string? compPath, int sort)
+                foreach (var dir in blueprint)
                 {
-                    var p = SysPermission.Create(name, type, parentId, icon, perm, route, compName, compPath, sort, false, now);
-                    await session.AddSysPermissionAsync(p, token);
-                    await session.SaveChangesAsync(token);
-                    return p.Id;
+                    long dirId;
+                    if (byRoute.TryGetValue(dir.RouteKey, out var existingDir))
+                    {
+                        dirId = existingDir.Id;
+                    }
+                    else
+                    {
+                        var createdDir = SysPermission.Create(dir.Title, SysPermission.TypeDir, 0, dir.Icon, null, dir.RouteKey, null, null, dir.Sort, false, now);
+                        await session.AddSysPermissionAsync(createdDir, token);
+                        await session.SaveChangesAsync(token);
+                        dirId = createdDir.Id;
+                        byRoute[dir.RouteKey] = createdDir;
+                    }
+
+                    foreach (var menu in dir.Menus)
+                    {
+                        if (byRoute.ContainsKey(menu.RouteKey)) continue;
+                        var createdMenu = SysPermission.Create(
+                            menu.Title, SysPermission.TypeMenu, dirId, "dot", menu.PermCode,
+                            menu.RouteKey, menu.CompName, menu.CompPath, menu.Sort, false, now);
+                        await session.AddSysPermissionAsync(createdMenu, token);
+                        await session.SaveChangesAsync(token);
+                        byRoute[menu.RouteKey] = createdMenu;
+                    }
                 }
-
-                // 会员管理
-                var dMember = await AddAsync("会员管理", SysPermission.TypeDir, 0, "user", null, "ums", null, null, 10);
-                var mProfile = await AddAsync("会员档案", SysPermission.TypeMenu, dMember, "dot", PermissionCatalog.MemberView, "member", "MemberProfile", "ums/member/index", 11);
-                await AddAsync("新增会员", SysPermission.TypeButton, mProfile, null, PermissionCatalog.MemberAdd, null, null, null, 1);
-                await AddAsync("编辑会员", SysPermission.TypeButton, mProfile, null, PermissionCatalog.MemberEdit, null, null, null, 2);
-                await AddAsync("删除会员", SysPermission.TypeButton, mProfile, null, PermissionCatalog.MemberDelete, null, null, null, 3);
-                await AddAsync("会员排行", SysPermission.TypeMenu, dMember, "dot", PermissionCatalog.MemberView, "rank", "MemberRank", "ums/rank/index", 12);
-                await AddAsync("资金流水", SysPermission.TypeMenu, dMember, "dot", PermissionCatalog.MemberView, "log", "MemberLog", "ums/log/index", 13);
-                await AddAsync("会员权益", SysPermission.TypeMenu, dMember, "dot", PermissionCatalog.MemberView, "benefits", "MemberBenefit", "ums/benefit/index", 14);
-
-                // 商品管理
-                var dGoods = await AddAsync("商品管理", SysPermission.TypeDir, 0, "box", null, "gms", null, null, 20);
-                var mGoods = await AddAsync("商品资料", SysPermission.TypeMenu, dGoods, "dot", PermissionCatalog.GoodsView, "goods", "Goods", "gms/goods/index", 21);
-                await AddAsync("维护商品资料", SysPermission.TypeButton, mGoods, null, PermissionCatalog.GoodsEdit, null, null, null, 1);
-                await AddAsync("品牌管理", SysPermission.TypeMenu, dGoods, "dot", PermissionCatalog.GoodsView, "brand", "Brand", "gms/brand/index", 22);
-                await AddAsync("套餐管理", SysPermission.TypeMenu, dGoods, "dot", PermissionCatalog.GoodsView, "combo", "Combo", "gms/combo/index", 23);
-
-                // 营销与订单
-                var dOms = await AddAsync("营销管理", SysPermission.TypeDir, 0, "cart", null, "oms", null, null, 30);
-                var mOrders = await AddAsync("销售单据", SysPermission.TypeMenu, dOms, "dot", PermissionCatalog.OrderList, "order", "Order", "oms/order/index", 31);
-                await AddAsync("订单退款", SysPermission.TypeButton, mOrders, null, PermissionCatalog.OrderReturn, null, null, null, 1);
-                await AddAsync("收银台结算", SysPermission.TypeButton, mOrders, null, PermissionCatalog.PosCashier, null, null, null, 2);
-
-                // 财务与决策
-                var dFin = await AddAsync("财务管理", SysPermission.TypeDir, 0, "money", null, "finance", null, null, 40);
-                await AddAsync("今日财务大屏", SysPermission.TypeMenu, dFin, "dot", PermissionCatalog.OrderList, "today", "FinanceToday", "finance/today/index", 41);
-                await AddAsync("交接班对账单", SysPermission.TypeMenu, dFin, "dot", PermissionCatalog.OrderList, "shift", "ShiftHandover", "finance/shift/index", 42);
-
-                // 系统管理
-                var dSys = await AddAsync("系统管理", SysPermission.TypeDir, 0, "setting", null, "system", null, null, 50);
-                var mUser = await AddAsync("用户管理", SysPermission.TypeMenu, dSys, "dot", PermissionCatalog.UserView, "user", "User", "system/user/index", 51);
-                await AddAsync("维护员工账号", SysPermission.TypeButton, mUser, null, PermissionCatalog.UserEdit, null, null, null, 1);
-                await AddAsync("重置员工密码", SysPermission.TypeButton, mUser, null, PermissionCatalog.UserResetPassword, null, null, null, 2);
-                var mRole = await AddAsync("角色管理", SysPermission.TypeMenu, dSys, "dot", PermissionCatalog.RoleView, "role", "Role", "system/role/index", 52);
-                await AddAsync("维护角色权限", SysPermission.TypeButton, mRole, null, PermissionCatalog.RoleEdit, null, null, null, 1);
-                await AddAsync("权限管理", SysPermission.TypeMenu, dSys, "dot", PermissionCatalog.RoleView, "permission", "Permission", "system/permission/index", 53);
-                await AddAsync("字典管理", SysPermission.TypeMenu, dSys, "dot", PermissionCatalog.StoreView, "dict", "Dict", "system/dict/index", 54);
-                await AddAsync("客显副屏配置", SysPermission.TypeMenu, dSys, "dot", PermissionCatalog.StoreView, "customerDisplay", "CustomerDisplay", "system/customerDisplay/index", 55);
-                await AddAsync("小票打印配置", SysPermission.TypeMenu, dSys, "dot", PermissionCatalog.StoreView, "print", "PrintConfig", "system/print/index", 56);
-                await AddAsync("经营策略与门店", SysPermission.TypeMenu, dSys, "dot", PermissionCatalog.StoreView, "strategy", "Strategy", "system/strategy/index", 57);
-                var mBackup = await AddAsync("数据备份与恢复", SysPermission.TypeMenu, dSys, "dot", PermissionCatalog.BackupCreate, "backup", "Backup", "system/backup/index", 58);
-                await AddAsync("创建热备与恢复", SysPermission.TypeButton, mBackup, null, PermissionCatalog.BackupCreate, null, null, null, 1);
 
                 await session.CommitAsync(token);
             }
@@ -270,4 +275,70 @@ public sealed class SystemPermissionService
             }
         }, ct);
     }
+
+    private sealed record MenuSeed(string RouteKey, string Title, string PermCode, string CompName, string CompPath, int Sort);
+    private sealed record DirSeed(string RouteKey, string Title, string Icon, int Sort, MenuSeed[] Menus);
+
+    private static DirSeed[] BuildFullMenuBlueprint() =>
+    [
+        new("grp-ums", "会员管理", "user", 10,
+        [
+            new("ums-member", "会员档案", PermissionCatalog.MemberView, "MemberProfile", "ums/member/index", 11),
+            new("ums-rank", "会员排行", PermissionCatalog.MemberView, "MemberRank", "ums/rank/index", 12),
+            new("ums-log", "资金流水", PermissionCatalog.MemberView, "MemberLog", "ums/log/index", 13),
+            new("ums-status", "会员状态", PermissionCatalog.MemberView, "MemberStatus", "ums/status/index", 14),
+            new("ums-benefits", "会员权益", PermissionCatalog.MemberView, "MemberBenefit", "ums/benefit/index", 15),
+            new("ums-benefit-tiers", "权益档位管理", PermissionCatalog.MemberEdit, "BenefitTier", "ums/tier/index", 16),
+            new("ums-amount-packages", "金额权益包管理", PermissionCatalog.MemberEdit, "AmountPackage", "ums/package/index", 17)
+        ]),
+        new("grp-gms", "商品管理", "box", 20,
+        [
+            new("gms-goods", "商品", PermissionCatalog.GoodsView, "Goods", "gms/goods/index", 21),
+            new("gms-brand", "品牌", PermissionCatalog.GoodsView, "Brand", "gms/brand/index", 22),
+            new("gms-combo", "套餐管理", PermissionCatalog.GoodsView, "Combo", "gms/combo/index", 23)
+        ]),
+        new("grp-oms", "营销管理", "cart", 30,
+        [
+            new("oms-order", "销售单据", PermissionCatalog.OrderList, "SalesOrder", "oms/order/index", 31),
+            new("oms-analysis", "销售大盘", PermissionCatalog.OrderList, "SalesOverview", "oms/analysis/index", 32),
+            new("oms-report", "经营业绩汇总报表", PermissionCatalog.OrderList, "PerformanceReport", "oms/report/index", 33),
+            new("oms-marketing", "营销作战看板", PermissionCatalog.MemberView, "MarketingBoard", "oms/marketing/index", 34),
+            new("pos-coupon-rule", "满减券规则", PermissionCatalog.MemberEdit, "CouponRule", "pos/coupon/index", 35)
+        ]),
+        new("grp-dec", "决策看板", "chart", 40,
+        [
+            new("dec-traffic", "客流时段分析", PermissionCatalog.OrderList, "TrafficAnalysis", "oms/analysis/traffic", 41),
+            new("dec-tide", "潮汐趋势分析", PermissionCatalog.OrderList, "TideAnalysis", "oms/analysis/tide", 42),
+            new("dec-turnover", "周转预警中心", PermissionCatalog.GoodsView, "TurnoverWarning", "gms/turnover/index", 43)
+        ]),
+        new("grp-fin", "财务管理", "money", 50,
+        [
+            new("fin-today", "今日财务大屏", PermissionCatalog.OrderList, "FinanceToday", "finance/today/index", 51),
+            new("fin-shift", "交接班对账单", PermissionCatalog.OrderList, "ShiftHandover", "finance/shift/index", 52),
+            new("fin-profit", "商品毛利排行", PermissionCatalog.OrderList, "ProfitBoard", "finance/profit/index", 53),
+            new("fin-audit", "毛利快照审计", PermissionCatalog.OrderList, "GrossMarginAudit", "finance/audit/index", 54),
+            new("fin-channel", "支付渠道占比分析", PermissionCatalog.OrderList, "PayChannelAnalysis", "finance/channel/index", 55),
+            new("fin-risk", "收银风控雷达", PermissionCatalog.OrderList, "RiskRadar", "finance/risk/index", 56)
+        ]),
+        new("grp-inv", "库存管理", "store", 60,
+        [
+            new("inv-inbound", "采购入库", PermissionCatalog.GoodsView, "StockInbound", "inv/inbound/index", 61),
+            new("inv-check", "库存盘点", PermissionCatalog.GoodsView, "StockCheck", "inv/check/index", 62),
+            new("inv-outbound", "报损出库", PermissionCatalog.GoodsView, "StockOutbound", "inv/outbound/index", 63),
+            new("inv-log", "库存流水", PermissionCatalog.GoodsView, "StockLog", "inv/log/index", 64),
+            new("inv-analysis", "进销存分析报表", PermissionCatalog.GoodsView, "StockAnalysis", "inv/analysis/index", 65)
+        ]),
+        new("grp-sys", "系统管理", "setting", 70,
+        [
+            new("sys-user", "用户管理", PermissionCatalog.UserView, "User", "system/user/index", 71),
+            new("sys-role", "角色管理", PermissionCatalog.RoleView, "Role", "system/role/index", 72),
+            new("sys-permission", "权限管理", PermissionCatalog.RoleView, "Permission", "system/permission/index", 73),
+            new("sys-dict", "字典管理", PermissionCatalog.StoreView, "Dict", "system/dict/index", 74),
+            new("sys-customer-display", "客显副屏配置", PermissionCatalog.StoreView, "CustomerDisplay", "system/customerDisplay/index", 75),
+            new("sys-print", "小票打印配置", PermissionCatalog.StoreView, "PrintConfig", "system/print/index", 76),
+            new("sys-strategy", "经营策略与门店", PermissionCatalog.StoreView, "Strategy", "system/strategy/index", 77),
+            new("sys-backup", "数据备份与恢复", PermissionCatalog.BackupCreate, "Backup", "system/backup/index", 78),
+            new("sys-cloud", "云端同步配置", PermissionCatalog.StoreView, "CloudSync", "system/cloud/index", 79)
+        ])
+    ];
 }

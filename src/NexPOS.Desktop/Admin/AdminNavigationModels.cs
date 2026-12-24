@@ -215,20 +215,31 @@ public static class AdminMenuTreeBuilder
     public const string KeySysBackup = "sys-backup";
     public const string KeySysCloudSync = "sys-cloud";
 
-    public static ObservableCollection<AdminMenuNode> Build(CurrentUserSession session)
+    public static ObservableCollection<AdminMenuNode> Build(
+        CurrentUserSession session,
+        IReadOnlyList<SysPermissionView>? dbOverrides = null)
     {
         var all = CreateFullTree();
-        var filtered = new ObservableCollection<AdminMenuNode>();
+        var byKey = dbOverrides?
+            .Where(x => !string.IsNullOrWhiteSpace(x.RouterPath))
+            .GroupBy(x => x.RouterPath!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        var filtered = new List<(int Sort, int OrigIdx, AdminMenuNode Node)>();
+        var idx = 0;
         foreach (var node in all)
         {
-            var copy = FilterNode(node, session);
+            var copy = FilterNode(node, session, byKey);
             if (copy is not null)
             {
-                filtered.Add(copy);
+                var sort = byKey is not null && byKey.TryGetValue(copy.Key, out var ov) ? ov.Sort : (idx < 2 ? idx - 100 : idx * 10);
+                filtered.Add((sort, idx, copy));
             }
+            idx++;
         }
 
-        return filtered;
+        return new ObservableCollection<AdminMenuNode>(
+            filtered.OrderBy(x => x.Sort).ThenBy(x => x.OrigIdx).Select(x => x.Node));
     }
 
     public static AdminMenuNode? FindByKey(IEnumerable<AdminMenuNode> nodes, string key)
@@ -259,18 +270,38 @@ public static class AdminMenuTreeBuilder
         }
     }
 
-    private static AdminMenuNode? FilterNode(AdminMenuNode source, CurrentUserSession session)
+    private static AdminMenuNode? FilterNode(
+        AdminMenuNode source,
+        CurrentUserSession session,
+        Dictionary<string, SysPermissionView>? byKey = null)
     {
+        SysPermissionView? ov = null;
+        if (byKey is not null && byKey.TryGetValue(source.Key, out var found))
+        {
+            ov = found;
+            if (ov.Hidden)
+            {
+                return null;
+            }
+        }
+
+        var displayTitle = ov is not null && !string.IsNullOrWhiteSpace(ov.PermissionName)
+            ? ov.PermissionName
+            : source.Title;
+
         if (source.Children.Count > 0)
         {
-            var visibleChildren = new List<AdminMenuNode>();
+            var visibleChildren = new List<(int Sort, int Idx, AdminMenuNode Node)>();
+            var cIdx = 0;
             foreach (var child in source.Children)
             {
-                var filteredChild = FilterNode(child, session);
+                var filteredChild = FilterNode(child, session, byKey);
                 if (filteredChild is not null)
                 {
-                    visibleChildren.Add(filteredChild);
+                    var childSort = byKey is not null && byKey.TryGetValue(filteredChild.Key, out var cov) ? cov.Sort : cIdx * 10;
+                    visibleChildren.Add((childSort, cIdx, filteredChild));
                 }
+                cIdx++;
             }
 
             if (visibleChildren.Count == 0)
@@ -281,7 +312,7 @@ public static class AdminMenuTreeBuilder
             var group = new AdminMenuNode
             {
                 Key = source.Key,
-                Title = source.Title,
+                Title = displayTitle,
                 IconGlyph = source.IconGlyph,
                 BreadcrumbPath = source.BreadcrumbPath,
                 PlannedStage = source.PlannedStage,
@@ -289,9 +320,9 @@ public static class AdminMenuTreeBuilder
                 RequiredPermissions = source.RequiredPermissions,
                 IsExpanded = source.IsExpanded
             };
-            foreach (var child in visibleChildren)
+            foreach (var child in visibleChildren.OrderBy(x => x.Sort).ThenBy(x => x.Idx))
             {
-                group.Children.Add(child);
+                group.Children.Add(child.Node);
             }
 
             return group;
@@ -305,7 +336,7 @@ public static class AdminMenuTreeBuilder
         return new AdminMenuNode
         {
             Key = source.Key,
-            Title = source.Title,
+            Title = displayTitle,
             IconGlyph = source.IconGlyph,
             BreadcrumbPath = source.BreadcrumbPath,
             PlannedStage = source.PlannedStage,

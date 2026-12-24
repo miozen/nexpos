@@ -44,7 +44,7 @@ public partial class AdminWorkbenchWindow : Window
     private readonly BackupOperationService _backupService;
     private readonly Action _onExited;
     private readonly AdminWorkspaceStateStore _stateStore = new();
-    private readonly ObservableCollection<AdminMenuNode> _menuTree;
+    private ObservableCollection<AdminMenuNode> _menuTree;
 
     private IAdminPage? _currentPage;
     private AdminMenuNode? _currentNode;
@@ -110,13 +110,48 @@ public partial class AdminWorkbenchWindow : Window
 
     public string? CurrentPageKey => _currentPage?.PageKey;
 
-    private void OnWorkbenchLoaded(object sender, RoutedEventArgs e)
+    private async void OnWorkbenchLoaded(object sender, RoutedEventArgs e)
     {
+        await ReloadMenuTreeAsync(preserveSelection: false);
         var defaultNode = AdminMenuTreeBuilder.FindByKey(_menuTree, AdminMenuTreeBuilder.KeyMemberProfile)
                           ?? FindFirstLeaf(_menuTree);
         if (defaultNode is not null)
         {
             NavigateToNode(defaultNode);
+        }
+    }
+
+    public async Task ReloadMenuTreeAsync(bool preserveSelection = true)
+    {
+        if (_permissionService is null) return;
+        try
+        {
+            var currentKey = _currentNode?.Key;
+            var overrides = await _permissionService.ListForNavigationAsync();
+            var expandedKeys = _menuTree.Where(x => x.IsExpanded).Select(x => x.Key).ToHashSet(StringComparer.Ordinal);
+            var rebuilt = AdminMenuTreeBuilder.Build(_session, overrides);
+            foreach (var g in rebuilt)
+            {
+                if (expandedKeys.Contains(g.Key)) g.IsExpanded = true;
+            }
+
+            _suppressNavChange = true;
+            _menuTree = rebuilt;
+            NavTree.ItemsSource = _menuTree;
+            if (preserveSelection && !string.IsNullOrEmpty(currentKey))
+            {
+                var found = AdminMenuTreeBuilder.FindByKey(_menuTree, currentKey);
+                if (found is not null)
+                {
+                    found.IsSelected = true;
+                    _currentNode = found;
+                }
+            }
+            _suppressNavChange = false;
+        }
+        catch
+        {
+            // 保底保留默认菜单树
         }
     }
 
@@ -311,7 +346,7 @@ public partial class AdminWorkbenchWindow : Window
                 new RoleManagementPage(_roleService, _session, _stateStore),
 
             AdminMenuTreeBuilder.KeySysPermissions when _permissionService is not null =>
-                new PermissionCatalogPage(_permissionService, _session),
+                new PermissionCatalogPage(_permissionService, _session, () => _ = ReloadMenuTreeAsync()),
 
             AdminMenuTreeBuilder.KeySysDict when _dictService is not null =>
                 new DictManagementPage(_dictService, _session),

@@ -15,15 +15,20 @@ public partial class PermissionCatalogPage : UserControl, IAdminPage
 {
     private readonly SystemPermissionService _permService;
     private readonly CurrentUserSession _session;
+    private readonly Action? _onNavigationChanged;
     private readonly HashSet<long> _expandedDirIds = [];
     private List<SysPermissionView> _allDirAndMenu = [];
     private bool _allExpanded;
 
-    public PermissionCatalogPage(SystemPermissionService permService, CurrentUserSession session)
+    public PermissionCatalogPage(
+        SystemPermissionService permService,
+        CurrentUserSession session,
+        Action? onNavigationChanged = null)
     {
         InitializeComponent();
         _permService = permService;
         _session = session;
+        _onNavigationChanged = onNavigationChanged;
         Loaded += async (_, _) => await LoadAsync();
     }
 
@@ -191,8 +196,9 @@ public partial class PermissionCatalogPage : UserControl, IAdminPage
                 await _permService.UpsertAsync(dlg.Request);
             }
 
-            FeedbackBar.Show(FeedbackLevel.Success, existing is null ? "已新增导航权限节点。" : "导航权限节点已更新。");
+            FeedbackBar.Show(FeedbackLevel.Success, existing is null ? "已新增导航权限节点，左侧菜单已实时同步。" : "导航权限节点已更新，左侧菜单已实时同步。");
             await LoadAsync();
+            _onNavigationChanged?.Invoke();
         }
         catch (BusinessException ex)
         {
@@ -221,8 +227,9 @@ public partial class PermissionCatalogPage : UserControl, IAdminPage
                 removed = await _permService.DeleteCascadeAsync(node.Id);
             }
 
-            FeedbackBar.Show(FeedbackLevel.Success, $"已删除 {removed} 个权限节点。");
+            FeedbackBar.Show(FeedbackLevel.Success, $"已删除 {removed} 个权限节点，左侧菜单已实时同步。");
             await LoadAsync();
+            _onNavigationChanged?.Invoke();
         }
         catch (Exception ex)
         {
