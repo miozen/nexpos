@@ -2,11 +2,11 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2026-12-24（R3.8 财务、交接班与决策看板 5 项 1:1 差缺补齐完成，待用户人工复验）
-**当前阶段**：`R3_8_READY_FOR_USER_ACCEPTANCE` — R0~R3.4、R3.6、R3.7 全部验收通过并已同步 `origin/dev`；R3.5 暂挂待后台完备后一次性 1:1 收口（D-035）；R3.8 已完成 11 个财务/营销/决策/仪表盘页面及 5 项 1:1 差缺补齐（仪表盘四周期+品牌高等级会员分布矩阵+智能预警、销售大盘会员vs散客拆解、客流28天日均采样与空闲窗口、潮汐周/月双标签与说明卡、日结5线趋势/交班热敏打印/支付渠道日趋势）；等待用户实机复验，未经确认不进入 R3.9
-**当前分支与提交**：`dev`（R3.8 本地提交待验收通过后推送 `origin/dev`）；历史基线标签 `baseline/wanxiang-pos-pre-rename` 仍保留在 `81d2797`
+**快照时间**：2026-12-24（R3.8 验收通过并已推送 `origin/dev` `f7f779f`；已启动 R3.9 迁移对比清单待确认）
+**当前阶段**：`R3_9_MAPPING_AWAITING_CONFIRMATION` — R0~R3.4、R3.6、R3.7、R3.8 全部验收通过并已同步 `origin/dev`；R3.5 暂挂待后台完备后一次性 1:1 收口（D-035）；R3.9 迁移对比清单已写入 `docs/R3_9_SYSTEM_BACKUP_MAPPING.md` 与 `docs/MIGRATION_CONTRACT.md` §9.14，等待用户确认 2 项设计决策后进入编码
+**当前分支与提交**：`dev` @ `f7f779f`（已推送至 `origin/dev`）；历史基线标签 `baseline/wanxiang-pos-pre-rename` 仍保留在 `81d2797`
 **代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **189/189 通过**（Domain 72 / Desktop 58 / Integration 59，`Category!=RealBackup`）；统一发布程序 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-publish\NexPOS.exe`，持久复用 UAT 数据目录 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-uat`（账号 `admin`/`123` 免改密）；旧版只读参考仓 `D:\20_Projects\money-pos`
-**下一步**：等待用户完成 R3.8 人工验收（清单见 `docs/R3_8_FINANCE_SHIFT_DASHBOARD_REPORT.md`）；验收通过后推送 `dev` 并启动 **R3.9（系统管理、备份与恢复）**。
+**下一步**：等待用户确认 `docs/R3_9_SYSTEM_BACKUP_MAPPING.md` 中的 2 项设计选项，确认后立即实施 R3.9（权限目录、字典管理、客显配置、小票打印配置、经营策略与门店配置、数据备份与恢复）。
 
 ---
 
