@@ -6,7 +6,7 @@
         Height="430"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource SurfaceCanvasBrush}">
+        Background="{StaticResource AdminBackgroundBrush}">
     <Grid Margin="18">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -21,7 +21,7 @@
                     <TextBlock x:Name="MetaText" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
                 </StackPanel>
                 <Border x:Name="StatusBadge" DockPanel.Dock="Right" CornerRadius="5" Padding="10,4" VerticalAlignment="Center"
-                        Background="{StaticResource BrandSoftBrush}">
+                        Background="{StaticResource NavSelectedBrush}">
                     <TextBlock x:Name="StatusText" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" />
                 </Border>
             </DockPanel>

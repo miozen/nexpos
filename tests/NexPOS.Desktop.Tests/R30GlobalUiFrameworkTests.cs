@@ -223,6 +223,20 @@ public sealed class R30GlobalUiFrameworkTests
         // R3.5 回归断言：收款弹窗在大额订单下必须正常构造，不得在 XAML 初始化阶段抛 NullReferenceException
         var checkoutDialog = new CheckoutDialog(12888.50m, 0L);
         Assert.Equal("¥12,888.50", checkoutDialog.FinalPayText);
+
+        // R3.6 回归断言：全部 5 个 R3.6 业务弹窗在主题资源下必须正常构造，不得因缺失 StaticResource 崩溃
+        var session = new CurrentUserSession();
+        var rechargeWin = new NexPOS.Desktop.Members.MemberRechargeWindow(null!, session, 1L, "林清韵", "13800138001", 500m, 200m, 3);
+        Assert.Equal("会员充值与资产扣减", rechargeWin.Title);
+        var auditWin = new NexPOS.Desktop.Members.RechargeOrderDetailWindow(null!, session, "RC202612240001");
+        Assert.Equal("充值单据审计与红冲", auditWin.Title);
+        var tierWin = new NexPOS.Desktop.Members.BenefitTierEditorWindow(null!, null!, session);
+        Assert.Equal("新增权益档位", tierWin.Title);
+        var pkgWin = new NexPOS.Desktop.Members.AmountPackageEditorWindow(null!, null!, session);
+        Assert.Equal("新增金额权益包", pkgWin.Title);
+        var actionWin = new NexPOS.Desktop.Members.MemberBenefitActionWindow(
+            NexPOS.Desktop.Members.MemberBenefitActionKind.PurchaseQuantity, null!, null!, null!, session);
+        Assert.Equal("办理会员数量权益", actionWin.Title);
     });
 
     private static void RunOnSta(Action action)
