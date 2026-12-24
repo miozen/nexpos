@@ -116,7 +116,7 @@ public partial class MemberLogPage : UserControl, IAdminPage
         _suppressFilters = true;
         KeywordBox.Text = saved.Keyword;
         TypeCombo.SelectedIndex = Math.Clamp(saved.TypeIndex, 0, 3);
-        OperateCombo.SelectedIndex = Math.Clamp(saved.OperateIndex, 0, 5);
+        OperateCombo.SelectedIndex = Math.Clamp(saved.OperateIndex, 0, 6);
         _currentPage = Math.Max(1, saved.Page);
         _pageSize = PaginationBar.DefaultPageSizeOptions.Contains(saved.PageSize) ? saved.PageSize : 50;
         _suppressFilters = false;
@@ -254,22 +254,8 @@ public partial class MemberLogPage : UserControl, IAdminPage
         public string CreateTimeText => log.CreateTime.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
         public string MemberName => log.MemberName ?? string.Empty;
         public string MemberPhone => log.MemberPhone ?? string.Empty;
-        public string TypeText => log.Type switch
-        {
-            "BALANCE" => "余额",
-            "COUPON" => "会员券",
-            "VOUCHER" => "满减券",
-            _ => log.Type
-        };
-        public string OperateText => log.OperateType switch
-        {
-            "RECHARGE" => "充值",
-            "CONSUME" => "消费",
-            "REFUND" => "退款",
-            "VOID" => "红冲",
-            "ADJUST" => "调整",
-            _ => log.OperateType
-        };
+        public string TypeText => MemberAssetLabels.FormatAssetType(log.Type);
+        public string OperateText => MemberAssetLabels.FormatOperateType(log.OperateType);
         public decimal Amount => log.Amount;
         public decimal AfterAmount => log.AfterAmount;
         public string OrderNo => log.OrderNo ?? string.Empty;

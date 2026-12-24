@@ -164,7 +164,7 @@ public partial class AmountPackagePage : UserControl, IAdminPage
 
     private async Task DeleteAsync(BrandAmountPackageDto pkg)
     {
-        if (MessageBox.Show($"确定删除金额权益包【{pkg.Name}】吗？", "删除确认", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "删除确认", $"确定删除金额权益包【{pkg.Name}】吗？", "确认删除", isDanger: true))
             return;
 
         try

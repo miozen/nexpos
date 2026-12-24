@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Media;
 using NexPOS.Application.Members;
 using NexPOS.Application.System;
+using NexPOS.Desktop.Controls;
 using NexPOS.Domain.Members;
 using NexPOS.Domain.Shared;
 
@@ -65,12 +66,15 @@ public partial class RechargeOrderDetailWindow : Window
 
     private async void OnVoidClick(object sender, RoutedEventArgs e)
     {
-        var confirm = MessageBox.Show(
-            $"确定要对充值单【{_orderNo}】执行红冲吗？\n红冲将收回本单增加的余额、赠券或本单发放的未用满减券。",
+        if (!NebulaConfirmDialog.Confirm(
+            this,
             "红冲确认",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
-        if (confirm != MessageBoxResult.Yes) return;
+            $"确定对充值单【{_orderNo}】执行红冲吗？\n红冲后将原路收回本单增加的余额、赠券或本单发放的未用满减券。",
+            "执行红冲",
+            isDanger: true))
+        {
+            return;
+        }
 
         ErrorText.Text = string.Empty;
         VoidButton.IsEnabled = false;

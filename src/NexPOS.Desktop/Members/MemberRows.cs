@@ -34,6 +34,32 @@ internal sealed class MemberRow
     };
 }
 
+internal static class MemberAssetLabels
+{
+    public static string FormatAssetType(string? type) => (type ?? string.Empty).Trim().ToUpperInvariant() switch
+    {
+        "BALANCE" => "余额",
+        "COUPON" => "会员券",
+        "VOUCHER" => "满减券",
+        _ => type ?? string.Empty
+    };
+
+    public static string FormatOperateType(string? operateType) => (operateType ?? string.Empty).Trim().ToUpperInvariant() switch
+    {
+        "RECHARGE" => "充值",
+        "GIFT" => "充值赠送",
+        "ISSUE" => "活动发放",
+        "CONSUME" => "消费",
+        "REFUND" => "退款",
+        "VOID" or "REVERSAL" => "红冲",
+        "ADJUST" => "负数扣减",
+        "IMPORT" => "系统导入",
+        "MERGE_IN" => "合并转入",
+        "MERGE_OUT" => "合并转出",
+        _ => operateType ?? string.Empty
+    };
+}
+
 internal sealed class MemberLogRow
 {
     public DateTime CreateTime { get; set; }
@@ -49,22 +75,8 @@ internal sealed class MemberLogRow
     {
         CreateTime = view.CreateTime.ToLocalTime(),
         MemberName = view.MemberName ?? string.Empty,
-        Type = view.Type switch
-        {
-            "BALANCE" => "余额",
-            "COUPON" => "会员券",
-            "VOUCHER" => "满减券",
-            _ => view.Type
-        },
-        OperateType = view.OperateType switch
-        {
-            "RECHARGE" => "充值",
-            "CONSUME" => "消费",
-            "REFUND" => "退款",
-            "VOID" => "红冲",
-            "ADJUST" => "调整",
-            _ => view.OperateType
-        },
+        Type = MemberAssetLabels.FormatAssetType(view.Type),
+        OperateType = MemberAssetLabels.FormatOperateType(view.OperateType),
         Amount = view.Amount,
         AfterAmount = view.AfterAmount,
         OrderNo = view.OrderNo,

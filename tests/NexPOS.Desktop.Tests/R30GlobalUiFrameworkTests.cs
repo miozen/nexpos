@@ -224,12 +224,14 @@ public sealed class R30GlobalUiFrameworkTests
         var checkoutDialog = new CheckoutDialog(12888.50m, 0L);
         Assert.Equal("¥12,888.50", checkoutDialog.FinalPayText);
 
-        // R3.6 回归断言：全部 5 个 R3.6 业务弹窗在主题资源下必须正常构造，不得因缺失 StaticResource 崩溃
+        // R3.6 回归断言：全部 5 个 R3.6 业务弹窗与星云确认弹窗在主题资源下必须正常构造，不得因缺失 StaticResource 崩溃
         var session = new CurrentUserSession();
         var rechargeWin = new NexPOS.Desktop.Members.MemberRechargeWindow(null!, session, 1L, "林清韵", "13800138001", 500m, 200m, 3);
-        Assert.Equal("会员充值与资产扣减", rechargeWin.Title);
+        Assert.Equal("会员资产办理", rechargeWin.Title);
         var auditWin = new NexPOS.Desktop.Members.RechargeOrderDetailWindow(null!, session, "RC202612240001");
-        Assert.Equal("充值单据审计与红冲", auditWin.Title);
+        Assert.Equal("充值单据详情与红冲", auditWin.Title);
+        var confirmWin = new NebulaConfirmDialog("红冲确认", "确认执行红冲？", "执行红冲", isDanger: true);
+        Assert.Equal("红冲确认", confirmWin.Title);
         var tierWin = new NexPOS.Desktop.Members.BenefitTierEditorWindow(null!, null!, session);
         Assert.Equal("新增权益档位", tierWin.Title);
         var pkgWin = new NexPOS.Desktop.Members.AmountPackageEditorWindow(null!, null!, session);

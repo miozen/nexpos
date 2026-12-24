@@ -26,10 +26,11 @@
                               SelectionChanged="OnFilterChanged">
                         <ComboBoxItem Content="全部操作" Tag="" IsSelected="True" />
                         <ComboBoxItem Content="充值" Tag="RECHARGE" />
+                        <ComboBoxItem Content="充值赠送" Tag="GIFT" />
                         <ComboBoxItem Content="消费" Tag="CONSUME" />
                         <ComboBoxItem Content="退款" Tag="REFUND" />
                         <ComboBoxItem Content="红冲" Tag="VOID" />
-                        <ComboBoxItem Content="调整" Tag="ADJUST" />
+                        <ComboBoxItem Content="负数扣减" Tag="ADJUST" />
                     </ComboBox>
                     <Button x:Name="SearchButton" Content="搜索" Style="{StaticResource PrimaryButton}" Click="OnSearchClick" />
                 </WrapPanel>

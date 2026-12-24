@@ -180,7 +180,7 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
     private async void OnQtyCancelClick(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: MemberQuantityRightDto right }) return;
-        if (MessageBox.Show($"确定作废【{right.MemberName} - {right.TierName}】的数量权益吗？", "作废确认", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "作废确认", $"确定作废【{right.MemberName} - {right.TierName}】的数量权益吗？", "确认作废", isDanger: true))
             return;
 
         try
@@ -204,8 +204,7 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
             return;
         }
 
-        if (MessageBox.Show($"确定退回提货单【{row.PickupNo}】的 {row.Source.ReturnableQuantity:0.##} 件【{row.GoodsName}】吗？\n退回后将同步回补商品库存与会员权益余量。",
-            "提货退回确认", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "提货退回确认", $"确定退回提货单【{row.PickupNo}】的 {row.Source.ReturnableQuantity:0.##} 件【{row.GoodsName}】吗？\n退回后将同步回补商品库存与会员权益余量。", "确认退回"))
             return;
 
         try
@@ -241,7 +240,7 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
     private async void OnAmtCancelClick(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: MemberAmountRightDto right }) return;
-        if (MessageBox.Show($"确定作废【{right.MemberName} - {right.PackageName}】的金额权益包吗？", "作废确认", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "作废确认", $"确定作废【{right.MemberName} - {right.PackageName}】的金额权益包吗？", "确认作废", isDanger: true))
             return;
 
         try
@@ -259,8 +258,7 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
     private async void OnAmtRefundPickupClick(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: MemberAmountPickupDto pickup }) return;
-        if (MessageBox.Show($"确定整单退回金额权益提货单【{pickup.PickupNo}】吗？\n将返还权益额度 ¥{pickup.DeductedRightAmount:0.00} 并回补商品库存。",
-            "整单退回确认", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "整单退回确认", $"确定整单退回金额权益提货单【{pickup.PickupNo}】吗？\n将返还权益额度 ¥{pickup.DeductedRightAmount:0.00} 并回补商品库存。", "确认退回"))
             return;
 
         try
@@ -296,7 +294,7 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
     private async void OnTargetCancelClick(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: TargetPlanRow row }) return;
-        if (MessageBox.Show($"确定作废【{row.MemberName} - {row.PlanName}】的升级计划吗？", "作废确认", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "作废确认", $"确定作废【{row.MemberName} - {row.PlanName}】的升级计划吗？", "确认作废", isDanger: true))
             return;
 
         try
