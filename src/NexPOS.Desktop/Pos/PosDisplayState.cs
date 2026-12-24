@@ -81,6 +81,21 @@ public sealed partial class PosDisplayState : ObservableObject
     [ObservableProperty]
     private string _welcomeText = "欢迎光临";
 
+    /// <summary>当前绑定会员脱敏姓名（如 "绿**"；散客为空）。</summary>
+    [ObservableProperty]
+    private string _maskedMemberName = string.Empty;
+
+    /// <summary>结构化购物车行列表（供 1:1 客显卡片展示原价划线/会员价/小计）。</summary>
+    [ObservableProperty]
+    private IReadOnlyList<DisplayCartLineItem> _cartLines = [];
+
+    public static string MaskMemberName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return string.Empty;
+        var trimmed = name.Trim();
+        return trimmed.Length <= 1 ? trimmed + "**" : trimmed[..1] + "**";
+    }
+
     public string CustomerGreeting => $"欢迎光临 {StoreName}";
 
     /// <summary>进入购物车镜像态（CASHIER）。</summary>
@@ -115,3 +130,10 @@ public sealed partial class PosDisplayState : ObservableObject
         OnPropertyChanged(nameof(CustomerGreeting));
     }
 }
+
+public sealed record DisplayCartLineItem(
+    string Name,
+    decimal Quantity,
+    decimal OriginalPrice,
+    decimal ActualPrice,
+    decimal SubTotal);

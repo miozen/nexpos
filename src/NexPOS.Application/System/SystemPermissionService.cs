@@ -208,36 +208,98 @@ public sealed class SystemPermissionService
     }
 
     /// <summary>
-    /// 幂等补齐后台全部 7 个目录与所有菜单项（以 RouterPath 唯一匹配，保留管理员已修改的名称/隐藏/排序）。
+    /// 幂等清理早期短路由脏数据，并补齐「仪表盘」「返回收银台」及全部 7 个目录与所有菜单项
+    /// （以 RouterPath 唯一匹配，保留管理员已修改的名称/隐藏/排序）。
     /// </summary>
     private async Task EnsureSeededAndReconciledAsync(CancellationToken ct)
     {
+        var obsoleteShortRoutes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "ums", "member", "rank", "log", "benefits",
+            "gms", "goods", "brand", "combo",
+            "oms", "order",
+            "finance", "today", "shift",
+            "system", "user", "role", "permission", "dict", "customerDisplay", "print", "strategy", "backup"
+        };
+
+        var topMenus = BuildTopLevelMenus();
         var blueprint = BuildFullMenuBlueprint();
-        var requiredKeys = blueprint.SelectMany(d => new[] { d.RouteKey }.Concat(d.Menus.Select(m => m.RouteKey)))
+        var requiredKeys = topMenus.Select(m => m.RouteKey)
+            .Concat(blueprint.SelectMany(d => new[] { d.RouteKey }.Concat(d.Menus.Select(m => m.RouteKey))))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         await using (var check = await _sessionFactory.CreateSessionAsync(ct))
         {
-            var existingKeys = (await check.ListSysPermissionsAsync(ct))
+            var all = await check.ListSysPermissionsAsync(ct);
+            var hasObsolete = all.Any(x => !string.IsNullOrWhiteSpace(x.RouterPath) && obsoleteShortRoutes.Contains(x.RouterPath!));
+            var existingKeys = all
                 .Where(x => !string.IsNullOrWhiteSpace(x.RouterPath))
                 .Select(x => x.RouterPath!)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            if (requiredKeys.All(k => existingKeys.Contains(k))) return;
+            if (!hasObsolete && requiredKeys.All(k => existingKeys.Contains(k))) return;
         }
 
         await _writeCoordinator.ExecuteWriteAsync(async token =>
         {
             await using var session = await _sessionFactory.CreateSessionAsync(token);
             var existing = await session.ListSysPermissionsAsync(token);
-            var byRoute = existing
-                .Where(x => !string.IsNullOrWhiteSpace(x.RouterPath))
-                .GroupBy(x => x.RouterPath!, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
             await session.BeginTransactionAsync(token);
             try
             {
+                // 1. 清理旧短路由种子产生的重复目录/菜单及其子节点
+                var obsoleteIds = existing
+                    .Where(x => !string.IsNullOrWhiteSpace(x.RouterPath) && obsoleteShortRoutes.Contains(x.RouterPath!))
+                    .Select(x => x.Id)
+                    .ToHashSet();
+                if (obsoleteIds.Count > 0)
+                {
+                    var expandedDelete = new HashSet<long>(obsoleteIds);
+                    bool added;
+                    do
+                    {
+                        added = false;
+                        foreach (var item in existing)
+                        {
+                            if (expandedDelete.Contains(item.ParentId) && expandedDelete.Add(item.Id))
+                                added = true;
+                        }
+                    } while (added);
+
+                    var toRemove = new List<SysPermission>();
+                    foreach (var delId in expandedDelete)
+                    {
+                        var tracked = await session.FindSysPermissionByIdAsync(delId, token);
+                        if (tracked is not null) toRemove.Add(tracked);
+                    }
+                    if (toRemove.Count > 0)
+                    {
+                        await session.RemoveSysPermissionsAsync(toRemove, token);
+                        await session.SaveChangesAsync(token);
+                    }
+                    existing = await session.ListSysPermissionsAsync(token);
+                }
+
+                var byRoute = existing
+                    .Where(x => !string.IsNullOrWhiteSpace(x.RouterPath))
+                    .GroupBy(x => x.RouterPath!, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
                 var now = DateTime.UtcNow;
+
+                // 2. 补齐顶级独立菜单（仪表盘 / 返回收银台）
+                foreach (var top in topMenus)
+                {
+                    if (byRoute.ContainsKey(top.RouteKey)) continue;
+                    var createdTop = SysPermission.Create(
+                        top.Title, SysPermission.TypeMenu, 0, "home", top.PermCode,
+                        top.RouteKey, top.CompName, top.CompPath, top.Sort, false, now);
+                    await session.AddSysPermissionAsync(createdTop, token);
+                    await session.SaveChangesAsync(token);
+                    byRoute[top.RouteKey] = createdTop;
+                }
+
+                // 3. 补齐全部 7 个目录及下属菜单
                 foreach (var dir in blueprint)
                 {
                     long dirId;
@@ -276,8 +338,14 @@ public sealed class SystemPermissionService
         }, ct);
     }
 
-    private sealed record MenuSeed(string RouteKey, string Title, string PermCode, string CompName, string CompPath, int Sort);
+    private sealed record MenuSeed(string RouteKey, string Title, string? PermCode, string CompName, string CompPath, int Sort);
     private sealed record DirSeed(string RouteKey, string Title, string Icon, int Sort, MenuSeed[] Menus);
+
+    private static MenuSeed[] BuildTopLevelMenus() =>
+    [
+        new("dashboard", "仪表盘", null, "Dashboard", "dashboard/index", 1),
+        new("pos-return", "返回收银台", null, "PosCheckout", "pos/index", 2)
+    ];
 
     private static DirSeed[] BuildFullMenuBlueprint() =>
     [

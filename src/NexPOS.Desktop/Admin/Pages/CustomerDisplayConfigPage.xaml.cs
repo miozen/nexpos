@@ -420,26 +420,42 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
             return;
         }
 
-        // 加购态 / 结算态（左右分屏 1:1 复刻）
+        // 加购态 / 结算态（左右分屏 1:1 复刻：含脱敏会员名、原价划线、会员价、红色小计）
         IdlePreviewPanel.Visibility = Visibility.Collapsed;
         SplitLivePanel.Visibility = Visibility.Visible;
 
-        var liveText = _displayState?.CartMirrorText;
-        if (!string.IsNullOrWhiteSpace(liveText))
+        List<DisplayCartLineView> lineViews;
+        string maskedMember;
+        decimal amount;
+
+        if (_displayState is not null && _displayState.CartLines.Count > 0)
         {
-            var lineCount = liveText.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length;
-            LiveCartTitleText.Text = $"清单 ({lineCount})";
-            LiveCartMirrorText.Text = liveText;
+            lineViews = _displayState.CartLines.Select(x => new DisplayCartLineView(x)).ToList();
+            maskedMember = _displayState.MaskedMemberName;
+            amount = _displayState.PaymentPromptAmount > 0m
+                ? _displayState.PaymentPromptAmount
+                : _displayState.CartLines.Sum(x => x.SubTotal);
         }
         else
         {
-            LiveCartTitleText.Text = "清单 (1)";
-            LiveCartMirrorText.Text = "示例商品（夜用卫生巾）\nx 1      ¥9.50";
+            // 预览演示态（1:1 复刻用户截图中的会员价划线效果）
+            lineViews = [new DisplayCartLineView(new DisplayCartLineItem("日用卫生巾", 1m, 9.50m, 6.30m, 6.30m))];
+            maskedMember = "绿**";
+            amount = 6.30m;
         }
 
-        var amount = _displayState is not null && _displayState.PaymentPromptAmount > 0m
-            ? _displayState.PaymentPromptAmount
-            : 9.50m;
+        LiveCartTitleText.Text = $"清单 ({lineViews.Count})";
+        LiveCartLinesList.ItemsSource = lineViews;
+        if (!string.IsNullOrWhiteSpace(maskedMember))
+        {
+            LiveMemberBadge.Visibility = Visibility.Visible;
+            LiveMemberBadgeText.Text = maskedMember;
+        }
+        else
+        {
+            LiveMemberBadge.Visibility = Visibility.Collapsed;
+        }
+
         LiveRightAmountText.Text = $"¥{amount:N2}";
 
         if (effectiveState == "pay")
@@ -506,6 +522,16 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
 
     private sealed record PlaylistCardItem(int OrderIndex, string RelativePath, BitmapImage? Thumbnail);
     private sealed record LibraryCardItem(string RelativePath, BitmapImage? Thumbnail, string ActionText, bool CanAdd);
+
+    private sealed class DisplayCartLineView(DisplayCartLineItem item)
+    {
+        public string Name => item.Name;
+        public string QtyText => $"x {item.Quantity:0.###}";
+        public string OriginalPriceText => $"¥{item.OriginalPrice:N2}";
+        public string ActualPriceText => $"¥{item.ActualPrice:N2}";
+        public string SubTotalText => $"¥{item.SubTotal:N2}";
+        public Visibility StrikethroughVisibility => item.OriginalPrice > item.ActualPrice ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     private sealed class QrCardItem
     {
