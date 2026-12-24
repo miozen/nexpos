@@ -1,44 +1,80 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using NexPOS.Application.System;
 using NexPOS.Desktop.Controls;
+using NexPOS.Desktop.Pos;
 using NexPOS.Domain.Shared;
 
 namespace NexPOS.Desktop.Admin.Pages;
 
 /// <summary>
-/// 1:1 复刻旧版客显副屏配置（总控启停、轮播间隔、公告标语、门店海报素材库、待机轮播排期、收款码资产映射与三态预览）。
+/// 1:1 复刻旧版客显副屏配置（总控启停、轮播间隔、公告标语、门店海报素材库、待机轮播排期、收款码资产映射 + 前台 POS 实时状态机直连与自动轮播）。
 /// </summary>
 public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
 {
     private readonly CustomerDisplayConfigService _service;
     private readonly CurrentUserSession _session;
+    private readonly PosDisplayState? _displayState;
+    private readonly DispatcherTimer _carouselTimer;
     private readonly List<string> _library = [];
     private readonly List<string> _playlist = [];
     private readonly ObservableCollection<QrCardItem> _qrItems = [];
     private string _paymentCodesCompat = "CASH,BALANCE,AGGREGATE";
-    private string _previewMode = "idle";
+    private string _previewMode = "auto";
+    private int _currentSlideIndex;
     private bool _dirty;
     private bool _loading;
 
-    public CustomerDisplayConfigPage(CustomerDisplayConfigService service, CurrentUserSession session)
+    public CustomerDisplayConfigPage(
+        CustomerDisplayConfigService service,
+        CurrentUserSession session,
+        PosDisplayState? displayState = null)
     {
         InitializeComponent();
         _service = service;
         _session = session;
+        _displayState = displayState;
         PaymentQrList.ItemsSource = _qrItems;
-        Loaded += async (_, _) => await LoadAsync();
+
+        _carouselTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _carouselTimer.Tick += OnCarouselTick;
+
+        if (_displayState is not null)
+        {
+            _displayState.PropertyChanged += OnPosDisplayStateChanged;
+        }
+        else
+        {
+            SyncStatusText.Text = "离线预览模式";
+        }
+
+        Loaded += async (_, _) =>
+        {
+            await LoadAsync();
+            _carouselTimer.Start();
+        };
     }
 
     public string PageKey => AdminMenuTreeBuilder.KeySysCustomerDisplay;
     public bool HasUnsavedChanges => _dirty;
     public string UnsavedChangesMessage => "客显副屏配置有未保存修改，确定离开吗？";
     public void SaveState(AdminWorkspaceStateStore store) { }
-    public void DisposePage() { }
+
+    public void DisposePage()
+    {
+        _carouselTimer.Stop();
+        _carouselTimer.Tick -= OnCarouselTick;
+        if (_displayState is not null)
+        {
+            _displayState.PropertyChanged -= OnPosDisplayStateChanged;
+        }
+    }
 
     private async Task LoadAsync()
     {
@@ -296,37 +332,118 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
         ConfigBodyPanel.Opacity = enabled ? 1.0 : 0.45;
     }
 
+    private void OnCarouselTick(object? sender, EventArgs e)
+    {
+        if (_playlist.Count <= 1) return;
+        _currentSlideIndex = (_currentSlideIndex + 1) % _playlist.Count;
+        UpdatePreview();
+    }
+
+    private void OnPosDisplayStateChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        Dispatcher.InvokeAsync(UpdatePreview);
+    }
+
     private void UpdatePreview()
     {
         if (!IsLoaded) return;
-        var enabled = EnabledCheck.IsChecked == true;
-        SleepPreviewPanel.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
-        IdlePreviewPanel.Visibility = enabled && _previewMode == "idle" ? Visibility.Visible : Visibility.Collapsed;
-        CartPreviewPanel.Visibility = enabled && _previewMode == "cart" ? Visibility.Visible : Visibility.Collapsed;
-        PayPreviewPanel.Visibility = enabled && _previewMode == "pay" ? Visibility.Visible : Visibility.Collapsed;
 
-        PreviewWelcomeText.Text = string.IsNullOrWhiteSpace(WelcomeTextBox.Text) ? "欢迎光临！" : WelcomeTextBox.Text.Trim();
-        PreviewIntervalHint.Text = $"待机海报轮播间隔：{IntervalBox.Text.Trim()} 秒";
-        PreviewPromoText.Text = string.IsNullOrWhiteSpace(PromoThresholdBox.Text) ? "满额立减，详情请咨询收银员" : PromoThresholdBox.Text.Trim();
-
-        var firstPoster = _playlist.FirstOrDefault();
-        var posterBmp = LoadBitmap(firstPoster);
-        if (posterBmp is not null)
+        if (int.TryParse(IntervalBox.Text.Trim(), out var sec) && sec is >= 3 and <= 60)
         {
-            PreviewPosterImage.Source = posterBmp;
-            PreviewPosterImage.Visibility = Visibility.Visible;
-            PreviewPosterFallback.Visibility = Visibility.Collapsed;
+            var desired = TimeSpan.FromSeconds(sec);
+            if (_carouselTimer.Interval != desired) _carouselTimer.Interval = desired;
+        }
+
+        var enabled = EnabledCheck.IsChecked == true;
+        if (!enabled)
+        {
+            SleepPreviewPanel.Visibility = Visibility.Visible;
+            IdlePreviewPanel.Visibility = Visibility.Collapsed;
+            SplitLivePanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        SleepPreviewPanel.Visibility = Visibility.Collapsed;
+
+        // 决定当前渲染状态：auto 时实时映射前台 POS 状态机
+        string effectiveState;
+        if (_previewMode == "auto")
+        {
+            if (_displayState is not null && string.Equals(_displayState.DisplayMode, "CASHIER", StringComparison.OrdinalIgnoreCase))
+            {
+                effectiveState = !string.IsNullOrWhiteSpace(_displayState.PaymentPromptText) ? "pay" : "cart";
+            }
+            else
+            {
+                effectiveState = "idle";
+            }
         }
         else
         {
-            PreviewPosterImage.Source = null;
-            PreviewPosterImage.Visibility = Visibility.Collapsed;
-            PreviewPosterFallback.Visibility = Visibility.Visible;
+            effectiveState = _previewMode;
         }
 
-        var defaultQrs = _qrItems.Where(x => x.IsDefault).ToList();
-        PreviewQrList.ItemsSource = defaultQrs;
-        PreviewQrEmptyHint.Visibility = defaultQrs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (effectiveState == "idle")
+        {
+            IdlePreviewPanel.Visibility = Visibility.Visible;
+            SplitLivePanel.Visibility = Visibility.Collapsed;
+            PreviewWelcomeText.Text = string.IsNullOrWhiteSpace(WelcomeTextBox.Text) ? "欢迎光临！" : WelcomeTextBox.Text.Trim();
+            PreviewIntervalHint.Text = $"待机海报轮播间隔：{IntervalBox.Text.Trim()} 秒";
+
+            if (_playlist.Count > 0)
+            {
+                _currentSlideIndex %= _playlist.Count;
+                var bmp = LoadBitmap(_playlist[_currentSlideIndex]);
+                PreviewPosterImage.Source = bmp;
+                PreviewPosterImage.Visibility = bmp is not null ? Visibility.Visible : Visibility.Collapsed;
+                PreviewPosterFallback.Visibility = bmp is not null ? Visibility.Collapsed : Visibility.Visible;
+                PreviewSlideBadge.Text = $"{_currentSlideIndex + 1} / {_playlist.Count}";
+            }
+            else
+            {
+                PreviewPosterImage.Source = null;
+                PreviewPosterImage.Visibility = Visibility.Collapsed;
+                PreviewPosterFallback.Visibility = Visibility.Visible;
+                PreviewSlideBadge.Text = string.Empty;
+            }
+            return;
+        }
+
+        // 加购态 / 结算态（左右分屏 1:1 复刻）
+        IdlePreviewPanel.Visibility = Visibility.Collapsed;
+        SplitLivePanel.Visibility = Visibility.Visible;
+
+        var liveText = _displayState?.CartMirrorText;
+        if (!string.IsNullOrWhiteSpace(liveText))
+        {
+            var lineCount = liveText.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length;
+            LiveCartTitleText.Text = $"清单 ({lineCount})";
+            LiveCartMirrorText.Text = liveText;
+        }
+        else
+        {
+            LiveCartTitleText.Text = "清单 (1)";
+            LiveCartMirrorText.Text = "示例商品（夜用卫生巾）\nx 1      ¥9.50";
+        }
+
+        var amount = _displayState is not null && _displayState.PaymentPromptAmount > 0m
+            ? _displayState.PaymentPromptAmount
+            : 9.50m;
+        LiveRightAmountText.Text = $"¥{amount:N2}";
+
+        if (effectiveState == "pay")
+        {
+            LiveRightTitleText.Text = "请支付";
+            LivePayQrSection.Visibility = Visibility.Visible;
+            var defaultQrs = _qrItems.Where(x => x.IsDefault).ToList();
+            PreviewQrList.ItemsSource = defaultQrs;
+            PreviewQrEmptyHint.Visibility = defaultQrs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        else
+        {
+            LiveRightTitleText.Text = "订单总计";
+            LivePayQrSection.Visibility = Visibility.Collapsed;
+        }
     }
 
     private void OnEnabledChanged(object sender, RoutedEventArgs e)
@@ -353,6 +470,7 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
         _previewMode = mode;
         var soft = (Style)FindResource("SoftPrimaryButton");
         var outline = (Style)FindResource("OutlineButton");
+        BtnAuto.Style = mode == "auto" ? soft : outline;
         BtnIdle.Style = mode == "idle" ? soft : outline;
         BtnCart.Style = mode == "cart" ? soft : outline;
         BtnPay.Style = mode == "pay" ? soft : outline;

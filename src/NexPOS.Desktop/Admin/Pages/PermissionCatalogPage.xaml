@@ -12,14 +12,9 @@
             <DockPanel LastChildFill="False">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBox x:Name="SearchBox" Style="{StaticResource AppTextBox}" Width="240" Margin="0,0,8,0"
-                             ToolTip="搜索名称 / 权限标识 / 路由地址" KeyDown="OnSearchKeyDown" />
-                    <ComboBox x:Name="TypeFilterCombo" Style="{StaticResource AppComboBox}" Width="125" Margin="0,0,8,0" SelectionChanged="OnFilterChanged">
-                        <ComboBoxItem Content="全部资源类型" Tag="" IsSelected="True" />
-                        <ComboBoxItem Content="目录（DIR）" Tag="DIR" />
-                        <ComboBoxItem Content="菜单（MENU）" Tag="MENU" />
-                        <ComboBoxItem Content="按钮（BUTTON）" Tag="BUTTON" />
-                    </ComboBox>
-                    <Button Content="搜索" Style="{StaticResource PrimaryButton}" Click="OnSearchClick" />
+                             ToolTip="搜索目录或菜单名称 / 权限标识 / 路由" KeyDown="OnSearchKeyDown" />
+                    <Button Content="搜索" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Click="OnSearchClick" />
+                    <Button x:Name="ToggleAllBtn" Content="展开全部" Style="{StaticResource OutlineButton}" Click="OnToggleAllClick" />
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="新增" Style="{StaticResource SoftPrimaryButton}" Margin="0,0,8,0" Click="OnAddClick" />
@@ -31,8 +26,8 @@
         <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="14,12">
             <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" LastChildFill="False">
-                    <TextBlock DockPanel.Dock="Left" Text="系统资源权限树（双击行编辑，右键可快速新增子节点/编辑/删除）"
-                               FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock DockPanel.Dock="Left" Text="导航目录与菜单权限（默认按目录折叠，点击目录前 ▶ 展开菜单项；细粒度授权请在「角色管理」中分配）"
+                               FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
                     <TextBlock x:Name="SummaryText" DockPanel.Dock="Right" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
                 </DockPanel>
 
@@ -41,15 +36,26 @@
                           MouseDoubleClick="OnGridDoubleClick">
                     <DataGrid.ContextMenu>
                         <ContextMenu>
-                            <MenuItem Header="新增下级节点" Click="OnContextAddChildClick" />
+                            <MenuItem Header="新增下级菜单" Click="OnContextAddChildClick" />
                             <MenuItem Header="编辑" Click="OnContextEditClick" />
                             <Separator />
-                            <MenuItem Header="删除（含子节点）" Click="OnContextDeleteClick" />
+                            <MenuItem Header="删除（含下级）" Click="OnContextDeleteClick" />
                         </ContextMenu>
                     </DataGrid.ContextMenu>
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="权限名称" Binding="{Binding IndentedName}" Width="210" />
-                        <DataGridTextColumn Header="资源类型" Binding="{Binding TypeDisplay}" Width="85" />
+                        <DataGridTemplateColumn Header="目录 / 菜单名称" Width="230">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="{Binding ExpanderGlyph}" Visibility="{Binding ExpanderVisibility}"
+                                                Style="{StaticResource TableLinkButton}" FontSize="11" Width="22" Margin="0,0,4,0"
+                                                Click="OnToggleDirClick" />
+                                        <TextBlock Text="{Binding IndentedName}" VerticalAlignment="Center" FontWeight="{Binding NameWeight}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="类型" Binding="{Binding TypeDisplay}" Width="75" />
                         <DataGridTextColumn Header="权限标识" Binding="{Binding Permission}" Width="180" />
                         <DataGridTextColumn Header="路由 / 组件路径" Binding="{Binding PathDisplay}" Width="*" />
                         <DataGridTextColumn Header="排序" Binding="{Binding Sort}" Width="60" />
@@ -58,7 +64,7 @@
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button Content="加子项" Style="{StaticResource TableLinkButton}" Visibility="{Binding CanAddChildVisibility}" Click="OnAddChildRowClick" Margin="0,0,8,0" />
+                                        <Button Content="加菜单" Style="{StaticResource TableLinkButton}" Visibility="{Binding CanAddChildVisibility}" Click="OnAddChildRowClick" Margin="0,0,8,0" />
                                         <Button Content="编辑" Style="{StaticResource TableLinkButton}" Click="OnEditRowClick" Margin="0,0,8,0" />
                                         <Button Content="删除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnDeleteRowClick" />
                                     </StackPanel>

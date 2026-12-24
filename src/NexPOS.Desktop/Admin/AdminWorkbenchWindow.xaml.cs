@@ -31,6 +31,7 @@ public partial class AdminWorkbenchWindow : Window
     private readonly FinanceAnalyticsService? _financeService;
     private readonly SystemDictService? _dictService;
     private readonly SystemPermissionService? _permissionService;
+    private readonly PosDisplayState? _displayState;
     private readonly GoodsManagementService _goodsService;
     private readonly InventoryManagementService _inventoryService;
     private readonly OrderQueryService _orderQueryService;
@@ -69,7 +70,8 @@ public partial class AdminWorkbenchWindow : Window
         MarketingCouponService? marketingService = null,
         FinanceAnalyticsService? financeService = null,
         SystemDictService? dictService = null,
-        SystemPermissionService? permissionService = null)
+        SystemPermissionService? permissionService = null,
+        PosDisplayState? displayState = null)
     {
         InitializeComponent();
         _authService = authService;
@@ -80,6 +82,7 @@ public partial class AdminWorkbenchWindow : Window
         _financeService = financeService;
         _dictService = dictService;
         _permissionService = permissionService;
+        _displayState = displayState;
         _goodsService = goodsService;
         _inventoryService = inventoryService;
         _orderQueryService = orderQueryService;
@@ -314,7 +317,7 @@ public partial class AdminWorkbenchWindow : Window
                 new DictManagementPage(_dictService, _session),
 
             AdminMenuTreeBuilder.KeySysCustomerDisplay =>
-                new CustomerDisplayConfigPage(_displayConfigService, _session),
+                new CustomerDisplayConfigPage(_displayConfigService, _session, _displayState),
 
             AdminMenuTreeBuilder.KeySysPrintConfig =>
                 new PrintConfigPage(_storeConfigService, _receiptPrint, _session),

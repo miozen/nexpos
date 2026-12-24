@@ -455,7 +455,8 @@ public partial class App : System.Windows.Application
             marketingService: _serviceProvider.GetRequiredService<NexPOS.Application.Marketing.MarketingCouponService>(),
             financeService: _serviceProvider.GetRequiredService<NexPOS.Application.Finance.FinanceAnalyticsService>(),
             dictService: _serviceProvider.GetRequiredService<SystemDictService>(),
-            permissionService: _serviceProvider.GetRequiredService<SystemPermissionService>());
+            permissionService: _serviceProvider.GetRequiredService<SystemPermissionService>(),
+            displayState: _serviceProvider.GetRequiredService<PosDisplayState>());
         _adminWindow.Show();
     }
 
@@ -550,7 +551,8 @@ public partial class App : System.Windows.Application
             marketingService: _serviceProvider.GetRequiredService<NexPOS.Application.Marketing.MarketingCouponService>(),
             financeService: _serviceProvider.GetRequiredService<NexPOS.Application.Finance.FinanceAnalyticsService>(),
             dictService: _serviceProvider.GetRequiredService<SystemDictService>(),
-            permissionService: _serviceProvider.GetRequiredService<SystemPermissionService>());
+            permissionService: _serviceProvider.GetRequiredService<SystemPermissionService>(),
+            displayState: _serviceProvider.GetRequiredService<PosDisplayState>());
         _adminWindow.Show();
         await WaitForUiIdleAsync(450);
         CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "03-admin-member-profile.png"));

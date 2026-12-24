@@ -86,6 +86,8 @@ public sealed class OrderQueryService
             var print = await session.GetPrintConfigAsync(ct) ?? PrintConfig.CreateDefault(DateTime.UtcNow);
             var lines = await session.ListSalesOrderItemsByNoAsync(orderNo, ct);
             var pays = await session.ListSalesOrderPaysByNoAsync(orderNo, ct);
+            var member = order.MemberId > 0 ? await session.FindMemberByIdAsync(order.MemberId, ct) : null;
+            var voucherCount = order.UseVoucherAmount > 0m ? 1 : 0;
 
             return new ReceiptModelDto(
                 print.Header,
@@ -106,7 +108,11 @@ public sealed class OrderQueryService
                 order.UseVoucherAmount,
                 order.FinalSalesAmount,
                 pays.Select(x => new ReceiptPaymentDto(x.PayMethodName, x.OriginalAmount, x.ChangeAllocated)).ToList(),
-                pays.Sum(x => x.ChangeAllocated));
+                pays.Sum(x => x.ChangeAllocated),
+                member?.Name ?? (order.MemberId > 0 ? order.MemberName : null),
+                member?.Balance,
+                member?.Coupon,
+                voucherCount);
         }, ct);
     }
 

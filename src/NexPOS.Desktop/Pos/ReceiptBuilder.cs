@@ -100,17 +100,41 @@ public static class ReceiptBuilder
         ms.Write(FontNormal);
         ms.Write(BoldOff);
 
-        // 段6：支付行
+        // 段6：支付行与资产抵扣明细（1:1 复刻原版）
         ms.Write(AlignLeft);
         foreach (var pay in model.Payments)
         {
             WriteLine(ms, gbk, $"{pay.Name}: {Money(pay.Amount)}");
+        }
+        if (model.CouponDeduct > 0m)
+        {
+            WriteLine(ms, gbk, $"会员扣券: {Money(model.CouponDeduct)}");
+        }
+        if (model.VoucherDeduct > 0m)
+        {
+            var vSuffix = model.VoucherCount > 0 ? $" ({model.VoucherCount}张)" : string.Empty;
+            WriteLine(ms, gbk, $"满减抵扣: {Money(model.VoucherDeduct)}{vSuffix}");
         }
 
         // 段7：找零（仅现金溢付展示）
         if (model.ChangeAmount > 0m)
         {
             WriteLine(ms, gbk, $"找零: {Money(model.ChangeAmount)}");
+        }
+
+        // 段7.5：会员资产余额信息（1:1 复刻原版）
+        if (!string.IsNullOrWhiteSpace(model.MemberName))
+        {
+            WriteLine(ms, gbk, Separator);
+            WriteLine(ms, gbk, $"会员姓名: {model.MemberName}");
+            if (model.MemberBalance.HasValue)
+            {
+                WriteLine(ms, gbk, $"会员余额: {Money(model.MemberBalance.Value)}");
+            }
+            if (model.MemberCouponBalance.HasValue)
+            {
+                WriteLine(ms, gbk, $"会员券余额: {Money(model.MemberCouponBalance.Value)}");
+            }
         }
 
         // 段8/9：门店信息（地址/电话）

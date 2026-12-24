@@ -86,31 +86,83 @@
                             <TextBlock x:Name="PreviewWelcomeText" Text="欢迎光临，祝您购物愉快！" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"
                                        HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,4,0,8" />
 
-                            <TextBlock Text="单号: ORD2026122410001" FontSize="11" FontFamily="Consolas, Microsoft YaHei UI" />
-                            <TextBlock Text="时间: 2026-12-24 10:30:00" FontSize="11" FontFamily="Consolas, Microsoft YaHei UI" Margin="0,2,0,4" />
+                            <TextBlock Text="单号: ORD2026031910001" FontSize="11" FontFamily="Consolas, Microsoft YaHei UI" />
+                            <TextBlock Text="时间: 2026-03-19 12:00:00" FontSize="11" FontFamily="Consolas, Microsoft YaHei UI" Margin="0,2,0,4" />
                             <TextBlock Text="--------------------------------" FontSize="11" Foreground="{StaticResource TextMutedBrush}" FontFamily="Consolas" />
 
-                            <TextBlock Text="商品A示例  2 x 38.00 = 76.00" FontSize="11" FontFamily="Consolas, Microsoft YaHei UI" Margin="0,3,0,2" />
-                            <TextBlock Text="商品B示例  1 x 128.00 = 128.00" FontSize="11" FontFamily="Consolas, Microsoft YaHei UI" Margin="0,0,0,3" />
+                            <!-- 5 列商品表头（1:1 对齐原版） -->
+                            <Grid Margin="0,2,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="42" />
+                                    <ColumnDefinition Width="42" />
+                                    <ColumnDefinition Width="36" />
+                                    <ColumnDefinition Width="44" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="原价" FontSize="11" FontWeight="Bold" />
+                                <TextBlock Grid.Column="1" Text="现价" FontSize="11" FontWeight="Bold" />
+                                <TextBlock Grid.Column="2" Text="数量" FontSize="11" FontWeight="Bold" />
+                                <TextBlock Grid.Column="3" Text="优惠" FontSize="11" FontWeight="Bold" />
+                                <TextBlock Grid.Column="4" Text="小计" FontSize="11" FontWeight="Bold" HorizontalAlignment="Right" />
+                            </Grid>
+
+                            <TextBlock Text="测试商品A超长名字换行演示" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,1" />
+                            <Grid Margin="0,0,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="42" />
+                                    <ColumnDefinition Width="42" />
+                                    <ColumnDefinition Width="36" />
+                                    <ColumnDefinition Width="44" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="19.9" FontSize="11" FontFamily="Consolas" />
+                                <TextBlock Grid.Column="1" Text="9.9" FontSize="11" FontFamily="Consolas" />
+                                <TextBlock Grid.Column="2" Text="x2" FontSize="11" FontFamily="Consolas" />
+                                <TextBlock Grid.Column="3" Text="20.0" FontSize="11" FontFamily="Consolas" />
+                                <TextBlock Grid.Column="4" Text="19.8" FontSize="11" FontFamily="Consolas" HorizontalAlignment="Right" />
+                            </Grid>
+
+                            <TextBlock Text="普通商品B" FontSize="11" FontWeight="SemiBold" Margin="0,2,0,1" />
+                            <Grid Margin="0,0,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="42" />
+                                    <ColumnDefinition Width="42" />
+                                    <ColumnDefinition Width="36" />
+                                    <ColumnDefinition Width="44" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="88.0" FontSize="11" FontFamily="Consolas" />
+                                <TextBlock Grid.Column="1" Text="88.0" FontSize="11" FontFamily="Consolas" />
+                                <TextBlock Grid.Column="2" Text="x1" FontSize="11" FontFamily="Consolas" />
+                                <TextBlock Grid.Column="3" Text="0.0" FontSize="11" FontFamily="Consolas" />
+                                <TextBlock Grid.Column="4" Text="88.0" FontSize="11" FontFamily="Consolas" HorizontalAlignment="Right" />
+                            </Grid>
                             <TextBlock Text="--------------------------------" FontSize="11" Foreground="{StaticResource TextMutedBrush}" FontFamily="Consolas" />
 
                             <DockPanel Margin="0,2" LastChildFill="False">
-                                <TextBlock DockPanel.Dock="Left" Text="原价合计: 204.00" FontSize="11" />
+                                <TextBlock DockPanel.Dock="Left" Text="总价: 127.8" FontSize="11" />
                                 <TextBlock DockPanel.Dock="Right" Text="件数: 3" FontSize="11" />
                             </DockPanel>
                             <DockPanel Margin="0,2" LastChildFill="False">
-                                <TextBlock DockPanel.Dock="Left" Text="优惠: -20.00" FontSize="11" />
-                                <TextBlock DockPanel.Dock="Right" Text="满减: -10.00" FontSize="11" />
+                                <TextBlock DockPanel.Dock="Left" Text="优惠: 20.0" FontSize="11" />
+                                <TextBlock DockPanel.Dock="Right" Text="抹零: 0.0" FontSize="11" />
                             </DockPanel>
-                            <TextBlock Text="应收: ¥174.00" FontSize="15" FontWeight="Bold" Margin="0,6,0,4" />
+                            <TextBlock Text="应收: 107.8" FontSize="15" FontWeight="Bold" Margin="0,6,0,4" />
                             <TextBlock Text="--------------------------------" FontSize="11" Foreground="{StaticResource TextMutedBrush}" FontFamily="Consolas" />
 
-                            <TextBlock Text="微信支付: 174.00" FontSize="11" Margin="0,2" />
-                            <TextBlock Text="会员姓名: 示例会员（绿叶VIP）" FontSize="11" Margin="0,2" />
+                            <TextBlock Text="会员支付: 50.0" FontSize="11" Margin="0,1" />
+                            <TextBlock Text="微信支付: 57.8" FontSize="11" Margin="0,1" />
+                            <TextBlock Text="会员扣券: 5.0" FontSize="11" Margin="0,1" />
+                            <TextBlock Text="满减抵扣: 10.0 (1张)" FontSize="11" Margin="0,1,0,3" />
                             <TextBlock Text="--------------------------------" FontSize="11" Foreground="{StaticResource TextMutedBrush}" FontFamily="Consolas" />
 
-                            <TextBlock x:Name="PreviewPhoneText" Text="电话: 138-0000-0000" FontSize="11" Margin="0,3,0,1" />
-                            <TextBlock x:Name="PreviewAddressText" Text="地址: 门店示例地址" FontSize="11" TextWrapping="Wrap" Margin="0,1,0,8" />
+                            <TextBlock Text="会员姓名: 示例会员" FontSize="11" Margin="0,1" />
+                            <TextBlock Text="会员余额: 150.00" FontSize="11" Margin="0,1" />
+                            <TextBlock Text="会员券余额: 288.00" FontSize="11" Margin="0,1,0,3" />
+                            <TextBlock Text="--------------------------------" FontSize="11" Foreground="{StaticResource TextMutedBrush}" FontFamily="Consolas" />
+
+                            <TextBlock x:Name="PreviewPhoneText" Text="联系电话: 138-0000-0000" FontSize="11" Margin="0,3,0,1" />
+                            <TextBlock x:Name="PreviewAddressText" Text="门店地址: 门店示例地址" FontSize="11" TextWrapping="Wrap" Margin="0,1,0,8" />
                             <TextBlock x:Name="PreviewFooterText" Text="谢谢惠顾，欢迎下次光临！" FontSize="11" HorizontalAlignment="Center"
                                        TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
                         </StackPanel>

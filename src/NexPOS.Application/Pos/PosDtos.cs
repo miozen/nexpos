@@ -159,4 +159,8 @@ public sealed record ReceiptModelDto(
     decimal VoucherDeduct,
     decimal FinalPayAmount,
     IReadOnlyList<ReceiptPaymentDto> Payments,
-    decimal ChangeAmount);
+    decimal ChangeAmount,
+    string? MemberName = null,
+    decimal? MemberBalance = null,
+    decimal? MemberCouponBalance = null,
+    int VoucherCount = 0);
