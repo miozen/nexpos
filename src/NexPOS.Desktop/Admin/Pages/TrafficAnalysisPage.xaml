@@ -1,0 +1,55 @@
+<UserControl x:Class="NexPOS.Desktop.Admin.Pages.TrafficAnalysisPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="11*" />
+            <RowDefinition Height="9*" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="星期筛选：" Style="{StaticResource FieldLabelText}" Margin="0,0,6,0" />
+                    <ComboBox x:Name="DayOfWeekCombo" Style="{StaticResource AppComboBox}" Width="120" Margin="0,0,8,0" SelectionChanged="OnFilterChanged">
+                        <ComboBoxItem Content="全部星期" Tag="0" IsSelected="True" />
+                        <ComboBoxItem Content="周一" Tag="1" />
+                        <ComboBoxItem Content="周二" Tag="2" />
+                        <ComboBoxItem Content="周三" Tag="3" />
+                        <ComboBoxItem Content="周四" Tag="4" />
+                        <ComboBoxItem Content="周五" Tag="5" />
+                        <ComboBoxItem Content="周六" Tag="6" />
+                        <ComboBoxItem Content="周日" Tag="7" />
+                    </ComboBox>
+                    <Button Content="刷新分析" Style="{StaticResource PrimaryButton}" Click="OnRefreshClick" />
+                </StackPanel>
+                <TextBlock x:Name="PeakHintText" DockPanel.Dock="Right" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
+        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,0,10">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="24 小时客流营业额分布图（00:00 ～ 23:00）" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                <Canvas x:Name="HourlyCanvas" Background="White" SizeChanged="OnChartSizeChanged" ClipToBounds="True" />
+            </DockPanel>
+        </Border>
+
+        <Border Grid.Row="2" Style="{StaticResource SurfaceCard}" Padding="14,12">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="各时段客流与客单价明细" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                <DataGrid x:Name="TrafficGrid" Style="{StaticResource AppDataGrid}" BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="时段" Binding="{Binding Label}" Width="100" />
+                        <DataGridTextColumn Header="成交笔数" Binding="{Binding OrderCount}" Width="110" />
+                        <DataGridTextColumn Header="时段营业额" Binding="{Binding SalesAmount, StringFormat=¥{0:N2}}" Width="*" />
+                        <DataGridTextColumn Header="平均客单价" Binding="{Binding AvgTicket, StringFormat=¥{0:N2}}" Width="*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Border>
+
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="3" />
+    </Grid>
+</UserControl>

@@ -1,0 +1,119 @@
+<UserControl x:Class="NexPOS.Desktop.Admin.Pages.ShiftHandoverPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="收银员：" Style="{StaticResource FieldLabelText}" Margin="0,0,6,0" />
+                    <TextBox x:Name="CashierBox" Style="{StaticResource AppTextBox}" Width="125" Margin="0,0,12,0" ToolTip="留空查询全部收银员" />
+                    <TextBlock Text="接班日期：" Style="{StaticResource FieldLabelText}" Margin="0,0,6,0" />
+                    <DatePicker x:Name="ShiftDatePicker" Style="{StaticResource AppDatePicker}" Width="130" Margin="0,0,8,0" />
+                    <TextBlock Text="起始时刻：" Style="{StaticResource FieldLabelText}" Margin="0,0,6,0" />
+                    <TextBox x:Name="ShiftTimeBox" Style="{StaticResource AppTextBox}" Width="82" Text="08:00:00" Margin="0,0,10,0" />
+                    <Button Content="核算对账单" Style="{StaticResource PrimaryButton}" Click="OnCalcClick" />
+                </StackPanel>
+                <Button DockPanel.Dock="Right" Content="复制对账单摘要" Style="{StaticResource SoftPrimaryButton}" Click="OnCopySummaryClick" />
+            </DockPanel>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <Border Style="{StaticResource SurfaceCard}" Width="580" HorizontalAlignment="Center" Padding="26,20" Margin="0,4,0,12">
+                <StackPanel>
+                    <TextBlock Text="门店交接班对账单" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="HeaderMetaText" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,6,0,14" />
+
+                    <Border Background="{StaticResource AdminBackgroundBrush}" CornerRadius="6" Padding="14,10" Margin="0,0,0,14">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="24" />
+                                <RowDefinition Height="24" />
+                                <RowDefinition Height="24" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="当班收银员" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="CashierText" Grid.Row="0" Grid.Column="1" FontWeight="SemiBold" />
+                            <TextBlock Grid.Row="1" Text="核算时段" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="PeriodText" Grid.Row="1" Grid.Column="1" FontWeight="SemiBold" />
+                            <TextBlock Grid.Row="2" Text="当班订单数" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="OrderCountText" Grid.Row="2" Grid.Column="1" FontWeight="SemiBold" />
+                        </Grid>
+                    </Border>
+
+                    <TextBlock Text="一、实收流水（全额入账）" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                    <DockPanel Margin="0,4" LastChildFill="False">
+                        <TextBlock DockPanel.Dock="Left" Text="现金支付" Foreground="{StaticResource TextSecondaryBrush}" />
+                        <TextBlock x:Name="CashPayText" DockPanel.Dock="Right" FontSize="15" FontWeight="Bold" />
+                    </DockPanel>
+                    <DockPanel Margin="0,4" LastChildFill="False">
+                        <TextBlock DockPanel.Dock="Left" Text="聚合扫码合计" Foreground="{StaticResource TextSecondaryBrush}" />
+                        <TextBlock x:Name="ScanPayText" DockPanel.Dock="Right" FontSize="15" FontWeight="Bold" />
+                    </DockPanel>
+                    <ItemsControl x:Name="ScanBreakdownList" Margin="16,2,0,4">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,2" LastChildFill="False">
+                                    <TextBlock DockPanel.Dock="Left" Text="{Binding ChannelName}" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                                    <TextBlock Text="{Binding Amount, StringFormat=¥{0:N2}}" DockPanel.Dock="Right" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <DockPanel Margin="0,4" LastChildFill="False">
+                        <TextBlock DockPanel.Dock="Left" Text="会员余额消费（扣减会员账户）" Foreground="{StaticResource TextSecondaryBrush}" />
+                        <TextBlock x:Name="BalancePayText" DockPanel.Dock="Right" FontSize="15" FontWeight="Bold" />
+                    </DockPanel>
+
+                    <Separator Margin="0,12" Background="{StaticResource BorderLightBrush}" />
+
+                    <Border Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,14">
+                        <StackPanel>
+                            <DockPanel Margin="0,2" LastChildFill="False">
+                                <TextBlock DockPanel.Dock="Left" Text="全渠道实收总流水" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold" />
+                                <TextBlock x:Name="GrossReceivedText" DockPanel.Dock="Right" FontSize="15" FontWeight="Bold" />
+                            </DockPanel>
+                            <DockPanel Margin="0,2" LastChildFill="False">
+                                <TextBlock DockPanel.Dock="Left" Text="减：售后退款冲回" Foreground="{StaticResource DangerBrush}" FontWeight="SemiBold" />
+                                <TextBlock x:Name="RefundText" DockPanel.Dock="Right" FontSize="15" FontWeight="Bold" Foreground="{StaticResource DangerBrush}" />
+                            </DockPanel>
+                            <Separator Margin="0,6" Background="#A7F3D0" />
+                            <DockPanel Margin="0,2" LastChildFill="False">
+                                <TextBlock DockPanel.Dock="Left" Text="全渠道净收总额" FontSize="15" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" />
+                                <TextBlock x:Name="NetIncomeText" DockPanel.Dock="Right" FontSize="19" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="二、营销与资产核销明细" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                    <DockPanel Margin="0,4" LastChildFill="False">
+                        <TextBlock DockPanel.Dock="Left" Text="会员券实际核销" Foreground="{StaticResource TextSecondaryBrush}" />
+                        <TextBlock x:Name="MemberCouponText" DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" />
+                    </DockPanel>
+                    <DockPanel Margin="0,4" LastChildFill="False">
+                        <TextBlock x:Name="VoucherLabelText" DockPanel.Dock="Left" Text="满减券抵扣" Foreground="{StaticResource TextSecondaryBrush}" />
+                        <TextBlock x:Name="VoucherDiscountText" DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="{StaticResource DangerBrush}" />
+                    </DockPanel>
+                    <DockPanel Margin="0,4" LastChildFill="False">
+                        <TextBlock DockPanel.Dock="Left" Text="店铺免券让利" Foreground="{StaticResource TextSecondaryBrush}" />
+                        <TextBlock x:Name="WaivedCouponText" DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" />
+                    </DockPanel>
+                    <DockPanel Margin="0,4" LastChildFill="False">
+                        <TextBlock DockPanel.Dock="Left" Text="手工整单优惠" Foreground="{StaticResource TextSecondaryBrush}" />
+                        <TextBlock x:Name="ManualDiscountText" DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="{StaticResource DangerBrush}" />
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+        </ScrollViewer>
+
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="2" />
+    </Grid>
+</UserControl>

@@ -1,0 +1,65 @@
+<UserControl x:Class="NexPOS.Desktop.Admin.Pages.PerformanceReportPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ComboBox x:Name="DimensionCombo" Style="{StaticResource AppComboBox}" Width="115" Margin="0,0,10,0" SelectionChanged="OnDimensionChanged">
+                        <ComboBoxItem Content="日结报表" Tag="DAILY" IsSelected="True" />
+                        <ComboBoxItem Content="周结报表" Tag="WEEKLY" />
+                        <ComboBoxItem Content="月结报表" Tag="MONTHLY" />
+                    </ComboBox>
+                    <DatePicker x:Name="StartDatePicker" Style="{StaticResource AppDatePicker}" Width="130" Margin="0,0,6,0" />
+                    <TextBlock Text="至" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0" />
+                    <DatePicker x:Name="EndDatePicker" Style="{StaticResource AppDatePicker}" Width="130" Margin="0,0,8,0" />
+                    <Button Content="生成报表" Style="{StaticResource PrimaryButton}" Click="OnRefreshClick" />
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="ExportButton" Content="导出数据" Style="{StaticResource SoftSuccessButton}" Click="OnExportClick" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6">
+            <Grid>
+                <DataGrid x:Name="ReportGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="统计周期" Binding="{Binding Period}" Width="140" />
+                        <DataGridTextColumn Header="结单笔数" Binding="{Binding OrderCount}" Width="95" />
+                        <DataGridTextColumn Header="吊牌应收" Binding="{Binding ReceivableAmount, StringFormat=¥{0:N2}}" Width="*" />
+                        <DataGridTextColumn Header="净销售额" Binding="{Binding NetSalesAmount, StringFormat=¥{0:N2}}" Width="*" />
+                        <DataGridTextColumn Header="商品成本" Binding="{Binding CostAmount, StringFormat=¥{0:N2}}" Width="*" />
+                        <DataGridTextColumn Header="毛利润" Binding="{Binding GrossProfit, StringFormat=¥{0:N2}}" Width="*" />
+                        <DataGridTextColumn Header="毛利率" Binding="{Binding ProfitMarginPercent, StringFormat={}{0:0.#}%}" Width="100" />
+                    </DataGrid.Columns>
+                </DataGrid>
+                <controls:StateOverlay x:Name="GridStateOverlay" />
+            </Grid>
+        </Border>
+
+        <!-- 底部合计汇总条 -->
+        <Border Grid.Row="2" Style="{StaticResource SurfaceCard}" Padding="14,10" Margin="0,8,0,0">
+            <DockPanel LastChildFill="False">
+                <TextBlock Text="期间合计" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="SummaryOrdersText" FontSize="13" Margin="0,0,18,0" />
+                    <TextBlock x:Name="SummarySalesText" FontSize="13" FontWeight="Bold" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,0,18,0" />
+                    <TextBlock x:Name="SummaryCostText" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,18,0" />
+                    <TextBlock x:Name="SummaryProfitText" FontSize="13" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,0,18,0" />
+                    <TextBlock x:Name="SummaryMarginText" FontSize="13" FontWeight="Bold" Foreground="{StaticResource BrandSecondaryBrush}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="3" />
+    </Grid>
+</UserControl>

@@ -1,0 +1,36 @@
+<UserControl x:Class="NexPOS.Desktop.Admin.Pages.TideAnalysisPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
+            <DockPanel LastChildFill="False">
+                <TextBlock DockPanel.Dock="Left" Text="门店宏观潮汐趋势（按周 / 按月消费节律）" FontSize="15" FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                <Button DockPanel.Dock="Right" Content="刷新" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
+            </DockPanel>
+        </Border>
+
+        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,0,10">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="周潮汐分布（周一至周日营业额）" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                <Canvas x:Name="WeeklyCanvas" Background="White" SizeChanged="OnChartSizeChanged" ClipToBounds="True" />
+            </DockPanel>
+        </Border>
+
+        <Border Grid.Row="2" Style="{StaticResource SurfaceCard}" Padding="14,12">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="月潮汐分布（1 日至 31 日营业额）" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                <Canvas x:Name="MonthlyCanvas" Background="White" SizeChanged="OnChartSizeChanged" ClipToBounds="True" />
+            </DockPanel>
+        </Border>
+
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="3" />
+    </Grid>
+</UserControl>

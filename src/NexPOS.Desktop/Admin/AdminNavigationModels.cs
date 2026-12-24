@@ -374,8 +374,8 @@ public static class AdminMenuTreeBuilder
             BreadcrumbPath = "首页 / 营销管理"
         };
         marketing.Children.Add(Leaf(KeySalesOrders, "销售单据", "首页 / 营销管理 / 销售单据", "R3.5", true, orderPerms));
-        marketing.Children.Add(Leaf(KeySalesOverview, "销售大盘", "首页 / 营销管理 / 销售大盘", "R3.8", false, orderPerms));
-        marketing.Children.Add(Leaf(KeyPerformanceReport, "经营业绩汇总报表", "首页 / 营销管理 / 经营业绩汇总报表", "R3.8", false, orderPerms));
+        marketing.Children.Add(Leaf(KeySalesOverview, "销售大盘", "首页 / 营销管理 / 销售大盘", "R3.8", true, orderPerms));
+        marketing.Children.Add(Leaf(KeyPerformanceReport, "经营业绩汇总报表", "首页 / 营销管理 / 经营业绩汇总报表", "R3.8", true, orderPerms));
         marketing.Children.Add(Leaf(KeyMarketingBoard, "营销作战看板", "首页 / 营销管理 / 营销作战看板", "R3.7", true, orderPerms));
         marketing.Children.Add(Leaf(KeyCouponRules, "满减券规则", "首页 / 营销管理 / 满减券规则", "R3.7", true, orderPerms));
 
@@ -386,8 +386,8 @@ public static class AdminMenuTreeBuilder
             IconGlyph = "📊",
             BreadcrumbPath = "首页 / 决策看板"
         };
-        decision.Children.Add(Leaf(KeyTrafficAnalysis, "客流价值分析", "首页 / 决策看板 / 客流价值分析", "R3.8", false, orderPerms));
-        decision.Children.Add(Leaf(KeyTideAnalysis, "潮汐趋势分析", "首页 / 决策看板 / 潮汐趋势分析", "R3.8", false, orderPerms));
+        decision.Children.Add(Leaf(KeyTrafficAnalysis, "客流时段分析", "首页 / 决策看板 / 客流时段分析", "R3.8", true, orderPerms));
+        decision.Children.Add(Leaf(KeyTideAnalysis, "潮汐趋势分析", "首页 / 决策看板 / 潮汐趋势分析", "R3.8", true, orderPerms));
         decision.Children.Add(Leaf(KeyTurnoverWarning, "周转预警中心", "首页 / 决策看板 / 周转预警中心", "R3.4", true, goodsPerms));
 
         var finance = new AdminMenuNode
@@ -397,12 +397,12 @@ public static class AdminMenuTreeBuilder
             IconGlyph = "💰",
             BreadcrumbPath = "首页 / 财务管理"
         };
-        finance.Children.Add(Leaf(KeyFinanceToday, "今日财务大屏", "首页 / 财务管理 / 今日财务大屏", "R3.8", false, orderPerms));
-        finance.Children.Add(Leaf(KeyShiftHandover, "交接班对账单", "首页 / 财务管理 / 交接班对账单", "R3.8", false, orderPerms));
-        finance.Children.Add(Leaf(KeyProfitBoard, "利润暴击榜", "首页 / 财务管理 / 利润暴击榜", "R3.8", false, orderPerms));
-        finance.Children.Add(Leaf(KeyGrossMarginAudit, "毛利快照审计", "首页 / 财务管理 / 毛利快照审计", "R3.8", false, orderPerms));
-        finance.Children.Add(Leaf(KeyPayChannelAnalysis, "支付渠道占比分析", "首页 / 财务管理 / 支付渠道占比分析", "R3.8", false, orderPerms));
-        finance.Children.Add(Leaf(KeyRiskRadar, "收银风控雷达", "首页 / 财务管理 / 收银风控雷达", "R3.8", false, orderPerms));
+        finance.Children.Add(Leaf(KeyFinanceToday, "今日财务大屏", "首页 / 财务管理 / 今日财务大屏", "R3.8", true, orderPerms));
+        finance.Children.Add(Leaf(KeyShiftHandover, "交接班对账单", "首页 / 财务管理 / 交接班对账单", "R3.8", true, orderPerms));
+        finance.Children.Add(Leaf(KeyProfitBoard, "商品毛利排行", "首页 / 财务管理 / 商品毛利排行", "R3.8", true, orderPerms));
+        finance.Children.Add(Leaf(KeyGrossMarginAudit, "毛利快照审计", "首页 / 财务管理 / 毛利快照审计", "R3.8", true, orderPerms));
+        finance.Children.Add(Leaf(KeyPayChannelAnalysis, "支付渠道占比分析", "首页 / 财务管理 / 支付渠道占比分析", "R3.8", true, orderPerms));
+        finance.Children.Add(Leaf(KeyRiskRadar, "收银风控雷达", "首页 / 财务管理 / 收银风控雷达", "R3.8", true, orderPerms));
 
         var inventory = new AdminMenuNode
         {
@@ -443,7 +443,7 @@ public static class AdminMenuTreeBuilder
                 IconGlyph = "🏠",
                 BreadcrumbPath = "首页 / 仪表盘",
                 PlannedStage = "R3.8",
-                IsImplemented = false
+                IsImplemented = true
             },
             new AdminMenuNode
             {

@@ -1,0 +1,92 @@
+<UserControl x:Class="NexPOS.Desktop.Admin.Pages.RiskRadarPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="近7天" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="On7DaysClick" />
+                    <Button Content="近30天" Style="{StaticResource SoftPrimaryButton}" Height="32" Padding="10,0" Margin="0,0,12,0" Click="On30DaysClick" />
+                    <DatePicker x:Name="StartDatePicker" Style="{StaticResource AppDatePicker}" Width="130" Margin="0,0,6,0" />
+                    <TextBlock Text="至" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0" />
+                    <DatePicker x:Name="EndDatePicker" Style="{StaticResource AppDatePicker}" Width="130" Margin="0,0,8,0" />
+                    <Button Content="执行风控扫描" Style="{StaticResource DangerButton}" Click="OnRefreshClick" />
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Right" Text="监控负毛利倒挂、手工改价与售后退单风险" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
+        <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,10">
+            <Border Style="{StaticResource SurfaceCard}" Padding="14,10" Margin="0,0,8,0">
+                <StackPanel>
+                    <TextBlock Text="高危异常订单数" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="KpiAbnormalText" Text="0 笔" FontSize="20" FontWeight="Bold" Foreground="{StaticResource DangerBrush}" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource SurfaceCard}" Padding="14,10" Margin="0,0,8,0">
+                <StackPanel>
+                    <TextBlock Text="负毛利直接损失" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="KpiLossText" Text="¥0.00" FontSize="20" FontWeight="Bold" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource SurfaceCard}" Padding="14,10" Margin="0,0,8,0">
+                <StackPanel>
+                    <TextBlock Text="手工改价让利总额" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="KpiManualText" Text="¥0.00" FontSize="20" FontWeight="Bold" Foreground="{StaticResource BrandSecondaryBrush}" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource SurfaceCard}" Padding="14,10">
+                <StackPanel>
+                    <TextBlock Text="售后退单总频次" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="KpiRefundText" Text="0 次" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="4*" />
+                <ColumnDefinition Width="7*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,10,0">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="收银员风险指标统计" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                    <DataGrid x:Name="CashierRiskGrid" Style="{StaticResource AppDataGrid}" BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="收银员" Binding="{Binding CashierName}" Width="*" />
+                            <DataGridTextColumn Header="经手单" Binding="{Binding OrderCount}" Width="65" />
+                            <DataGridTextColumn Header="退单" Binding="{Binding RefundCount}" Width="55" />
+                            <DataGridTextColumn Header="手工让利" Binding="{Binding ManualDiscountAmount, StringFormat=¥{0:N2}}" Width="90" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </Border>
+
+            <Border Grid.Column="1" Style="{StaticResource SurfaceCard}" Padding="14,12">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="异常风险订单明细（双击单号穿透详情）" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                    <DataGrid x:Name="AbnormalOrdersGrid" Style="{StaticResource AppDataGrid}" BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="交易时间" Binding="{Binding TimeText}" Width="135" />
+                            <DataGridTextColumn Header="订单号" Binding="{Binding OrderNo}" Width="155" />
+                            <DataGridTextColumn Header="收银员" Binding="{Binding CashierName}" Width="75" />
+                            <DataGridTextColumn Header="风险类型" Binding="{Binding RiskTag}" Width="*" MinWidth="110" />
+                            <DataGridTextColumn Header="手工优惠" Binding="{Binding ManualDiscountAmount, StringFormat=¥{0:N2}}" Width="85" />
+                            <DataGridTextColumn Header="毛利" Binding="{Binding GrossProfit, StringFormat=¥{0:N2}}" Width="85" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="3" />
+    </Grid>
+</UserControl>

@@ -443,6 +443,9 @@ internal sealed class EfPersistenceSession : IPersistenceSession
     public Task<List<SalesOrderPay>> ListSalesOrderPaysByNoAsync(string orderNo, CancellationToken ct = default)
         => _dbContext.SalesOrderPays.Where(x => x.OrderNo == orderNo).ToListAsync(ct);
 
+    public Task<List<SalesOrderPay>> ListSalesOrderPaysAsync(CancellationToken ct = default)
+        => _dbContext.SalesOrderPays.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct);
+
     public async Task AddOrderLogAsync(OrderLog log, CancellationToken ct = default)
         => await _dbContext.OrderLogs.AddAsync(log, ct);
 

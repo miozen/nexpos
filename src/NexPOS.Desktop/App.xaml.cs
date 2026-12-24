@@ -452,7 +452,8 @@ public partial class App : System.Windows.Application
                 }
             },
             assetService: _serviceProvider.GetRequiredService<MemberAssetBenefitService>(),
-            marketingService: _serviceProvider.GetRequiredService<NexPOS.Application.Marketing.MarketingCouponService>());
+            marketingService: _serviceProvider.GetRequiredService<NexPOS.Application.Marketing.MarketingCouponService>(),
+            financeService: _serviceProvider.GetRequiredService<NexPOS.Application.Finance.FinanceAnalyticsService>());
         _adminWindow.Show();
     }
 
@@ -544,7 +545,8 @@ public partial class App : System.Windows.Application
             _serviceProvider.GetRequiredService<BackupOperationService>(),
             onExited: () => { _adminWindow = null; },
             assetService: _serviceProvider.GetRequiredService<MemberAssetBenefitService>(),
-            marketingService: _serviceProvider.GetRequiredService<NexPOS.Application.Marketing.MarketingCouponService>());
+            marketingService: _serviceProvider.GetRequiredService<NexPOS.Application.Marketing.MarketingCouponService>(),
+            financeService: _serviceProvider.GetRequiredService<NexPOS.Application.Finance.FinanceAnalyticsService>());
         _adminWindow.Show();
         await WaitForUiIdleAsync(450);
         CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "03-admin-member-profile.png"));
@@ -623,9 +625,21 @@ public partial class App : System.Windows.Application
         await WaitForUiIdleAsync(250);
         CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "21-admin-marketing-board.png"));
 
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeyFinanceToday);
+        await WaitForUiIdleAsync(250);
+        CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "22-admin-finance-today.png"));
+
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeyShiftHandover);
+        await WaitForUiIdleAsync(250);
+        CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "23-admin-shift-handover.png"));
+
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeyDashboard);
+        await WaitForUiIdleAsync(250);
+        CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "24-admin-dashboard.png"));
+
         _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeyMemberProfile);
         await WaitForUiIdleAsync(150);
-        var pageSwitchMs = switchWatch.ElapsedMilliseconds / 19;
+        var pageSwitchMs = switchWatch.ElapsedMilliseconds / 22;
 
         // 5. Verify admin logout releases admin session while cashier remains intact
         _adminWindow.Close();

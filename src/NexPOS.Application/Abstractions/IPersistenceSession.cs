@@ -142,6 +142,7 @@ public interface IPersistenceSession : IAsyncDisposable
     Task AddSalesOrderItemAsync(SalesOrderItem item, CancellationToken ct = default);
     Task AddSalesOrderPayAsync(SalesOrderPay pay, CancellationToken ct = default);
     Task<List<SalesOrderPay>> ListSalesOrderPaysByNoAsync(string orderNo, CancellationToken ct = default);
+    Task<List<SalesOrderPay>> ListSalesOrderPaysAsync(CancellationToken ct = default);
     Task AddOrderLogAsync(OrderLog log, CancellationToken ct = default);
 
     /// <summary>原子递增日序列并返回新值（旧版 FOR UPDATE + 自增）。</summary>

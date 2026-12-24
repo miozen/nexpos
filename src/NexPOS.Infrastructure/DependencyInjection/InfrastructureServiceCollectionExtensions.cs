@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NexPOS.Application.Abstractions;
+using NexPOS.Application.Finance;
 using NexPOS.Application.Goods;
 using NexPOS.Application.Inventory;
 using NexPOS.Application.Marketing;
@@ -62,6 +63,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<MemberManagementService>();
         services.AddSingleton<MemberAssetBenefitService>();
         services.AddSingleton<MarketingCouponService>();
+        services.AddSingleton<FinanceAnalyticsService>();
         services.AddSingleton<PosCashierService>();
         services.AddSingleton<OrderRefundService>();
         services.AddSingleton<OrderQueryService>();

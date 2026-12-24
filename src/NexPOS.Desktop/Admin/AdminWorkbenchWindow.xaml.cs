@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using NexPOS.Application.Finance;
 using NexPOS.Application.Goods;
 using NexPOS.Application.Inventory;
 using NexPOS.Application.Marketing;
@@ -27,6 +28,7 @@ public partial class AdminWorkbenchWindow : Window
     private readonly MemberManagementService _memberService;
     private readonly MemberAssetBenefitService? _assetService;
     private readonly MarketingCouponService? _marketingService;
+    private readonly FinanceAnalyticsService? _financeService;
     private readonly GoodsManagementService _goodsService;
     private readonly InventoryManagementService _inventoryService;
     private readonly OrderQueryService _orderQueryService;
@@ -62,7 +64,8 @@ public partial class AdminWorkbenchWindow : Window
         BackupOperationService backupService,
         Action onExited,
         MemberAssetBenefitService? assetService = null,
-        MarketingCouponService? marketingService = null)
+        MarketingCouponService? marketingService = null,
+        FinanceAnalyticsService? financeService = null)
     {
         InitializeComponent();
         _authService = authService;
@@ -70,6 +73,7 @@ public partial class AdminWorkbenchWindow : Window
         _memberService = memberService;
         _assetService = assetService;
         _marketingService = marketingService;
+        _financeService = financeService;
         _goodsService = goodsService;
         _inventoryService = inventoryService;
         _orderQueryService = orderQueryService;
@@ -221,6 +225,39 @@ public partial class AdminWorkbenchWindow : Window
 
             AdminMenuTreeBuilder.KeyAmountPackages when _assetService is not null =>
                 new AmountPackagePage(_assetService, _goodsService, _session, _stateStore),
+
+            AdminMenuTreeBuilder.KeyDashboard when _financeService is not null =>
+                new DashboardPage(_financeService, _session),
+
+            AdminMenuTreeBuilder.KeyFinanceToday when _financeService is not null =>
+                new FinanceTodayPage(_financeService, _session),
+
+            AdminMenuTreeBuilder.KeyShiftHandover when _financeService is not null =>
+                new ShiftHandoverPage(_financeService, _session),
+
+            AdminMenuTreeBuilder.KeyProfitBoard when _financeService is not null =>
+                new ProfitBoardPage(_financeService, _session),
+
+            AdminMenuTreeBuilder.KeyGrossMarginAudit when _financeService is not null =>
+                new GrossMarginAuditPage(_financeService, _orderQueryService, _orderRefundService, _receiptPrint, _session),
+
+            AdminMenuTreeBuilder.KeyPayChannelAnalysis when _financeService is not null =>
+                new PayChannelAnalysisPage(_financeService, _session),
+
+            AdminMenuTreeBuilder.KeyRiskRadar when _financeService is not null =>
+                new RiskRadarPage(_financeService, _orderQueryService, _orderRefundService, _receiptPrint, _session),
+
+            AdminMenuTreeBuilder.KeySalesOverview when _financeService is not null =>
+                new SalesOverviewPage(_financeService, _session),
+
+            AdminMenuTreeBuilder.KeyPerformanceReport when _financeService is not null =>
+                new PerformanceReportPage(_financeService, _session),
+
+            AdminMenuTreeBuilder.KeyTrafficAnalysis when _financeService is not null =>
+                new TrafficAnalysisPage(_financeService, _session),
+
+            AdminMenuTreeBuilder.KeyTideAnalysis when _financeService is not null =>
+                new TideAnalysisPage(_financeService, _session),
 
             AdminMenuTreeBuilder.KeyCouponRules when _marketingService is not null =>
                 new CouponRulePage(_marketingService, _memberService, _session, _stateStore),
