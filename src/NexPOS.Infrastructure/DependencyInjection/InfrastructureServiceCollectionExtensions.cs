@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using NexPOS.Application.Abstractions;
 using NexPOS.Application.Goods;
 using NexPOS.Application.Inventory;
+using NexPOS.Application.Marketing;
 using NexPOS.Application.Members;
 using NexPOS.Application.Pos;
 using NexPOS.Application.System;
@@ -60,6 +61,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<InventoryManagementService>();
         services.AddSingleton<MemberManagementService>();
         services.AddSingleton<MemberAssetBenefitService>();
+        services.AddSingleton<MarketingCouponService>();
         services.AddSingleton<PosCashierService>();
         services.AddSingleton<OrderRefundService>();
         services.AddSingleton<OrderQueryService>();

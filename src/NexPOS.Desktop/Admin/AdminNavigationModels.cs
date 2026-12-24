@@ -376,8 +376,8 @@ public static class AdminMenuTreeBuilder
         marketing.Children.Add(Leaf(KeySalesOrders, "销售单据", "首页 / 营销管理 / 销售单据", "R3.5", true, orderPerms));
         marketing.Children.Add(Leaf(KeySalesOverview, "销售大盘", "首页 / 营销管理 / 销售大盘", "R3.8", false, orderPerms));
         marketing.Children.Add(Leaf(KeyPerformanceReport, "经营业绩汇总报表", "首页 / 营销管理 / 经营业绩汇总报表", "R3.8", false, orderPerms));
-        marketing.Children.Add(Leaf(KeyMarketingBoard, "营销作战看板", "首页 / 营销管理 / 营销作战看板", "R3.7", false, orderPerms));
-        marketing.Children.Add(Leaf(KeyCouponRules, "满减券规则", "首页 / 营销管理 / 满减券规则", "R3.7", false, orderPerms));
+        marketing.Children.Add(Leaf(KeyMarketingBoard, "营销作战看板", "首页 / 营销管理 / 营销作战看板", "R3.7", true, orderPerms));
+        marketing.Children.Add(Leaf(KeyCouponRules, "满减券规则", "首页 / 营销管理 / 满减券规则", "R3.7", true, orderPerms));
 
         var decision = new AdminMenuNode
         {

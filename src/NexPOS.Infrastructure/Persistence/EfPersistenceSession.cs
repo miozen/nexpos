@@ -626,6 +626,21 @@ internal sealed class EfPersistenceSession : IPersistenceSession
     public async Task AddCouponRuleAsync(CouponRule rule, CancellationToken ct = default)
         => await _dbContext.CouponRules.AddAsync(rule, ct);
 
+    public Task RemoveCouponRuleAsync(CouponRule rule, CancellationToken ct = default)
+    {
+        _dbContext.CouponRules.Remove(rule);
+        return Task.CompletedTask;
+    }
+
+    public Task<int> CountMemberCouponsByRuleAsync(long ruleId, CancellationToken ct = default)
+        => _dbContext.MemberCoupons.CountAsync(x => x.RuleId == ruleId, ct);
+
+    public Task<List<MemberCoupon>> ListUnusedMemberCouponsByMemberAsync(long memberId, CancellationToken ct = default)
+        => _dbContext.MemberCoupons.AsNoTracking()
+            .Where(x => x.MemberId == memberId && x.Status == "UNUSED")
+            .OrderBy(x => x.GetTime).ThenBy(x => x.Id)
+            .ToListAsync(ct);
+
     public Task<List<BrandBenefitTier>> ListBrandBenefitTiersAsync(CancellationToken ct = default)
         => _dbContext.BrandBenefitTiers.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToListAsync(ct);
 

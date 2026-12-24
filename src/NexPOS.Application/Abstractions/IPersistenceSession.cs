@@ -178,6 +178,9 @@ public interface IPersistenceSession : IAsyncDisposable
     Task<List<CouponRule>> ListCouponRulesAsync(CancellationToken ct = default);
     Task<CouponRule?> FindCouponRuleByIdAsync(long id, CancellationToken ct = default);
     Task AddCouponRuleAsync(CouponRule rule, CancellationToken ct = default);
+    Task RemoveCouponRuleAsync(CouponRule rule, CancellationToken ct = default);
+    Task<int> CountMemberCouponsByRuleAsync(long ruleId, CancellationToken ct = default);
+    Task<List<MemberCoupon>> ListUnusedMemberCouponsByMemberAsync(long memberId, CancellationToken ct = default);
 
     Task<List<BrandBenefitTier>> ListBrandBenefitTiersAsync(CancellationToken ct = default);
     Task<BrandBenefitTier?> FindBrandBenefitTierByIdAsync(long id, CancellationToken ct = default);

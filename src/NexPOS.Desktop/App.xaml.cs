@@ -451,7 +451,8 @@ public partial class App : System.Windows.Application
                     _ = _posWindow.OnReturnedFromAdminAsync();
                 }
             },
-            assetService: _serviceProvider.GetRequiredService<MemberAssetBenefitService>());
+            assetService: _serviceProvider.GetRequiredService<MemberAssetBenefitService>(),
+            marketingService: _serviceProvider.GetRequiredService<NexPOS.Application.Marketing.MarketingCouponService>());
         _adminWindow.Show();
     }
 
@@ -542,7 +543,8 @@ public partial class App : System.Windows.Application
             _serviceProvider.GetRequiredService<CustomerDisplayConfigService>(),
             _serviceProvider.GetRequiredService<BackupOperationService>(),
             onExited: () => { _adminWindow = null; },
-            assetService: _serviceProvider.GetRequiredService<MemberAssetBenefitService>());
+            assetService: _serviceProvider.GetRequiredService<MemberAssetBenefitService>(),
+            marketingService: _serviceProvider.GetRequiredService<NexPOS.Application.Marketing.MarketingCouponService>());
         _adminWindow.Show();
         await WaitForUiIdleAsync(450);
         CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "03-admin-member-profile.png"));
@@ -613,9 +615,17 @@ public partial class App : System.Windows.Application
         await WaitForUiIdleAsync(250);
         CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "19-admin-amount-packages.png"));
 
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeyCouponRules);
+        await WaitForUiIdleAsync(250);
+        CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "20-admin-coupon-rules.png"));
+
+        _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeyMarketingBoard);
+        await WaitForUiIdleAsync(250);
+        CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "21-admin-marketing-board.png"));
+
         _adminWindow.NavigateToKey(AdminMenuTreeBuilder.KeyMemberProfile);
         await WaitForUiIdleAsync(150);
-        var pageSwitchMs = switchWatch.ElapsedMilliseconds / 17;
+        var pageSwitchMs = switchWatch.ElapsedMilliseconds / 19;
 
         // 5. Verify admin logout releases admin session while cashier remains intact
         _adminWindow.Close();

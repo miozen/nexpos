@@ -2,9 +2,11 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using NexPOS.Application.Marketing;
 using NexPOS.Application.Members;
 using NexPOS.Application.System;
 using NexPOS.Desktop.Controls;
+using NexPOS.Desktop.Marketing;
 using NexPOS.Desktop.Members;
 using NexPOS.Domain.Shared;
 using NexPOS.Domain.System;
@@ -19,6 +21,7 @@ public partial class MemberStatusPage : UserControl, IAdminPage
     private static readonly int[] ThresholdDays = [30, 90, 180, 365];
 
     private readonly MemberManagementService _memberService;
+    private readonly MarketingCouponService? _marketingService;
     private readonly CurrentUserSession _session;
     private readonly AdminWorkspaceStateStore _stateStore;
 
@@ -31,10 +34,12 @@ public partial class MemberStatusPage : UserControl, IAdminPage
     public MemberStatusPage(
         MemberManagementService memberService,
         CurrentUserSession session,
-        AdminWorkspaceStateStore stateStore)
+        AdminWorkspaceStateStore stateStore,
+        MarketingCouponService? marketingService = null)
     {
         InitializeComponent();
         _memberService = memberService;
+        _marketingService = marketingService;
         _session = session;
         _stateStore = stateStore;
 
@@ -218,6 +223,31 @@ public partial class MemberStatusPage : UserControl, IAdminPage
     }
 
     private void OnRefreshClick(object sender, RoutedEventArgs e) => _ = LoadAsync();
+
+    private void OnBatchRecallClick(object sender, RoutedEventArgs e)
+    {
+        if (_marketingService is null)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "营销服务未注入，无法执行批量发券。");
+            return;
+        }
+
+        var dormantIds = _allDormant.Select(m => m.Id).ToList();
+        var win = new BatchIssueVoucherWindow(
+            _marketingService,
+            _memberService,
+            _session,
+            preselectedMemberIds: dormantIds,
+            defaultRemark: $"沉睡召回（{ThresholdDays[_selectedDaysIndex]}天未到店）")
+        {
+            Owner = Window.GetWindow(this)
+        };
+        if (win.ShowDialog() == true && win.Result is not null)
+        {
+            FeedbackBar.Show(FeedbackLevel.Success, $"沉睡召回发券完成（批次 {win.Result.BatchNo}）：已向 {win.Result.MemberCount} 位会员发放 {win.Result.TotalCouponsIssued} 张满减券。");
+            _ = LoadAsync();
+        }
+    }
 
     private void OnDetailRowClick(object sender, RoutedEventArgs e)
     {

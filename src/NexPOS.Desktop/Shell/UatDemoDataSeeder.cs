@@ -1,9 +1,12 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using NexPOS.Application.Abstractions;
 using NexPOS.Application.Goods;
 using NexPOS.Application.Inventory;
 using NexPOS.Application.Members;
 using NexPOS.Application.System;
+using NexPOS.Domain.Members;
+using NexPOS.Domain.Pos;
 using NexPOS.Domain.System;
 
 namespace NexPOS.Desktop.Shell;
@@ -55,6 +58,7 @@ public static class UatDemoDataSeeder
                 await SeedGoodsAndInventoryAsync(goodsService, inventoryService, logger);
                 await SeedMembersAsync(memberService, goodsService, logger);
                 await SeedMemberAssetsAndBenefitsAsync(assetService, memberService, goodsService, logger);
+                await SeedDemoSalesOrdersAsync(services, goodsService, memberService, logger);
             }
         }
         finally
@@ -316,5 +320,92 @@ public static class UatDemoDataSeeder
         }
 
         logger.LogInformation("UAT 预置 R3.6 满减券规则、权益档位、金额权益包与初始充值/权益记录完成。");
+    }
+
+    private static async Task SeedDemoSalesOrdersAsync(
+        IServiceProvider services,
+        GoodsManagementService goodsService,
+        MemberManagementService memberService,
+        ILogger logger)
+    {
+        var sessionFactory = services.GetRequiredService<IPersistenceSessionFactory>();
+        var writeCoordinator = services.GetRequiredService<IWriteCoordinator>();
+
+        await using (var probe = await sessionFactory.CreateSessionAsync())
+        {
+            var existingOrders = await probe.ListSalesOrdersAsync();
+            if (existingOrders.Count > 0)
+            {
+                return;
+            }
+        }
+
+        var catalog = await goodsService.GetCatalogAsync();
+        if (catalog.Products.Count == 0) return;
+
+        var members = (await memberService.ListMembersAsync(new MemberQuery(null, null, null, null, 1, 10))).Items;
+        var lin = members.FirstOrDefault(m => m.Name == "林清韵");
+        var zhou = members.FirstOrDefault(m => m.Name == "周明轩");
+
+        var p1 = catalog.Products.FirstOrDefault(p => p.Barcode == "6901001") ?? catalog.Products[0];
+        var p2 = catalog.Products.FirstOrDefault(p => p.Barcode == "6901002") ?? p1;
+        var p3 = catalog.Products.FirstOrDefault(p => p.Barcode == "6901003") ?? p1;
+        var p4 = catalog.Products.FirstOrDefault(p => p.Barcode == "6902001") ?? p1;
+        var p5 = catalog.Products.FirstOrDefault(p => p.Barcode == "6902002") ?? p1;
+        var p6 = catalog.Products.FirstOrDefault(p => p.Barcode == "6903001") ?? p1;
+
+        var specs = new (int DaysAgo, string No, MemberView? Member, (ProductView P, decimal Qty)[] Lines)[]
+        {
+            (14, "REQ202612100001", lin, [(p1, 3), (p4, 1)]),
+            (11, "REQ202612130001", zhou, [(p2, 2), (p3, 3)]),
+            (8,  "REQ202612160001", null, [(p5, 2), (p6, 2)]),
+            (5,  "REQ202612190001", lin, [(p1, 2), (p5, 1), (p3, 2)]),
+            (2,  "REQ202612220001", zhou, [(p4, 2), (p2, 3)]),
+            (0,  "REQ202612240001", lin, [(p1, 4), (p6, 1), (p4, 1)])
+        };
+
+        await writeCoordinator.ExecuteWriteAsync(async token =>
+        {
+            await using var db = await sessionFactory.CreateSessionAsync(token);
+            await db.BeginTransactionAsync(token);
+            try
+            {
+                foreach (var spec in specs)
+                {
+                    var payTimeUtc = DateTime.UtcNow.AddDays(-spec.DaysAgo).AddHours(-2);
+                    var total = spec.Lines.Sum(l => l.P.SalePrice * l.Qty);
+                    var cost = spec.Lines.Sum(l => l.P.PurchasePrice * l.Qty);
+                    var order = SalesOrder.Create(
+                        spec.No, $"UAT-{spec.No}",
+                        spec.Member?.Name ?? "零售", spec.Member?.Id ?? 0L, spec.Member is not null,
+                        SalesOrder.StatusPaid, cost, total, total, 0m, total, 0m, 0m,
+                        total, total, 0m, 0m, 0m, "UAT 演示销售单（用于营销与财务看板）",
+                        payTimeUtc, "admin", payTimeUtc);
+                    await db.AddSalesOrderAsync(order, token);
+
+                    foreach (var (prod, qty) in spec.Lines)
+                    {
+                        var item = SalesOrderItem.Create(
+                            spec.No, prod.Id, prod.BrandId, prod.Barcode, prod.Name,
+                            prod.SalePrice, prod.SalePrice, prod.PurchasePrice, prod.SalePrice, 0m, qty,
+                            prod.CategoryId, prod.CategoryName);
+                        await db.AddSalesOrderItemAsync(item, token);
+                    }
+
+                    await db.AddSalesOrderPayAsync(SalesOrderPay.Create(
+                        spec.No, "AGGREGATE", "微信支付", "WECHAT", total, total, 0m, payTimeUtc), token);
+                }
+
+                await db.SaveChangesAsync(token);
+                await db.CommitAsync(token);
+            }
+            catch
+            {
+                await db.RollbackAsync(token);
+                throw;
+            }
+        });
+
+        logger.LogInformation("UAT 预置 6 笔近 15 天演示销售单完成。");
     }
 }

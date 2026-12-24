@@ -52,8 +52,7 @@
                 </WrapPanel>
 
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                    <TextBlock Text="注：定向群发满减券挽回功能将在 R3.7 营销规则接入"
-                               Style="{StaticResource MutedText}" FontSize="12" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <Button x:Name="RecallVoucherButton" Content="批量发券召回" Style="{StaticResource SoftSuccessButton}" Margin="0,0,8,0" Click="OnBatchRecallClick" />
                     <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
                 </StackPanel>
             </DockPanel>

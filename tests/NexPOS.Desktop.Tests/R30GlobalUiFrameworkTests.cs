@@ -239,6 +239,12 @@ public sealed class R30GlobalUiFrameworkTests
         var actionWin = new NexPOS.Desktop.Members.MemberBenefitActionWindow(
             NexPOS.Desktop.Members.MemberBenefitActionKind.PurchaseQuantity, null!, null!, null!, session);
         Assert.Equal("办理会员数量权益", actionWin.Title);
+
+        // R3.7 回归断言：满减券规则编辑窗与批量发券窗在主题资源下正常构造
+        var ruleWin = new NexPOS.Desktop.Marketing.CouponRuleEditorWindow(null!, session);
+        Assert.Equal("新增满减券规则", ruleWin.Title);
+        var batchWin = new NexPOS.Desktop.Marketing.BatchIssueVoucherWindow(null!, null!, session);
+        Assert.Equal("批量发放满减券", batchWin.Title);
     });
 
     private static void RunOnSta(Action action)

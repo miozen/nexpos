@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using NexPOS.Application.Goods;
 using NexPOS.Application.Inventory;
+using NexPOS.Application.Marketing;
 using NexPOS.Application.Members;
 using NexPOS.Application.Pos;
 using NexPOS.Application.System;
@@ -25,6 +26,7 @@ public partial class AdminWorkbenchWindow : Window
     private readonly CurrentUserSession _session;
     private readonly MemberManagementService _memberService;
     private readonly MemberAssetBenefitService? _assetService;
+    private readonly MarketingCouponService? _marketingService;
     private readonly GoodsManagementService _goodsService;
     private readonly InventoryManagementService _inventoryService;
     private readonly OrderQueryService _orderQueryService;
@@ -59,13 +61,15 @@ public partial class AdminWorkbenchWindow : Window
         CustomerDisplayConfigService displayConfigService,
         BackupOperationService backupService,
         Action onExited,
-        MemberAssetBenefitService? assetService = null)
+        MemberAssetBenefitService? assetService = null,
+        MarketingCouponService? marketingService = null)
     {
         InitializeComponent();
         _authService = authService;
         _session = session;
         _memberService = memberService;
         _assetService = assetService;
+        _marketingService = marketingService;
         _goodsService = goodsService;
         _inventoryService = inventoryService;
         _orderQueryService = orderQueryService;
@@ -207,7 +211,7 @@ public partial class AdminWorkbenchWindow : Window
                 new MemberLogPage(_memberService, _session, _stateStore, _assetService),
 
             AdminMenuTreeBuilder.KeyMemberStatus =>
-                new MemberStatusPage(_memberService, _session, _stateStore),
+                new MemberStatusPage(_memberService, _session, _stateStore, _marketingService),
 
             AdminMenuTreeBuilder.KeyMemberBenefits when _assetService is not null =>
                 new MemberBenefitPage(_assetService, _memberService, _goodsService, _session, _stateStore),
@@ -217,6 +221,12 @@ public partial class AdminWorkbenchWindow : Window
 
             AdminMenuTreeBuilder.KeyAmountPackages when _assetService is not null =>
                 new AmountPackagePage(_assetService, _goodsService, _session, _stateStore),
+
+            AdminMenuTreeBuilder.KeyCouponRules when _marketingService is not null =>
+                new CouponRulePage(_marketingService, _memberService, _session, _stateStore),
+
+            AdminMenuTreeBuilder.KeyMarketingBoard when _marketingService is not null =>
+                new MarketingBoardPage(_marketingService, _session, _stateStore),
 
             AdminMenuTreeBuilder.KeyGoodsList =>
                 new GoodsManagementPage(_goodsService, _session, _stateStore, _inventoryService),
