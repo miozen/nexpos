@@ -237,6 +237,6 @@ P2.4 会员档案的逐项对比清单见 `docs/P24_MEMBER_PROFILE_MAPPING.md`�
 - 依据 D-035 先完备后台模块（R3.6～R3.9）再回归 R3.5 前台终极收口，已完成旧版 `UmsMemberRechargeService` / `UmsRechargeOrder` / `MemberRechargeDialog.vue` / `RechargeOrderDetail.vue` 只读核查及三类复杂权益（`QUANTITY` / `AMOUNT` / `TARGET`）契约整理。
 - 逐项对比清单见 `docs/R3_6_MEMBER_ASSETS_BENEFITS_MAPPING.md`，覆盖余额充值/赠券、直充会员券、发满减券、D-036 负数扣减、充值红冲（含 D-05 `source_order_no` 精准撤销修正）、权益档位管理、金额权益包管理与会员权益中心全生命周期；**已于 2026-12-24 完成开发、验证并获用户人工验收通过**。
 
-### 9.12 R3.7 营销与满减券规则对比清单（待用户确认，2026-12-24）
+### 9.12 R3.7 营销与满减券规则对比清单（已验收通过，2026-12-24）
 - 依据 D-035 顺序进入 R3.7，已完成旧版 `PosCouponRule` / `PosCouponRuleController` / `BatchIssueVoucherDTO` 与 `oms/analysis/marketing.vue` 只读核查。
-- 逐项对比清单见 `docs/R3_7_MARKETING_AND_COUPONS_MAPPING.md`，覆盖满减券规则 CRUD（D-02 校验与删除守卫）、批量发券召回（`BatchIssueVoucherDTO`）、收银台可用卡包聚合（`getMemberCoupons`）与营销作战看板（品类占比、Top 50 爆品榜、品类创收榜与单品多日动销折线对比）；**清单待用户确认后开始编码**。
+- 逐项对比清单见 `docs/R3_7_MARKETING_AND_COUPONS_MAPPING.md`，覆盖满减券规则 CRUD（D-02 校验与删除守卫）、批量发券召回（`BatchIssueVoucherDTO`）、收银台可用卡包聚合（`getMemberCoupons`）与营销作战看板（品类占比、Top 50 爆品榜、品类创收榜与单品多日动销折线对比）；**已于 2026-12-24 完成开发、验证并获用户人工验收通过**。

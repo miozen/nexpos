@@ -2,11 +2,11 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2026-12-24（R3.7 营销与满减券规则全栈实施与验证完成，待用户人工验收）
-**当前阶段**：`R3_7_READY_FOR_USER_ACCEPTANCE` — R0~R3.4、R3.6 全部验收通过并已同步 `origin/dev`；R3.5 暂挂待后台完备后一次性 1:1 收口（D-035）；R3.7 已完成满减券规则 CRUD（含 D-02 与删除守卫）、批量发券与沉睡召回联动、收银台可用卡包聚合、营销作战看板（2×2 原生矢量折线图）与 UAT 演示销售单补齐；等待用户实机验收，未经确认不进入 R3.8
-**当前分支与提交**：`dev`（R3.7 本地提交待验收通过后推送 `origin/dev`）；历史基线标签 `baseline/wanxiang-pos-pre-rename` 仍保留在 `81d2797`
+**快照时间**：2026-12-24（R3.7 人工验收通过并推送 `dev` 至远端；已启动 R3.8 财务、交接班与决策看板只读源码核查与迁移对比清单）
+**当前阶段**：`R3_8_MAPPING_IN_PROGRESS` — R0~R3.4、R3.6、R3.7 全部验收通过并已同步 `origin/dev`；R3.5 暂挂待后台完备后一次性 1:1 收口（D-035）；当前按路径 B 编写 **R3.8（财务、交接班与决策看板）** 迁移对比清单，未经用户确认前不开始 R3.8 编码
+**当前分支与提交**：`dev` 已同步推送至 `origin/dev`；历史基线标签 `baseline/wanxiang-pos-pre-rename` 仍保留在 `81d2797`
 **代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **188/188 通过**（Domain 72 / Desktop 58 / Integration 58，`Category!=RealBackup`）；统一发布程序 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-publish\NexPOS.exe`，持久复用 UAT 数据目录 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-uat`（账号 `admin`/`123` 免改密）；旧版只读参考仓 `D:\20_Projects\money-pos`
-**下一步**：等待用户完成 R3.7 人工验收（清单见 `docs/R3_7_MARKETING_AND_COUPONS_REPORT.md`）；验收通过后推送 `dev` 并启动 **R3.8（财务、交接班与决策看板）**。
+**下一步**：完成并提交 `docs/R3_8_FINANCE_SHIFT_DASHBOARD_MAPPING.md` 供用户确认后，实施 **R3.8（财务、交接班与决策看板）**。
 
 ---
 
