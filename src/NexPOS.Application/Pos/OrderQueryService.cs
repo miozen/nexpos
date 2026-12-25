@@ -57,7 +57,7 @@ public sealed class OrderQueryService
                     order.Id, order.OrderNo, order.MemberName, order.Status, order.FinalSalesAmount,
                     order.PayAmount, order.PaymentTime, order.RefundReason, order.CostAmount,
                     order.CreateBy, order.TotalAmount, order.ActualCouponDeduct, order.WaivedCouponAmount,
-                    order.UseVoucherAmount, order.ManualDiscountAmount, refundAmount, member?.Phone),
+                    order.UseVoucherAmount, order.ManualDiscountAmount, refundAmount, member?.Phone, order.MemberId),
                 lines.Select(x => new OrderDetailLineView(
                     x.Id, x.GoodsName, x.GoodsBarcode, x.GoodsPrice, x.Quantity, x.ReturnQuantity, x.Coupon)).ToList(),
                 pays.Select(x => new PaymentView(

@@ -187,7 +187,7 @@ public partial class PosCheckoutWindow : Window
         try
         {
             _isModalOrAdminOpen = true;
-            new PosSalesOrderWindow(_orderQueryService, _orderRefundService, _receiptPrint)
+            new PosSalesOrderWindow(_orderQueryService, _orderRefundService, _receiptPrint, _memberService, _dictService)
             {
                 Owner = this
             }.ShowDialog();
@@ -213,8 +213,9 @@ public partial class PosCheckoutWindow : Window
             var host = new Window
             {
                 Title = "交接班对账单",
-                Width = 760,
-                Height = 680,
+                Width = 1040,
+                Height = 720,
+                MinWidth = 960,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Owner = this,
                 Background = (Brush)FindResource("AdminBackgroundBrush"),
@@ -263,11 +264,33 @@ public partial class PosCheckoutWindow : Window
     private async void OnNavRecharge(object sender, RoutedEventArgs e)
     {
         if (_assetService is null) return;
+
+        // 若尚未绑定会员，直接弹出选人窗口（不弹警告条），选中后无缝进入充值弹窗
         if (_member is null)
         {
-            FeedbackBar.Show(FeedbackLevel.Warning, "请先绑定要充值的会员，再点击「会员充值」。");
-            OnBindMember(sender, e);
-            return;
+            _isModalOrAdminOpen = true;
+            try
+            {
+                var picker = new MemberPickerDialog(_memberService) { Owner = this };
+                if (picker.ShowDialog() != true || picker.SelectedMember is not { } picked)
+                {
+                    return;
+                }
+
+                _member = new BoundMember(
+                    picked.Id, picked.Name, picked.Phone,
+                    picked.BrandLevelDesc.Count == 0
+                        ? "普通会员"
+                        : string.Join("、", picked.BrandLevelDesc.Select(x => $"{x.Key}:{x.Value}")),
+                    picked.Balance, picked.Coupon, picked.VoucherCount,
+                    new Dictionary<string, string>(picked.BrandLevels));
+                UpdateMemberPanel();
+                ScheduleTrial();
+            }
+            finally
+            {
+                _isModalOrAdminOpen = false;
+            }
         }
 
         _isModalOrAdminOpen = true;
@@ -813,8 +836,9 @@ public partial class PosCheckoutWindow : Window
             return;
         }
 
-        if (MessageBox.Show("⚠ 购物车非空，确定要彻底清空当前所有商品吗？", "高危操作警告",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (!NebulaConfirmDialog.Confirm(this, "清空购物车",
+                "当前购物车非空，确定要彻底清空当前所有商品吗？",
+                confirmText: "确认清空", isDanger: true))
         {
             ScanBox.Focus();
             return;
@@ -1060,6 +1084,12 @@ public partial class PosCheckoutWindow : Window
     private void OnClearMember(object sender, RoutedEventArgs e)
     {
         _member = null;
+        // 退出绑定会员后立即恢复购物车各行为零售价且清零会员券
+        foreach (var row in _cart)
+        {
+            row.MemberPrice = row.SalePrice;
+            row.CouponAmount = 0m;
+        }
         UpdateMemberPanel();
         ScheduleTrial();
         ScanBox.Focus();
@@ -1310,8 +1340,10 @@ public partial class PosCheckoutWindow : Window
             var result = await _cashier.CheckoutAsync(new CheckoutRequest(
                 requestNo, trialRequest, null, _member?.Name ?? "零售"));
 
-            var checkedOutMemberId = _member?.Id ?? 0L;
             _cart.Clear();
+            // 结算成功后自动退出已绑定会员，左下角恢复显示「上一单结算快照」
+            _member = null;
+            UpdateMemberPanel();
             RefreshCart();
             ResetTotals();
             ResetDisplayOrderNo();
@@ -1331,10 +1363,6 @@ public partial class PosCheckoutWindow : Window
                 _ = _receiptPrint.PrintAfterCheckoutAsync(result.OrderNo, hasCash);
             }
 
-            if (checkedOutMemberId > 0)
-            {
-                await RefreshBoundMemberByIdAsync(checkedOutMemberId);
-            }
             await RefreshGoodsAsync();
             _ = RestoreStandbyAfterDelayAsync();
             ScanBox.Focus();

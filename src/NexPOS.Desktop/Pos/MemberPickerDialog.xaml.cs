@@ -14,7 +14,18 @@ namespace NexPOS.Desktop.Pos;
 /// </summary>
 public partial class MemberPickerDialog : Window
 {
-    private sealed record Candidate(MemberView Member, string DisplayName);
+    private sealed class Candidate(MemberView member)
+    {
+        public MemberView Member { get; } = member;
+        public string Name => Member.Name;
+        public string Phone => string.IsNullOrWhiteSpace(Member.Phone) ? "无手机号" : Member.Phone;
+        public string LevelDesc => Member.BrandLevelDesc.Count == 0
+            ? "普通会员"
+            : string.Join("、", Member.BrandLevelDesc.Select(x => $"{x.Key}:{x.Value}"));
+        public string BalanceText => $"余额 ¥{Member.Balance:N2}";
+        public string CouponText => $"会员券 ¥{Member.Coupon:N2}";
+        public string VoucherText => $"满减券 {Member.VoucherCount}张";
+    }
 
     private readonly MemberManagementService _memberService;
     private readonly DispatcherTimer _searchTimer;
@@ -72,10 +83,11 @@ public partial class MemberPickerDialog : Window
                 return;
             }
 
-            _candidates = members.Select(x => new Candidate(x, BuildDisplayName(x))).ToList();
+            _candidates = members.Select(x => new Candidate(x)).ToList();
             CandidateList.ItemsSource = _candidates;
             CandidateList.SelectedIndex = _candidates.Count > 0 ? 0 : -1;
-            StatusText.Text = _candidates.Count == 0 ? "没有匹配的会员" : $"共 {_candidates.Count} 条候选";
+            if (CandidateList.SelectedItem is not null) CandidateList.ScrollIntoView(CandidateList.SelectedItem);
+            StatusText.Text = _candidates.Count == 0 ? "没有匹配的会员" : $"共 {_candidates.Count} 位匹配会员";
         }
         catch (BusinessException ex)
         {
@@ -89,26 +101,20 @@ public partial class MemberPickerDialog : Window
         }
     }
 
-    private static string BuildDisplayName(MemberView member)
-    {
-        var level = member.BrandLevelDesc.Count == 0
-            ? "普通客"
-            : string.Join("、", member.BrandLevelDesc.Select(x => $"{x.Key}:{x.Value}"));
-        return $"{member.Name}  {member.Phone}  [{level}]  余额 ¥{member.Balance:N2}  券 ¥{member.Coupon:N2}";
-    }
-
     private void OnSearchKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Down)
         {
             CandidateList.SelectedIndex = MemberQuickSearchPolicy.MoveIndex(
                 CandidateList.SelectedIndex, 1, _candidates.Count);
+            if (CandidateList.SelectedItem is not null) CandidateList.ScrollIntoView(CandidateList.SelectedItem);
             e.Handled = true;
         }
         else if (e.Key == Key.Up)
         {
             CandidateList.SelectedIndex = MemberQuickSearchPolicy.MoveIndex(
                 CandidateList.SelectedIndex, -1, _candidates.Count);
+            if (CandidateList.SelectedItem is not null) CandidateList.ScrollIntoView(CandidateList.SelectedItem);
             e.Handled = true;
         }
         else if (e.Key == Key.Enter)
@@ -130,12 +136,14 @@ public partial class MemberPickerDialog : Window
         {
             CandidateList.SelectedIndex = MemberQuickSearchPolicy.MoveIndex(
                 CandidateList.SelectedIndex, 1, _candidates.Count);
+            if (CandidateList.SelectedItem is not null) CandidateList.ScrollIntoView(CandidateList.SelectedItem);
             e.Handled = true;
         }
         else if (e.Key == Key.Up)
         {
             CandidateList.SelectedIndex = MemberQuickSearchPolicy.MoveIndex(
                 CandidateList.SelectedIndex, -1, _candidates.Count);
+            if (CandidateList.SelectedItem is not null) CandidateList.ScrollIntoView(CandidateList.SelectedItem);
             e.Handled = true;
         }
         else if (e.Key == Key.Enter)

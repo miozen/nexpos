@@ -261,6 +261,7 @@ public sealed class PosCashierService
         var productMap = (await session.FindProductsByIdsAsync(cartGoodsIds, ct))
             .ToDictionary(x => x.Id);
 
+        var hasMember = request.MemberId is > 0;
         var engineItems = new List<PosCalculationEngine.Item>(request.Items.Count);
         foreach (var cart in request.Items)
         {
@@ -270,9 +271,10 @@ public sealed class PosCashierService
                 || !brandCouponMap.TryGetValue(effectiveBrandId.Value, out var ce)
                 || ce;
 
-            decimal? memberPrice = cart.MemberPrice;
-            decimal? couponAmount = brandAllowsCoupon ? cart.CouponAmount : 0m;
-            if (effectiveBrandId is { } bid && brandLevels.TryGetValue(bid, out var levelCode))
+            var retailPrice = product?.SalePrice ?? cart.MemberPrice ?? 0m;
+            decimal? memberPrice = hasMember ? cart.MemberPrice : retailPrice;
+            decimal? couponAmount = hasMember && brandAllowsCoupon ? cart.CouponAmount : 0m;
+            if (hasMember && effectiveBrandId is { } bid && brandLevels.TryGetValue(bid, out var levelCode))
             {
                 var lp = allLevelPrices.FirstOrDefault(x => x.SkuId == cart.GoodsId &&
                     string.Equals(x.LevelCode, levelCode, StringComparison.OrdinalIgnoreCase));
@@ -283,7 +285,6 @@ public sealed class PosCashierService
                 }
             }
 
-            var retailPrice = product?.SalePrice ?? cart.MemberPrice ?? 0m;
             var costPrice = product is not null
                 ? (product.AvgCostPrice > 0m ? product.AvgCostPrice : product.PurchasePrice)
                 : 0m;

@@ -2,7 +2,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using NexPOS.Application.Members;
 using NexPOS.Application.Pos;
+using NexPOS.Application.System;
 using NexPOS.Desktop.Controls;
 using NexPOS.Domain.Members;
 using NexPOS.Domain.Pos;
@@ -18,6 +20,11 @@ public partial class PosSalesOrderWindow : Window
     private readonly OrderQueryService _orderQuery;
     private readonly OrderRefundService _orderRefund;
     private readonly ReceiptPrintCoordinator _receiptPrint;
+    private readonly MemberManagementService? _memberService;
+    private readonly SystemDictService? _dictService;
+    private Dictionary<string, string> _paySubTagMap = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, string> _payMethodMap = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<long, string> _memberLevelCache = [];
     private List<OrderHeaderView> _allOrders = [];
     private OrderDetailView? _currentDetail;
     private int _rangeDays = 1;
@@ -25,12 +32,16 @@ public partial class PosSalesOrderWindow : Window
     public PosSalesOrderWindow(
         OrderQueryService orderQuery,
         OrderRefundService orderRefund,
-        ReceiptPrintCoordinator receiptPrint)
+        ReceiptPrintCoordinator receiptPrint,
+        MemberManagementService? memberService = null,
+        SystemDictService? dictService = null)
     {
         InitializeComponent();
         _orderQuery = orderQuery;
         _orderRefund = orderRefund;
         _receiptPrint = receiptPrint;
+        _memberService = memberService;
+        _dictService = dictService;
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape)
@@ -39,7 +50,44 @@ public partial class PosSalesOrderWindow : Window
                 Close();
             }
         };
-        Loaded += async (_, _) => await LoadOrdersAsync();
+        Loaded += async (_, _) =>
+        {
+            await LoadDictsAsync();
+            await LoadOrdersAsync();
+        };
+    }
+
+    private async Task LoadDictsAsync()
+    {
+        if (_dictService is null) return;
+        try
+        {
+            _paySubTagMap = await _dictService.GetActiveMapAsync(SystemDictService.DictPaySubTag);
+            _payMethodMap = await _dictService.GetActiveMapAsync(SystemDictService.DictPayMethod);
+        }
+        catch { }
+    }
+
+    private async Task<string> ResolveMemberLevelDescAsync(long memberId)
+    {
+        if (memberId <= 0) return "普通散客";
+        if (_memberLevelCache.TryGetValue(memberId, out var cached)) return cached;
+        if (_memberService is null) return "普通会员";
+        try
+        {
+            var res = await _memberService.ListMembersAsync(new MemberQuery(null, null, null, null, Page: 1, Size: 500));
+            foreach (var m in res.Items)
+            {
+                _memberLevelCache[m.Id] = m.BrandLevelDesc.Count > 0
+                    ? string.Join("、", m.BrandLevelDesc.Select(kv => $"{kv.Key}:{kv.Value}"))
+                    : "普通会员";
+            }
+            return _memberLevelCache.TryGetValue(memberId, out var desc) ? desc : "普通会员";
+        }
+        catch
+        {
+            return "普通会员";
+        }
     }
 
     private async Task LoadOrdersAsync(string? selectOrderNo = null)
@@ -120,10 +168,16 @@ public partial class PosSalesOrderWindow : Window
             StatusBadgeText.Text = stText;
             StatusBadge.Background = new SolidColorBrush(stColor);
 
-            var isGuest = string.IsNullOrWhiteSpace(h.MemberName) || h.MemberName == "零售";
-            DetailMemberText.Text = isGuest
-                ? "姓名：零售   |   电话：-   |   身份：散客"
-                : $"姓名：{h.MemberName}   |   电话：{h.MemberPhone ?? "-"}   |   身份：门店会员";
+            var isGuest = h.MemberId <= 0 && (string.IsNullOrWhiteSpace(h.MemberName) || h.MemberName == "零售");
+            if (isGuest)
+            {
+                DetailMemberText.Text = "姓名：零售   |   电话：-   |   身份：普通散客";
+            }
+            else
+            {
+                var levelDesc = await ResolveMemberLevelDescAsync(h.MemberId);
+                DetailMemberText.Text = $"姓名：{h.MemberName}   |   电话：{h.MemberPhone ?? "-"}   |   身份：{levelDesc}";
+            }
 
             EqTotalText.Text = $"¥{h.TotalAmount:N2}";
             EqCouponText.Text = $"¥{h.ActualCouponDeduct:N2}";
@@ -137,9 +191,15 @@ public partial class PosSalesOrderWindow : Window
 
             var paySummary = _currentDetail.Payments.Count > 0
                 ? string.Join("   |   ", _currentDetail.Payments.Select(p =>
-                    string.IsNullOrWhiteSpace(p.PayTag)
-                        ? $"{p.PayMethodName}：¥{p.NetAmount:N2}"
-                        : $"{p.PayMethodName}({p.PayTag})：¥{p.NetAmount:N2}"))
+                {
+                    var methodName = _payMethodMap.TryGetValue(p.PayMethodCode, out var mn) ? mn : p.PayMethodName;
+                    if (string.IsNullOrWhiteSpace(p.PayTag))
+                    {
+                        return $"{methodName}：¥{p.NetAmount:N2}";
+                    }
+                    var tagName = _paySubTagMap.TryGetValue(p.PayTag, out var tn) ? tn : p.PayTag;
+                    return $"{methodName}（{tagName}）：¥{p.NetAmount:N2}";
+                }))
                 : "无实付资金记录";
             PayCompositionText.Text = $"实付资金组成：{paySummary}";
 

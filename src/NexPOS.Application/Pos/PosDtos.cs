@@ -122,7 +122,8 @@ public sealed record OrderHeaderView(
     decimal UseVoucherAmount = 0m,
     decimal ManualDiscountAmount = 0m,
     decimal RefundAmount = 0m,
-    string? MemberPhone = null);
+    string? MemberPhone = null,
+    long MemberId = 0L);
 
 /// <summary>订单明细查询视图。</summary>
 public sealed record OrderDetailLineView(

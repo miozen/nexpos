@@ -1,9 +1,10 @@
 <Window x:Class="NexPOS.Desktop.Pos.MemberPickerDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="绑定收银会员" Width="560" Height="420"
+        Title="绑定收银会员" Width="660" Height="480"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
-        Background="#F6F8FB" FontFamily="{StaticResource DefaultFont}">
+        Background="{StaticResource AdminBackgroundBrush}"
+        FontFamily="{StaticResource DefaultFont}">
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -11,25 +12,82 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <StackPanel>
-            <TextBlock Text="请使用扫码枪或直接输入手机号 / 姓名" Foreground="#475569" Margin="0,0,0,8" />
-            <TextBox x:Name="SearchBox" Height="38" FontSize="14" Padding="10,0"
+        <StackPanel Grid.Row="0">
+            <TextBlock Text="扫描会员码或输入手机号 / 姓名（即时匹配，↑↓ 选择，回车确认，Esc 退出）"
+                       FontSize="12.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8" />
+            <TextBox x:Name="SearchBox" Style="{StaticResource AppTextBox}" Height="38" FontSize="14"
                      VerticalContentAlignment="Center" TextChanged="OnSearchTextChanged"
-                     KeyDown="OnSearchKeyDown" />
+                     PreviewKeyDown="OnSearchKeyDown" />
         </StackPanel>
 
-        <Border Grid.Row="1" Background="White" BorderBrush="#E2E8F0" BorderThickness="1"
-                CornerRadius="6" Margin="0,12,0,0" Padding="4">
-            <ListBox x:Name="CandidateList" BorderThickness="0" DisplayMemberPath="DisplayName"
-                     MouseDoubleClick="OnCandidateDoubleClick" KeyDown="OnCandidateKeyDown" />
+        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Margin="0,12,0,0" Padding="6">
+            <ListBox x:Name="CandidateList" BorderThickness="0" Background="Transparent"
+                     HorizontalContentAlignment="Stretch"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     MouseDoubleClick="OnCandidateDoubleClick"
+                     PreviewKeyDown="OnCandidateKeyDown">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Padding" Value="12,9" />
+                        <Setter Property="Margin" Value="0,0,0,4" />
+                        <Setter Property="Cursor" Value="Hand" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="Bd" Background="#F8FAFC" BorderBrush="{StaticResource BorderLightBrush}"
+                                            BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#F1F5FF" />
+                                            <Setter TargetName="Bd" Property="BorderBrush" Value="#C7D2FE" />
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource NavSelectedBrush}" />
+                                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BrandPrimaryBrush}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel LastChildFill="True">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="4" Padding="7,2" Margin="0,0,6,0">
+                                    <TextBlock Text="{Binding BalanceText}" Foreground="#2563EB" FontSize="12" FontWeight="SemiBold" />
+                                </Border>
+                                <Border Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="4" Padding="7,2" Margin="0,0,6,0">
+                                    <TextBlock Text="{Binding CouponText}" Foreground="#059669" FontSize="12" FontWeight="SemiBold" />
+                                </Border>
+                                <Border Background="#FFFBEB" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="4" Padding="7,2">
+                                    <TextBlock Text="{Binding VoucherText}" Foreground="#D97706" FontSize="12" FontWeight="SemiBold" />
+                                </Border>
+                            </StackPanel>
+                            <StackPanel VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Phone}" FontSize="12.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding LevelDesc}" FontSize="12" Foreground="#059669" FontWeight="SemiBold"
+                                           Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
         </Border>
 
-        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
-            <TextBlock x:Name="StatusText" Text="" Foreground="#94A3B8" FontSize="11"
-                       VerticalAlignment="Center" Margin="0,0,16,0" />
-            <Button Content="取消" Click="OnCancel" Padding="16,8" Margin="0,0,8,0" />
-            <Button Content="确定" Click="OnConfirm" Padding="16,8" Background="#2563EB" Foreground="White"
-                    IsDefault="True" />
-        </StackPanel>
+        <DockPanel Grid.Row="2" Margin="0,12,0,0" LastChildFill="False">
+            <TextBlock x:Name="StatusText" DockPanel.Dock="Left" Text="" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12"
+                       VerticalAlignment="Center" />
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="取消(Esc)" Style="{StaticResource OutlineButton}" Height="34" Padding="16,0" Margin="0,0,8,0" Click="OnCancel" />
+                <Button Content="确认绑定" Style="{StaticResource PrimaryButton}" Height="34" Padding="18,0" Click="OnConfirm" IsDefault="True" />
+            </StackPanel>
+        </DockPanel>
     </Grid>
 </Window>
