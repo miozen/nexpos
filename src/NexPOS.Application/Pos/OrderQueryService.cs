@@ -50,10 +50,14 @@ public sealed class OrderQueryService
 
             var lines = await session.ListSalesOrderItemsByNoAsync(orderNo, ct);
             var pays = await session.ListSalesOrderPaysByNoAsync(orderNo, ct);
+            var member = order.MemberId > 0 ? await session.FindMemberByIdAsync(order.MemberId, ct) : null;
+            var refundAmount = PosMath.RoundHalfUp(Math.Max(0m, order.PayAmount - order.FinalSalesAmount));
             return new OrderDetailView(
                 new OrderHeaderView(
                     order.Id, order.OrderNo, order.MemberName, order.Status, order.FinalSalesAmount,
-                    order.PayAmount, order.PaymentTime, order.RefundReason, order.CostAmount),
+                    order.PayAmount, order.PaymentTime, order.RefundReason, order.CostAmount,
+                    order.CreateBy, order.TotalAmount, order.ActualCouponDeduct, order.WaivedCouponAmount,
+                    order.UseVoucherAmount, order.ManualDiscountAmount, refundAmount, member?.Phone),
                 lines.Select(x => new OrderDetailLineView(
                     x.Id, x.GoodsName, x.GoodsBarcode, x.GoodsPrice, x.Quantity, x.ReturnQuantity, x.Coupon)).ToList(),
                 pays.Select(x => new PaymentView(

@@ -389,7 +389,12 @@ public partial class App : System.Windows.Application
             _serviceProvider.GetRequiredService<NexPOS.Application.Pos.OrderRefundService>(),
             _serviceProvider.GetRequiredService<CurrentUserSession>(),
             onOpenAdminWorkbench: OpenAdminWorkbenchWithAuth,
-            onSwitchCashier: ShowLoginWindow);
+            onSwitchCashier: ShowLoginWindow,
+            inventoryService: _serviceProvider.GetRequiredService<NexPOS.Application.Inventory.InventoryManagementService>(),
+            assetService: _serviceProvider.GetRequiredService<MemberAssetBenefitService>(),
+            marketingService: _serviceProvider.GetRequiredService<NexPOS.Application.Marketing.MarketingCouponService>(),
+            financeService: _serviceProvider.GetRequiredService<NexPOS.Application.Finance.FinanceAnalyticsService>(),
+            dictService: _serviceProvider.GetRequiredService<SystemDictService>());
 
         MainWindow = _posWindow;
         _posWindow.Show();

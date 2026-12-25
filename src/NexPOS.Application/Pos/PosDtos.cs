@@ -114,7 +114,15 @@ public sealed record OrderHeaderView(
     decimal PayAmount,
     DateTime PaymentTime,
     string? RefundReason,
-    decimal CostAmount = 0m);
+    decimal CostAmount = 0m,
+    string? OperatorName = null,
+    decimal TotalAmount = 0m,
+    decimal ActualCouponDeduct = 0m,
+    decimal WaivedCouponAmount = 0m,
+    decimal UseVoucherAmount = 0m,
+    decimal ManualDiscountAmount = 0m,
+    decimal RefundAmount = 0m,
+    string? MemberPhone = null);
 
 /// <summary>订单明细查询视图。</summary>
 public sealed record OrderDetailLineView(

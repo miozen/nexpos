@@ -5,12 +5,14 @@ using System.Windows;
 
 namespace NexPOS.Desktop.Pos;
 
-/// <summary>收银台购物车行（进程内状态，替代旧版前端 cartList）。</summary>
+/// <summary>购物车展示行：支持会员价/会员券实时刷新、数量加减与库存不足行内补货。</summary>
 public sealed class CartRow : INotifyPropertyChanged
 {
     private decimal _quantity;
     private int _rowIndex;
     private decimal _salePrice;
+    private decimal _memberPrice;
+    private decimal _couponAmount;
     private decimal _stock;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -25,14 +27,13 @@ public sealed class CartRow : INotifyPropertyChanged
         get => _quantity;
         set
         {
-            if (_quantity == value)
-            {
-                return;
-            }
-
+            if (_quantity == value) return;
             _quantity = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(SubTotal));
+            OnPropertyChanged(nameof(IsLowStock));
+            OnPropertyChanged(nameof(LowStockText));
+            OnPropertyChanged(nameof(LowStockVisibility));
         }
     }
 
@@ -41,33 +42,49 @@ public sealed class CartRow : INotifyPropertyChanged
         get => _salePrice;
         set
         {
-            if (_salePrice == value)
-            {
-                return;
-            }
-
+            if (_salePrice == value) return;
             _salePrice = value;
             OnPropertyChanged();
         }
     }
 
-    public decimal MemberPrice { get; init; }
-    public decimal CouponAmount { get; init; }
+    public decimal MemberPrice
+    {
+        get => _memberPrice;
+        set
+        {
+            if (_memberPrice == value) return;
+            _memberPrice = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SubTotal));
+        }
+    }
+
+    public decimal CouponAmount
+    {
+        get => _couponAmount;
+        set
+        {
+            if (_couponAmount == value) return;
+            _couponAmount = value;
+            OnPropertyChanged();
+        }
+    }
 
     public decimal Stock
     {
         get => _stock;
         set
         {
-            if (_stock == value)
-            {
-                return;
-            }
-
+            if (_stock == value) return;
             _stock = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(IsLowStock));
+            OnPropertyChanged(nameof(LowStockText));
+            OnPropertyChanged(nameof(LowStockVisibility));
         }
     }
+
     public bool IsDiscountParticipable { get; init; }
     public bool IsCombo { get; init; }
     public long? CategoryId { get; init; }
@@ -79,11 +96,7 @@ public sealed class CartRow : INotifyPropertyChanged
         get => _rowIndex;
         set
         {
-            if (_rowIndex == value)
-            {
-                return;
-            }
-
+            if (_rowIndex == value) return;
             _rowIndex = value;
             OnPropertyChanged();
         }
@@ -93,8 +106,19 @@ public sealed class CartRow : INotifyPropertyChanged
     public string Tags => (IsCombo ? "套餐" : string.Empty)
         + (IsCombo && IsDiscountParticipable ? " " : string.Empty)
         + (IsDiscountParticipable ? "满减" : string.Empty);
+
     [JsonIgnore]
     public Visibility TagsVisibility => string.IsNullOrEmpty(Tags) ? Visibility.Collapsed : Visibility.Visible;
+
+    [JsonIgnore]
+    public bool IsLowStock => Quantity > Stock;
+
+    [JsonIgnore]
+    public string LowStockText => $"库存不足：现有 {Stock:0.###}，已选 {Quantity:0.###}";
+
+    [JsonIgnore]
+    public Visibility LowStockVisibility => IsLowStock ? Visibility.Visible : Visibility.Collapsed;
+
     [JsonIgnore]
     public decimal SubTotal => MemberPrice * Quantity;
 
@@ -105,7 +129,6 @@ public sealed class CartRow : INotifyPropertyChanged
 /// <summary>挂单快照（WPF 本地持久化，替代旧版 localStorage）。</summary>
 public sealed class SuspendedCartSnapshot
 {
-    /// <summary>唯一标识，用于持久化后按 Id 精确取回/删除（旧版 localStorage 以时间戳为键）。</summary>
     public string Id { get; init; } = string.Empty;
     public string Time { get; init; } = string.Empty;
     public long MemberId { get; init; }
@@ -118,5 +141,8 @@ public sealed class SuspendedCartSnapshot
     public decimal Total { get; init; }
     public List<CartRow> Cart { get; init; } = [];
     [JsonIgnore]
-    public string GoodsSummary => string.Join("、", Cart.Select(x => x.GoodsName));
+    public string GoodsSummary => string.Join("、", Cart.Select(x => $"{x.GoodsName}×{x.Quantity:0.###}"));
+    [JsonIgnore]
+    public string DisplaySummary =>
+        $"[{Time}] {(string.IsNullOrWhiteSpace(MemberName) ? "散客" : MemberName)}  ·  {Cart.Sum(x => x.Quantity):0} 件  ·  ¥{Total:N2}";
 }

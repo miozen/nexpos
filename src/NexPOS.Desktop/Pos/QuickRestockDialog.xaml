@@ -1,0 +1,59 @@
+<Window x:Class="NexPOS.Desktop.Pos.QuickRestockDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="极速补货入库"
+        Width="440"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{StaticResource AdminBackgroundBrush}">
+    <Border Margin="14" Style="{StaticResource SurfaceCard}" Padding="20,18">
+        <StackPanel>
+            <TextBlock Text="极速补货入库" FontSize="16" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,12" />
+
+            <!-- 商品选择（仅从顶部极速补货进入时显示） -->
+            <StackPanel x:Name="GoodsPickPanel" Margin="0,0,0,10">
+                <TextBlock Text="搜索商品（条码 / 名称）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                <DockPanel Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right" Content="查找" Style="{StaticResource SoftPrimaryButton}" Height="32" Padding="10,0" Margin="6,0,0,0" Click="OnSearchGoodsClick" />
+                    <TextBox x:Name="GoodsSearchBox" Style="{StaticResource AppTextBox}" Height="32" KeyDown="OnSearchKeyDown" />
+                </DockPanel>
+                <ComboBox x:Name="GoodsCombo" Style="{StaticResource AppComboBox}" DisplayMemberPath="Display" SelectionChanged="OnGoodsSelected" />
+            </StackPanel>
+
+            <!-- 商品快照卡 -->
+            <Border Background="#F8FAFC" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock x:Name="SelectedGoodsNameText" Text="请选择要补货的商品" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" />
+                    <TextBlock x:Name="SelectedGoodsMetaText" Text="当前库存：—  |  参考进价：—" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="补货数量（正整数） *" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                    <TextBox x:Name="QtyBox" Style="{StaticResource AppTextBox}" Text="10" GotKeyboardFocus="OnBoxGotFocus" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="本次进货单价（元）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                    <TextBox x:Name="CostBox" Style="{StaticResource AppTextBox}" Text="0.00" GotKeyboardFocus="OnBoxGotFocus" />
+                </StackPanel>
+            </Grid>
+
+            <TextBlock Text="补货备注" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+            <TextBox x:Name="RemarkBox" Style="{StaticResource AppTextBox}" Text="前台极速补货" Margin="0,0,0,14" />
+
+            <TextBlock x:Name="ErrorText" Foreground="{StaticResource DangerBrush}" FontSize="12" Margin="0,0,0,10" Visibility="Collapsed" TextWrapping="Wrap" />
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="取消" Style="{StaticResource OutlineButton}" Margin="0,0,8,0" Click="OnCancelClick" />
+                <Button Content="确认补货入库" Style="{StaticResource PrimaryButton}" Click="OnConfirmClick" IsDefault="True" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

@@ -1,0 +1,273 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using NexPOS.Application.Pos;
+using NexPOS.Desktop.Controls;
+using NexPOS.Domain.Members;
+using NexPOS.Domain.Pos;
+using NexPOS.Domain.Shared;
+
+namespace NexPOS.Desktop.Pos;
+
+/// <summary>
+/// 1:1 复刻原版「销售单查询与审计中心」（今天/近3天/近7天/近1个月、左单据流、右8项核算等式/资金组成/单品退货/补打小票/整单退款）。
+/// </summary>
+public partial class PosSalesOrderWindow : Window
+{
+    private readonly OrderQueryService _orderQuery;
+    private readonly OrderRefundService _orderRefund;
+    private readonly ReceiptPrintCoordinator _receiptPrint;
+    private List<OrderHeaderView> _allOrders = [];
+    private OrderDetailView? _currentDetail;
+    private int _rangeDays = 1;
+
+    public PosSalesOrderWindow(
+        OrderQueryService orderQuery,
+        OrderRefundService orderRefund,
+        ReceiptPrintCoordinator receiptPrint)
+    {
+        InitializeComponent();
+        _orderQuery = orderQuery;
+        _orderRefund = orderRefund;
+        _receiptPrint = receiptPrint;
+        Loaded += async (_, _) => await LoadOrdersAsync();
+    }
+
+    private async Task LoadOrdersAsync(string? selectOrderNo = null)
+    {
+        try
+        {
+            _allOrders = await _orderQuery.ListOrdersAsync(take: 500);
+            ApplyFilterAndRender(selectOrderNo);
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"加载销售单失败：{ex.Message}");
+        }
+    }
+
+    private void ApplyFilterAndRender(string? selectOrderNo = null)
+    {
+        UpdateRangeButtonStyles();
+        var cutoff = DateTime.Today.AddDays(-(_rangeDays - 1));
+        var kw = SearchBox.Text.Trim();
+
+        var filtered = _allOrders
+            .Where(o => o.PaymentTime.ToLocalTime().Date >= cutoff)
+            .Where(o => string.IsNullOrEmpty(kw) ||
+                        o.OrderNo.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                        (o.MemberName ?? string.Empty).Contains(kw, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        var effectiveNet = filtered
+            .Where(o => !string.Equals(o.Status, SalesOrder.StatusClosed, StringComparison.OrdinalIgnoreCase))
+            .Sum(o => o.FinalSalesAmount);
+
+        SummaryCountText.Text = $"{filtered.Count} 单";
+        SummaryNetText.Text = $"¥{effectiveNet:N2}";
+        ListFooterText.Text = $"--- 已加载全部 {filtered.Count} 笔订单 ---";
+
+        var rows = filtered.Select(o => new OrderListItem(o)).ToList();
+        OrderList.ItemsSource = rows;
+
+        var target = !string.IsNullOrEmpty(selectOrderNo)
+            ? rows.FirstOrDefault(x => string.Equals(x.OrderNo, selectOrderNo, StringComparison.Ordinal))
+            : rows.FirstOrDefault();
+        OrderList.SelectedItem = target;
+        if (target is null)
+        {
+            _currentDetail = null;
+            EmptyDetailText.Visibility = Visibility.Visible;
+            DetailPanel.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private async void OnOrderSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (OrderList.SelectedItem is not OrderListItem item) return;
+        await LoadDetailAsync(item.OrderNo);
+    }
+
+    private async Task LoadDetailAsync(string orderNo)
+    {
+        try
+        {
+            _currentDetail = await _orderQuery.GetDetailAsync(orderNo);
+            if (_currentDetail is null)
+            {
+                EmptyDetailText.Visibility = Visibility.Visible;
+                DetailPanel.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            EmptyDetailText.Visibility = Visibility.Collapsed;
+            DetailPanel.Visibility = Visibility.Visible;
+
+            var h = _currentDetail.Header;
+            DetailOrderNoText.Text = $"单号：{h.OrderNo}";
+            DetailMetaText.Text = $"创建时间：{h.PaymentTime.ToLocalTime():yyyy-MM-dd HH:mm:ss}  |  操作人：{h.OperatorName ?? "收银员"}";
+
+            var (stText, stColor) = ResolveStatus(h.Status);
+            StatusBadgeText.Text = stText;
+            StatusBadge.Background = new SolidColorBrush(stColor);
+
+            var isGuest = string.IsNullOrWhiteSpace(h.MemberName) || h.MemberName == "零售";
+            DetailMemberText.Text = isGuest
+                ? "姓名：零售   |   电话：-   |   身份：散客"
+                : $"姓名：{h.MemberName}   |   电话：{h.MemberPhone ?? "-"}   |   身份：门店会员";
+
+            EqTotalText.Text = $"¥{h.TotalAmount:N2}";
+            EqCouponText.Text = $"¥{h.ActualCouponDeduct:N2}";
+            EqWaivedText.Text = $"¥{h.WaivedCouponAmount:N2}";
+            EqVoucherText.Text = $"¥{h.UseVoucherAmount:N2}";
+            EqManualText.Text = $"¥{h.ManualDiscountAmount:N2}";
+            EqPayText.Text = $"¥{h.PayAmount:N2}";
+            EqRefundText.Text = $"¥{h.RefundAmount:N2}";
+            EqNetText.Text = $"¥{h.FinalSalesAmount:N2}";
+            FooterNetText.Text = $"¥{h.FinalSalesAmount:N2}";
+
+            var paySummary = _currentDetail.Payments.Count > 0
+                ? string.Join("   |   ", _currentDetail.Payments.Select(p =>
+                    string.IsNullOrWhiteSpace(p.PayTag)
+                        ? $"{p.PayMethodName}：¥{p.NetAmount:N2}"
+                        : $"{p.PayMethodName}({p.PayTag})：¥{p.NetAmount:N2}"))
+                : "无实付资金记录";
+            PayCompositionText.Text = $"实付资金组成：{paySummary}";
+
+            var canFullRefund = string.Equals(h.Status, SalesOrder.StatusPaid, StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(h.Status, SalesOrder.StatusPartialRefunded, StringComparison.OrdinalIgnoreCase);
+            FullRefundBtn.IsEnabled = canFullRefund;
+
+            LinesGrid.ItemsSource = _currentDetail.Lines.Select(l => new LineItemRow(l, canFullRefund)).ToList();
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"加载订单详情失败：{ex.Message}");
+        }
+    }
+
+    private async void OnReprintClick(object sender, RoutedEventArgs e)
+    {
+        if (_currentDetail is null) return;
+        var sent = await _receiptPrint.ReprintAsync(_currentDetail.Header.OrderNo);
+        FeedbackBar.Show(sent ? FeedbackLevel.Success : FeedbackLevel.Warning,
+            sent ? "小票已发送至默认热敏打印机。" : "未检测到可用默认打印机，已跳过补打。");
+    }
+
+    private async void OnFullRefundClick(object sender, RoutedEventArgs e)
+    {
+        if (_currentDetail is null) return;
+        var orderNo = _currentDetail.Header.OrderNo;
+        if (!NebulaConfirmDialog.Confirm(this, "整单退款确认",
+                $"确定对订单「{orderNo}」执行整单退款吗？\n\n系统将自动回退商品库存、会员储值/会员券及本单核销的满减券。",
+                confirmText: "确认整单退款", isDanger: true))
+        {
+            return;
+        }
+
+        try
+        {
+            await _orderRefund.RefundAsync(new RefundRequest(
+                orderNo,
+                $"RF-{DateTime.Now:yyyyMMddHHmmss}-{Guid.NewGuid():N}"[..28],
+                FullRefund: true,
+                Lines: null,
+                RefundReason: "前台整单退款"));
+            FeedbackBar.Show(FeedbackLevel.Success, $"订单「{orderNo}」整单退款成功。");
+            await LoadOrdersAsync(orderNo);
+        }
+        catch (BusinessException ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"整单退款失败：{ex.Message}");
+        }
+    }
+
+    private async void OnLineRefundClick(object sender, RoutedEventArgs e)
+    {
+        if (_currentDetail is null || sender is not Button { DataContext: LineItemRow row }) return;
+        var orderNo = _currentDetail.Header.OrderNo;
+        if (!NebulaConfirmDialog.Confirm(this, "单品退货确认",
+                $"确定退回商品「{row.GoodsName}」可退数量 {row.ReturnableQty:0.###} 件吗？",
+                confirmText: "确认退货", isDanger: true))
+        {
+            return;
+        }
+
+        try
+        {
+            await _orderRefund.RefundAsync(new RefundRequest(
+                orderNo,
+                $"RF-{DateTime.Now:yyyyMMddHHmmss}-{Guid.NewGuid():N}"[..28],
+                FullRefund: false,
+                Lines: [new RefundLineRequest(row.DetailId, row.ReturnableQty)],
+                RefundReason: "前台单品退货"));
+            FeedbackBar.Show(FeedbackLevel.Success, $"商品「{row.GoodsName}」退货成功。");
+            await LoadOrdersAsync(orderNo);
+        }
+        catch (BusinessException ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"单品退货失败：{ex.Message}");
+        }
+    }
+
+    private void OnRangeClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string tag } && int.TryParse(tag, out var days))
+        {
+            _rangeDays = days;
+            ApplyFilterAndRender();
+        }
+    }
+
+    private void UpdateRangeButtonStyles()
+    {
+        var primary = (Style)FindResource("PrimaryButton");
+        var outline = (Style)FindResource("OutlineButton");
+        BtnToday.Style = _rangeDays == 1 ? primary : outline;
+        Btn3Days.Style = _rangeDays == 3 ? primary : outline;
+        Btn7Days.Style = _rangeDays == 7 ? primary : outline;
+        Btn30Days.Style = _rangeDays == 30 ? primary : outline;
+    }
+
+    private static (string Text, Color Color) ResolveStatus(string? status) => (status ?? string.Empty).ToUpperInvariant() switch
+    {
+        SalesOrder.StatusPaid => ("已支付", Color.FromRgb(22, 163, 74)),
+        SalesOrder.StatusPartialRefunded => ("部分退款", Color.FromRgb(217, 119, 6)),
+        SalesOrder.StatusRefunded or SalesOrder.StatusReturn => ("已全额退款", Color.FromRgb(100, 116, 139)),
+        SalesOrder.StatusClosed => ("已关闭", Color.FromRgb(148, 163, 184)),
+        _ => (status ?? "未知", Color.FromRgb(100, 116, 139))
+    };
+
+    private void OnSearchClick(object sender, RoutedEventArgs e) => ApplyFilterAndRender();
+    private void OnSearchKeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) ApplyFilterAndRender(); }
+
+    private sealed class OrderListItem(OrderHeaderView o)
+    {
+        public string OrderNo => o.OrderNo;
+        public string TimeShort => o.PaymentTime.ToLocalTime().ToString("HH:mm");
+        public string DateShort => o.PaymentTime.ToLocalTime().ToString("MM-dd");
+        public string MemberAndStatus => $"{(string.IsNullOrWhiteSpace(o.MemberName) ? "零售" : o.MemberName)} · {ResolveStatus(o.Status).Text}";
+        public string NetAmountText => $"¥{o.FinalSalesAmount:N2}";
+    }
+
+    private sealed class LineItemRow(OrderDetailLineView l, bool orderRefundable)
+    {
+        public long DetailId => l.Id;
+        public string GoodsName => l.GoodsName;
+        public string GoodsBarcode => l.Barcode;
+        public decimal GoodsPrice => l.GoodsPrice;
+        public decimal ReturnableQty => Math.Max(0m, l.Quantity - l.ReturnQuantity);
+        public string QtyStatusText => l.ReturnQuantity > 0m ? $"{l.Quantity:0.###}（退{l.ReturnQuantity:0.###}）" : $"{l.Quantity:0.###}";
+        public decimal SubTotal => PosMath.RoundHalfUp(l.GoodsPrice * Math.Max(0m, l.Quantity - l.ReturnQuantity));
+        public Visibility CanRefundVisibility => orderRefundable && ReturnableQty > 0m ? Visibility.Visible : Visibility.Collapsed;
+    }
+}

@@ -3,10 +3,17 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using NexPOS.Application.Finance;
 using NexPOS.Application.Goods;
+using NexPOS.Application.Inventory;
+using NexPOS.Application.Marketing;
 using NexPOS.Application.Members;
 using NexPOS.Application.Pos;
 using NexPOS.Application.System;
+using NexPOS.Desktop.Admin;
+using NexPOS.Desktop.Admin.Pages;
+using NexPOS.Desktop.Controls;
+using NexPOS.Desktop.Members;
 using NexPOS.Domain.Goods;
 using NexPOS.Domain.Pos;
 using NexPOS.Domain.Shared;
@@ -42,6 +49,11 @@ public partial class PosCheckoutWindow : Window
     private readonly OrderQueryService _orderQueryService;
     private readonly OrderRefundService _orderRefundService;
     private readonly CurrentUserSession _currentUser;
+    private readonly InventoryManagementService? _inventoryService;
+    private readonly MemberAssetBenefitService? _assetService;
+    private readonly MarketingCouponService? _marketingService;
+    private readonly FinanceAnalyticsService? _financeService;
+    private readonly SystemDictService? _dictService;
     private readonly Action? _onOpenAdminWorkbench;
     private readonly Action? _onSwitchCashier;
     private readonly ScannerInputCoordinator _scanner;
@@ -72,7 +84,12 @@ public partial class PosCheckoutWindow : Window
         OrderRefundService orderRefundService,
         CurrentUserSession currentUser,
         Action? onOpenAdminWorkbench = null,
-        Action? onSwitchCashier = null)
+        Action? onSwitchCashier = null,
+        InventoryManagementService? inventoryService = null,
+        MemberAssetBenefitService? assetService = null,
+        MarketingCouponService? marketingService = null,
+        FinanceAnalyticsService? financeService = null,
+        SystemDictService? dictService = null)
     {
         InitializeComponent();
 
@@ -85,6 +102,11 @@ public partial class PosCheckoutWindow : Window
         _orderQueryService = orderQueryService;
         _orderRefundService = orderRefundService;
         _currentUser = currentUser;
+        _inventoryService = inventoryService;
+        _assetService = assetService;
+        _marketingService = marketingService;
+        _financeService = financeService;
+        _dictService = dictService;
         _onOpenAdminWorkbench = onOpenAdminWorkbench;
         _onSwitchCashier = onSwitchCashier;
 
@@ -92,6 +114,7 @@ public partial class PosCheckoutWindow : Window
         _scanner.ScanReceived += OnScanReceived;
         _scanner.EnterWithEmptyBuffer += OnEnterEmpty;
         PreviewKeyDown += _scanner.OnPreviewKeyDown;
+        PreviewKeyDown += OnPosWindowPreviewKeyDown;
 
         _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _clockTimer.Tick += OnClockTick;
@@ -149,21 +172,259 @@ public partial class PosCheckoutWindow : Window
         try
         {
             _isModalOrAdminOpen = true;
-            new OrderManagementWindow(_orderQueryService, _orderRefundService, _receiptPrint)
+            new PosSalesOrderWindow(_orderQueryService, _orderRefundService, _receiptPrint)
             {
                 Owner = this
             }.ShowDialog();
-            _displayState.ShowStandby();
+            if (_cart.Count == 0) _displayState.ShowStandby();
         }
         catch (BusinessException ex)
         {
-            MessageBox.Show(ex.Message, "销售单", MessageBoxButton.OK, MessageBoxImage.Warning);
+            FeedbackBar.Show(FeedbackLevel.Warning, ex.Message);
         }
         finally
         {
             _isModalOrAdminOpen = false;
             RestoreScanFocus();
         }
+    }
+
+    private void OnNavShift(object sender, RoutedEventArgs e)
+    {
+        if (_financeService is null) return;
+        _isModalOrAdminOpen = true;
+        try
+        {
+            var host = new Window
+            {
+                Title = "交接班对账单",
+                Width = 760,
+                Height = 680,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = this,
+                Background = (System.Windows.Media.Brush)FindResource("AdminBackgroundBrush"),
+                Content = new ShiftHandoverPage(_financeService, _currentUser, _receiptPrint) { Margin = new Thickness(12) }
+            };
+            host.ShowDialog();
+        }
+        finally
+        {
+            _isModalOrAdminOpen = false;
+            RestoreScanFocus();
+        }
+    }
+
+    private async void OnNavMemberAdd(object sender, RoutedEventArgs e)
+    {
+        _isModalOrAdminOpen = true;
+        try
+        {
+            var catalog = await _memberService.GetCatalogAsync();
+            var editor = new MemberEditorWindow(null, catalog) { Owner = this };
+            if (editor.ShowDialog() == true && editor.Request is not null)
+            {
+                var newId = await _memberService.UpsertAsync(editor.Request);
+                FeedbackBar.Show(FeedbackLevel.Success, $"已新增会员「{editor.Request.Name}」。");
+                await RefreshBoundMemberByIdAsync(newId);
+            }
+        }
+        catch (BusinessException ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"新增会员失败：{ex.Message}");
+        }
+        finally
+        {
+            _isModalOrAdminOpen = false;
+            RestoreScanFocus();
+        }
+    }
+
+    private async void OnNavRecharge(object sender, RoutedEventArgs e)
+    {
+        if (_assetService is null) return;
+        if (_member is null)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "请先绑定要充值的会员，再点击「会员充值」。");
+            OnBindMember(sender, e);
+            return;
+        }
+
+        _isModalOrAdminOpen = true;
+        try
+        {
+            var dlg = new MemberRechargeWindow(
+                _assetService, _currentUser,
+                _member.Id, _member.Name, _member.Phone,
+                _member.Balance, _member.Coupon, _member.VoucherCount)
+            {
+                Owner = this
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                await RefreshBoundMemberByIdAsync(_member.Id);
+                FeedbackBar.Show(FeedbackLevel.Success, $"会员「{_member.Name}」资产已更新。");
+            }
+        }
+        finally
+        {
+            _isModalOrAdminOpen = false;
+            RestoreScanFocus();
+        }
+    }
+
+    private void OnNavBenefit(object sender, RoutedEventArgs e)
+    {
+        if (_assetService is null) return;
+        _isModalOrAdminOpen = true;
+        try
+        {
+            var page = new MemberBenefitPage(_assetService, _memberService, _goodsService, _currentUser, new AdminWorkspaceStateStore())
+            {
+                Margin = new Thickness(12)
+            };
+            var host = new Window
+            {
+                Title = "会员权益办理",
+                Width = 1080,
+                Height = 680,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = this,
+                Background = (System.Windows.Media.Brush)FindResource("AdminBackgroundBrush"),
+                Content = page
+            };
+            host.ShowDialog();
+        }
+        finally
+        {
+            _isModalOrAdminOpen = false;
+            RestoreScanFocus();
+        }
+    }
+
+    private async void OnNavRestock(object sender, RoutedEventArgs e)
+    {
+        if (_inventoryService is null) return;
+        _isModalOrAdminOpen = true;
+        try
+        {
+            var dlg = new QuickRestockDialog(_inventoryService) { Owner = this };
+            if (dlg.ShowDialog() == true)
+            {
+                await RefreshAfterRestockAsync();
+                FeedbackBar.Show(FeedbackLevel.Success, "极速补货入库成功，前台商品库存已实时刷新。");
+            }
+        }
+        finally
+        {
+            _isModalOrAdminOpen = false;
+            RestoreScanFocus();
+        }
+    }
+
+    private async void OnRowRestockClick(object sender, RoutedEventArgs e)
+    {
+        if (_inventoryService is null || sender is not Button { DataContext: CartRow row }) return;
+        var deficit = (int)Math.Ceiling(Math.Max(1m, row.Quantity - row.Stock));
+        _isModalOrAdminOpen = true;
+        try
+        {
+            var dlg = new QuickRestockDialog(
+                _inventoryService, row.GoodsId, row.GoodsName, row.Barcode, row.Stock, deficit)
+            {
+                Owner = this
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                await RefreshAfterRestockAsync();
+                FeedbackBar.Show(FeedbackLevel.Success, $"商品「{row.GoodsName}」补货成功，库存已刷新。");
+            }
+        }
+        finally
+        {
+            _isModalOrAdminOpen = false;
+            RestoreScanFocus();
+        }
+    }
+
+    private async Task RefreshAfterRestockAsync()
+    {
+        await RefreshGoodsAsync();
+        var stockMap = _goodsList.ToDictionary(x => x.Id, x => x.Stock);
+        foreach (var row in _cart)
+        {
+            if (stockMap.TryGetValue(row.GoodsId, out var latestStock))
+            {
+                row.Stock = latestStock;
+            }
+        }
+        RefreshCart();
+        ScheduleTrial();
+    }
+
+    private async Task RefreshBoundMemberByIdAsync(long memberId)
+    {
+        try
+        {
+            var list = await _memberService.ListMembersAsync(new MemberQuery(null, null, null, null, Page: 1, Size: 500));
+            var m = list.Items.FirstOrDefault(x => x.Id == memberId);
+            if (m is null) return;
+            var levelDesc = m.BrandLevelDesc.Count > 0
+                ? string.Join("、", m.BrandLevelDesc.Select(kv => $"{kv.Key}:{kv.Value}"))
+                : "普通会员";
+            _member = new BoundMember(
+                m.Id, m.Name, m.Phone ?? string.Empty, levelDesc,
+                m.Balance, m.Coupon, m.VoucherCount,
+                new Dictionary<string, string>(m.BrandLevels));
+            UpdateMemberPanel();
+            ScheduleTrial();
+        }
+        catch { }
+    }
+
+    private void OnQtyMinusClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: CartRow row }) return;
+        if (row.Quantity > 1m)
+        {
+            row.Quantity -= 1m;
+            RefreshCart();
+            ScheduleTrial();
+        }
+        RestoreScanFocus();
+    }
+
+    private void OnQtyPlusClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: CartRow row }) return;
+        row.Quantity = Math.Min(9999m, row.Quantity + 1m);
+        RefreshCart();
+        ScheduleTrial();
+        RestoreScanFocus();
+    }
+
+    private void OnPosWindowPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Space || _isModalOrAdminOpen || _isCheckoutInProgress || _cart.Count == 0)
+        {
+            return;
+        }
+
+        // 在非扫码框的文本编辑控件（如数量框）内不误触空格收款；
+        // 在扫码框内若扫码框为空，则按空格直接唤起混合收银工作站！
+        if (Keyboard.FocusedElement is TextBox tb)
+        {
+            if (!ReferenceEquals(tb, ScanBox) || !string.IsNullOrWhiteSpace(ScanBox.Text))
+            {
+                return;
+            }
+        }
+
+        e.Handled = true;
+        OnCheckout(this, new RoutedEventArgs());
     }
 
     private void OnNavAdmin(object sender, RoutedEventArgs e)
@@ -752,17 +1013,32 @@ public partial class PosCheckoutWindow : Window
 
     private void ApplyTrialToUi(TrialResult trial)
     {
+        // 将服务端按价格矩阵与品牌双轨重算的会员价/会员券写回每一行购物车
+        var lineByGoods = trial.Lines.ToDictionary(x => x.GoodsId);
+        foreach (var row in _cart)
+        {
+            if (lineByGoods.TryGetValue(row.GoodsId, out var priced))
+            {
+                row.MemberPrice = priced.MemberPrice;
+                row.CouponAmount = priced.CouponAmount;
+            }
+        }
+
         TotalCountText.Text = $"共 {_cart.Sum(x => x.Quantity):0} 件";
         FinalPayText.Text = $"¥{trial.FinalPayAmount:N2}";
         PromoText.Text = trial.ParticipatingAmount > 0m
             ? $"满减总额: ¥{trial.ParticipatingAmount:N2}"
             : string.Empty;
 
-        var saved = trial.ActualCouponDeduct + trial.ManualDeduct;
+        var saved = trial.TotalPrivilegeAmount + trial.ActualCouponDeduct + trial.ManualDeduct;
         CouponText.Text = $"已省/券扣: ¥{saved:N2}";
 
+        // 实时推送结构化商品卡片与脱敏会员名至客显副屏状态机
+        _displayState.MaskedMemberName = PosDisplayState.MaskMemberName(_member?.Name);
+        _displayState.CartLines = trial.Lines.Select(x =>
+            new DisplayCartLineItem(x.GoodsName, x.Quantity, x.RetailPrice, x.MemberPrice, x.SubTotal)).ToList();
         var mirror = string.Join("\n", trial.Lines.Select(x => $"{x.GoodsName} ×{x.Quantity:N0}  ¥{x.SubTotal:N2}"));
-        _displayState.ShowCashier(mirror, string.Empty, "应收金额", trial.FinalPayAmount);
+        _displayState.ShowCashier(mirror, string.Empty, string.Empty, trial.FinalPayAmount);
     }
 
     private void ResetTotals()
@@ -772,6 +1048,8 @@ public partial class PosCheckoutWindow : Window
         PromoText.Text = string.Empty;
         CouponText.Text = "已省/券扣: ¥0.00";
         _lastTrial = null;
+        _displayState.CartLines = [];
+        _displayState.MaskedMemberName = string.Empty;
     }
 
     // ---------- 收款 ----------
@@ -785,7 +1063,18 @@ public partial class PosCheckoutWindow : Window
 
         if (_cart.Count == 0)
         {
-            MessageBox.Show("购物车为空，无法结算。", "收银台", MessageBoxButton.OK, MessageBoxImage.Information);
+            FeedbackBar.Show(FeedbackLevel.Warning, "购物车为空，请先扫码添加商品。");
+            RestoreScanFocus();
+            return;
+        }
+
+        // 库存不足硬守卫（提示行内一键补货）
+        var lowStockRow = _cart.FirstOrDefault(x => x.IsLowStock);
+        if (lowStockRow is not null)
+        {
+            StockNoticeText.Text = $"结算中断！商品【{lowStockRow.GoodsName}】库存不足，当前仅剩 {lowStockRow.Stock:0.###} 件，请点击行内「补货」或调减数量。";
+            StockNoticeBar.Visibility = Visibility.Visible;
+            FeedbackBar.Show(FeedbackLevel.Warning, $"商品【{lowStockRow.GoodsName}】库存不足，请先补货。");
             RestoreScanFocus();
             return;
         }
@@ -794,7 +1083,6 @@ public partial class PosCheckoutWindow : Window
         CheckoutButton.IsEnabled = false;
         try
         {
-            // 若焦点仍在数量输入框内，先强制提交当前编辑的数量再试算
             if (Keyboard.FocusedElement is TextBox activeBox && activeBox.DataContext is CartRow activeRow)
             {
                 if (decimal.TryParse(activeBox.Text.Trim(), out var parsedQty) && parsedQty >= 1m)
@@ -810,13 +1098,50 @@ public partial class PosCheckoutWindow : Window
                 return;
             }
 
+            // 加载会员可用满减券与动态支付子标签字典
+            IReadOnlyList<MemberAvailableCouponDto> availCoupons = [];
+            if (_member is not null && _marketingService is not null)
+            {
+                try { availCoupons = await _marketingService.GetMemberAvailableCouponsAsync(_member.Id); } catch { }
+            }
+
+            IReadOnlyList<(string Code, string Name)> payTags = [];
+            if (_dictService is not null)
+            {
+                try
+                {
+                    var map = await _dictService.GetActiveMapAsync(SystemDictService.DictPaySubTag);
+                    payTags = map.Select(kv => (kv.Key, kv.Value)).ToList();
+                }
+                catch { }
+            }
+
+            var ctx = new CheckoutDialogContext(
+                BaseFinalPay: trial.FinalPayAmount,
+                CouponDeduct: trial.ActualCouponDeduct,
+                ParticipatingAmount: trial.ParticipatingAmount,
+                TotalQuantity: _cart.Sum(x => x.Quantity),
+                MemberId: _member?.Id ?? 0L,
+                MemberName: _member?.Name,
+                MemberPhone: _member?.Phone,
+                MemberBalance: _member?.Balance ?? 0m,
+                MemberCoupon: _member?.Coupon ?? 0m,
+                MemberVoucherCount: _member?.VoucherCount ?? 0,
+                AvailableCoupons: availCoupons,
+                PaySubTags: payTags);
+
+            // 打开混合收银工作站时，客显副屏进入「请支付」扫码态
+            _displayState.PaymentPromptText = "请支付";
+            _displayState.PaymentPromptAmount = trial.FinalPayAmount;
+
             _isModalOrAdminOpen = true;
             CheckoutDialogResult? dialogResult;
             try
             {
-                var dialog = new CheckoutDialog(trial.FinalPayAmount, _member?.Id ?? 0L) { Owner = this };
+                var dialog = new CheckoutDialog(ctx) { Owner = this };
                 if (dialog.ShowDialog() != true || dialog.Result is null)
                 {
+                    _displayState.PaymentPromptText = string.Empty;
                     return;
                 }
 
@@ -831,7 +1156,7 @@ public partial class PosCheckoutWindow : Window
         }
         catch (Exception ex)
         {
-            FeedbackBar.Show(NexPOS.Desktop.Controls.FeedbackLevel.Error, $"收款过程发生异常：{ex.Message}");
+            FeedbackBar.Show(FeedbackLevel.Error, $"收款过程发生异常：{ex.Message}");
         }
         finally
         {
@@ -848,13 +1173,17 @@ public partial class PosCheckoutWindow : Window
             var trialRequest = BuildTrialRequest() with
             {
                 Payments = dialogResult.Payments,
-                ManualDeduct = dialogResult.ManualDeduct
+                ManualDeduct = dialogResult.ManualDeduct,
+                WaiveCoupon = dialogResult.WaiveCoupon,
+                VoucherCount = dialogResult.VoucherCount,
+                VoucherRule = dialogResult.VoucherRule
             };
             var requestNo = "REQ" + DateTime.Now.ToString("yyyyMMddHHmmss")
                 + Random.Shared.Next(0, 10000).ToString("D4");
             var result = await _cashier.CheckoutAsync(new CheckoutRequest(
                 requestNo, trialRequest, null, _member?.Name ?? "零售"));
 
+            var checkedOutMemberId = _member?.Id ?? 0L;
             _cart.Clear();
             RefreshCart();
             ResetTotals();
@@ -865,11 +1194,9 @@ public partial class PosCheckoutWindow : Window
             LastCouponText.Text = $"¥{result.Pricing.ActualCouponDeduct:N2}";
 
             _displayState.ShowPaySuccess(result.Pricing.FinalPayAmount);
-            MessageBox.Show(
-                $"结算成功！\n订单号：{result.OrderNo}\n应收：¥{result.Pricing.FinalPayAmount:N2}\n找零：¥{result.Pricing.ChangeAmount:N2}",
-                "结算成功", MessageBoxButton.OK, MessageBoxImage.Information);
+            var changeHint = result.Pricing.ChangeAmount > 0m ? $"，找零 ¥{result.Pricing.ChangeAmount:N2}" : string.Empty;
+            FeedbackBar.Show(FeedbackLevel.Success, $"结算成功（{result.OrderNo}），实收 ¥{result.Pricing.FinalPayAmount:N2}{changeHint}。");
 
-            // 真机外设验收延后：打印失败降级为日志，不阻断结算。幂等回放不重复打印。
             if (!result.Replayed)
             {
                 var hasCash = dialogResult.Payments.Any(p =>
@@ -877,12 +1204,17 @@ public partial class PosCheckoutWindow : Window
                 _ = _receiptPrint.PrintAfterCheckoutAsync(result.OrderNo, hasCash);
             }
 
+            if (checkedOutMemberId > 0)
+            {
+                await RefreshBoundMemberByIdAsync(checkedOutMemberId);
+            }
+            await RefreshGoodsAsync();
             _ = RestoreStandbyAfterDelayAsync();
             ScanBox.Focus();
         }
         catch (BusinessException ex)
         {
-            MessageBox.Show(ex.Message, "结算失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            FeedbackBar.Show(FeedbackLevel.Error, $"结算失败：{ex.Message}");
             ScanBox.Focus();
         }
     }

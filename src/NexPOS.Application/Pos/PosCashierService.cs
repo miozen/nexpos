@@ -95,7 +95,7 @@ public sealed class PosCashierService
                 var hasMember = memberId > 0;
 
                 var order = SalesOrder.Create(
-                    orderNo, requestNo, memberName, memberId, vip: false, SalesOrder.StatusPaid,
+                    orderNo, requestNo, memberName, memberId, vip: hasMember, SalesOrder.StatusPaid,
                     trial.TotalCostAmount, trial.TotalRetailAmount, trial.FinalPayAmount,
                     trial.ActualCouponDeduct, trial.FinalPayAmount,
                     trial.VoucherDeduct, trial.ManualDeduct,
@@ -253,57 +253,55 @@ public sealed class PosCashierService
             }
         }
 
-        // 服务端按 SKU 等级价重算会员价/券额（防止前端篡改，对齐旧版引擎取价）
+        // 服务端按 SKU 等级价与品牌价券开关重算会员价/券额（防止前端篡改，严格对齐 D-021）
         var allLevelPrices = await session.ListSkuLevelPricesAsync(ct);
+        var brandCouponMap = (await session.ListProductBrandsAsync(ct))
+            .ToDictionary(b => b.Id, b => b.CouponEnabled);
+        var cartGoodsIds = request.Items.Select(x => x.GoodsId).Distinct().ToList();
+        var productMap = (await session.FindProductsByIdsAsync(cartGoodsIds, ct))
+            .ToDictionary(x => x.Id);
+
         var engineItems = new List<PosCalculationEngine.Item>(request.Items.Count);
         foreach (var cart in request.Items)
         {
+            productMap.TryGetValue(cart.GoodsId, out var product);
+            var effectiveBrandId = product?.BrandId ?? cart.BrandId;
+            var brandAllowsCoupon = !effectiveBrandId.HasValue
+                || !brandCouponMap.TryGetValue(effectiveBrandId.Value, out var ce)
+                || ce;
+
             decimal? memberPrice = cart.MemberPrice;
-            decimal? couponAmount = cart.CouponAmount;
-            if (cart.BrandId is { } bid && brandLevels.TryGetValue(bid, out var levelCode))
+            decimal? couponAmount = brandAllowsCoupon ? cart.CouponAmount : 0m;
+            if (effectiveBrandId is { } bid && brandLevels.TryGetValue(bid, out var levelCode))
             {
                 var lp = allLevelPrices.FirstOrDefault(x => x.SkuId == cart.GoodsId &&
                     string.Equals(x.LevelCode, levelCode, StringComparison.OrdinalIgnoreCase));
                 if (lp is not null)
                 {
                     memberPrice = lp.MemberPrice;
-                    couponAmount = lp.MemberCoupon;
+                    couponAmount = brandAllowsCoupon ? lp.MemberCoupon : 0m;
                 }
             }
+
+            var retailPrice = product?.SalePrice ?? cart.MemberPrice ?? 0m;
+            var costPrice = product is not null
+                ? (product.AvgCostPrice > 0m ? product.AvgCostPrice : product.PurchasePrice)
+                : 0m;
 
             engineItems.Add(new PosCalculationEngine.Item
             {
                 GoodsId = cart.GoodsId,
-                GoodsName = cart.GoodsName,
-                BrandId = cart.BrandId,
-                RetailPrice = cart.MemberPrice ?? 0m, // 由调用方提供零售价基准，见下方修正
-                SalePrice = cart.MemberPrice ?? 0m,
-                CostPrice = 0m,
+                GoodsName = product?.Name ?? cart.GoodsName,
+                BrandId = effectiveBrandId,
+                RetailPrice = retailPrice,
+                SalePrice = retailPrice,
+                CostPrice = costPrice,
                 Quantity = cart.Quantity,
-                IsDiscountParticipable = cart.IsDiscountParticipable,
-                IsCombo = cart.IsCombo,
+                IsDiscountParticipable = product?.IsDiscountParticipable ?? cart.IsDiscountParticipable,
+                IsCombo = product?.IsCombo ?? cart.IsCombo,
                 MemberPrice = memberPrice,
                 CouponAmount = couponAmount
             });
-        }
-
-        // 补充成本/售价/零售价：从商品档案读取快照
-        var products = await session.ListProductsAsync(ct);
-        var productMap = products.ToDictionary(x => x.Id);
-        for (var i = 0; i < engineItems.Count; i++)
-        {
-            var item = engineItems[i];
-            if (productMap.TryGetValue(item.GoodsId, out var product))
-            {
-                engineItems[i] = new PosCalculationEngine.Item
-                {
-                    GoodsId = item.GoodsId, GoodsName = item.GoodsName, BrandId = item.BrandId,
-                    RetailPrice = product.SalePrice, SalePrice = product.SalePrice,
-                    CostPrice = product.AvgCostPrice > 0m ? product.AvgCostPrice : product.PurchasePrice,
-                    Quantity = item.Quantity, IsDiscountParticipable = product.IsDiscountParticipable,
-                    IsCombo = item.IsCombo, MemberPrice = item.MemberPrice, CouponAmount = item.CouponAmount
-                };
-            }
         }
 
         var rule = request.VoucherRule is null ? null : new PosCalculationEngine.VoucherRule

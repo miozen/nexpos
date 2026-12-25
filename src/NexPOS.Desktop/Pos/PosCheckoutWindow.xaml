@@ -75,10 +75,10 @@
     </Window.Resources>
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="64" />           <!-- 顶部导航：旧版 HeaderBar -->
+            <RowDefinition Height="60" />           <!-- 顶部导航：旧版 HeaderBar -->
             <RowDefinition Height="Auto" />         <!-- 库存告警：旧版 el-alert -->
             <RowDefinition Height="*" />            <!-- 购物车：旧版 CartTable -->
-            <RowDefinition Height="188" />          <!-- 底部控制台：旧版 BottomConsole -->
+            <RowDefinition Height="158" />          <!-- 底部控制台：紧凑对称高度 -->
         </Grid.RowDefinitions>
 
         <!-- ===== 顶部导航条（旧版 HeaderBar） ===== -->
@@ -109,31 +109,31 @@
                             <TextBlock Text="销售单" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavShiftButton" Tag="交接班" Style="{StaticResource NavButton}" Click="OnNavPlaceholder">
+                    <Button x:Name="NavShiftButton" Tag="交接班" Style="{StaticResource NavButton}" Click="OnNavShift">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE895;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Margin="0,0,6,0" />
                             <TextBlock Text="交接班" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavMemberAddButton" Tag="新增会员" Style="{StaticResource NavButton}" Click="OnNavPlaceholder">
+                    <Button x:Name="NavMemberAddButton" Tag="新增会员" Style="{StaticResource NavButton}" Click="OnNavMemberAdd">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE8FA;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Margin="0,0,6,0" />
                             <TextBlock Text="新增会员" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavRechargeButton" Tag="会员充值" Style="{StaticResource NavButton}" Click="OnNavPlaceholder">
+                    <Button x:Name="NavRechargeButton" Tag="会员充值" Style="{StaticResource NavButton}" Click="OnNavRecharge">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE8C7;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Margin="0,0,6,0" />
                             <TextBlock Text="会员充值" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavBenefitButton" Tag="权益办理" Style="{StaticResource NavButton}" Click="OnNavPlaceholder">
+                    <Button x:Name="NavBenefitButton" Tag="权益办理" Style="{StaticResource NavButton}" Click="OnNavBenefit">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE734;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Margin="0,0,6,0" />
                             <TextBlock Text="权益办理" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavRestockButton" Tag="极速补货" Style="{StaticResource NavButton}" Click="OnNavPlaceholder">
+                    <Button x:Name="NavRestockButton" Tag="极速补货" Style="{StaticResource NavButton}" Click="OnNavRestock">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE7BF;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Margin="0,0,6,0" />
                             <TextBlock Text="极速补货" VerticalAlignment="Center" />
@@ -182,7 +182,7 @@
                       SelectionMode="Single" SelectionUnit="FullRow"
                       HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                       HorizontalGridLinesBrush="#EEF2F7"
-                      BorderThickness="0" RowHeight="40" CanUserAddRows="False"
+                      BorderThickness="0" MinRowHeight="44" CanUserAddRows="False"
                       CanUserSortColumns="False" AlternatingRowBackground="#FAFBFD"
                       HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                       EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True"
@@ -196,34 +196,52 @@
                     <DataGridTemplateColumn Header="商品名称" Width="*" IsReadOnly="True">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
-                                <StackPanel VerticalAlignment="Center" Margin="6,0">
-                                    <TextBlock Text="{Binding GoodsName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding Tags}" Foreground="#DC2626" FontSize="11"
-                                               Visibility="{Binding TagsVisibility}" />
+                                <StackPanel VerticalAlignment="Center" Margin="6,3">
+                                    <DockPanel LastChildFill="True">
+                                        <Border DockPanel.Dock="Right" Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1"
+                                                CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                Visibility="{Binding TagsVisibility}">
+                                            <TextBlock Text="{Binding Tags}" Foreground="#DC2626" FontSize="11" FontWeight="SemiBold" />
+                                        </Border>
+                                        <TextBlock Text="{Binding GoodsName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding LowStockText}" Foreground="#DC2626" FontSize="11" FontWeight="SemiBold"
+                                               Margin="0,2,0,0" Visibility="{Binding LowStockVisibility}" />
                                 </StackPanel>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="单价" Binding="{Binding SalePrice, StringFormat=F2}" Width="90" IsReadOnly="True" />
-                    <DataGridTextColumn Header="会员价" Binding="{Binding MemberPrice, StringFormat=F2}" Width="90" IsReadOnly="True" />
-                    <DataGridTextColumn Header="会员券" Binding="{Binding CouponAmount, StringFormat=F2}" Width="90" IsReadOnly="True" />
-                    <DataGridTemplateColumn Header="数量" Width="130">
+                    <DataGridTextColumn Header="单价" Binding="{Binding SalePrice, StringFormat=¥{0:F2}}" Width="86" IsReadOnly="True" />
+                    <DataGridTextColumn Header="会员价" Binding="{Binding MemberPrice, StringFormat=¥{0:F2}}" Width="86" IsReadOnly="True" />
+                    <DataGridTextColumn Header="会员券" Binding="{Binding CouponAmount, StringFormat=¥{0:F2}}" Width="86" IsReadOnly="True" />
+                    <DataGridTemplateColumn Header="数量" Width="136">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
-                                <TextBox Text="{Binding Quantity, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=0}"
-                                         Style="{StaticResource AppTextBox}"
-                                         Width="96" Height="30" HorizontalContentAlignment="Center" FontWeight="SemiBold"
-                                         TextChanged="OnQtyTextChanged" LostFocus="OnQtyLostFocus" KeyDown="OnQtyKeyDown" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Button Content="-" Style="{StaticResource OutlineButton}" Width="26" Height="28" Padding="0"
+                                            FontWeight="Bold" Click="OnQtyMinusClick" />
+                                    <TextBox Text="{Binding Quantity, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=0}"
+                                             Style="{StaticResource AppTextBox}"
+                                             Width="58" Height="28" Margin="3,0" HorizontalContentAlignment="Center" FontWeight="SemiBold"
+                                             TextChanged="OnQtyTextChanged" LostFocus="OnQtyLostFocus" KeyDown="OnQtyKeyDown" />
+                                    <Button Content="+" Style="{StaticResource OutlineButton}" Width="26" Height="28" Padding="0"
+                                            FontWeight="Bold" Click="OnQtyPlusClick" />
+                                </StackPanel>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="小计" Binding="{Binding SubTotal, StringFormat=F2}" Width="110" IsReadOnly="True" />
-                    <DataGridTextColumn Header="库存" Binding="{Binding Stock, StringFormat=F0}" Width="70" IsReadOnly="True" />
-                    <DataGridTemplateColumn Header="操作" Width="96" IsReadOnly="True">
+                    <DataGridTextColumn Header="小计" Binding="{Binding SubTotal, StringFormat=¥{0:F2}}" Width="100" IsReadOnly="True" />
+                    <DataGridTextColumn Header="库存" Binding="{Binding Stock, StringFormat=F0}" Width="68" IsReadOnly="True" />
+                    <DataGridTemplateColumn Header="操作" Width="118" IsReadOnly="True">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
-                                <Button Content="删除" Click="OnRemoveRow" Padding="6,2" Background="#FEE2E2"
-                                        BorderThickness="0" Foreground="#B91C1C" Cursor="Hand" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Button Content="补货" Click="OnRowRestockClick" Padding="7,3" Margin="0,0,6,0"
+                                            Background="#FEF3C7" BorderThickness="0" Foreground="#D97706" FontWeight="SemiBold"
+                                            Cursor="Hand" Visibility="{Binding LowStockVisibility}" />
+                                    <Button Content="删除" Click="OnRemoveRow" Padding="7,3" Background="#FEE2E2"
+                                            BorderThickness="0" Foreground="#B91C1C" Cursor="Hand" />
+                                </StackPanel>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
@@ -240,60 +258,57 @@
                     <ColumnDefinition Width="22*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- 会员信息区 -->
-                <Border Background="{StaticResource PosDarkCardBrush}" BorderBrush="{StaticResource PosDarkBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,8,0">
+                <!-- 会员信息区（紧凑对称内边距） -->
+                <Border Background="{StaticResource PosDarkCardBrush}" BorderBrush="{StaticResource PosDarkBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,8,0">
                     <Grid>
-                        <StackPanel x:Name="MemberPanel">
-                            <DockPanel Margin="0,0,0,8" HorizontalAlignment="Left">
+                        <StackPanel x:Name="MemberPanel" VerticalAlignment="Center">
+                            <DockPanel Margin="0,0,0,6" HorizontalAlignment="Left">
                                 <TextBlock Text="▣" Foreground="#94A3B8" Margin="0,0,6,0" />
                                 <TextBlock Text="上一单结算快照" Foreground="#94A3B8" FontSize="12" />
                             </DockPanel>
-                            <DockPanel Margin="0,0,0,8">
-                                <TextBlock Text="应收金额：" Foreground="#94A3B8" />
-                                <TextBlock x:Name="LastTotalText" Text="¥0.00" Foreground="White"
+                            <DockPanel Margin="0,0,0,5">
+                                <TextBlock Text="应收金额：" Foreground="#94A3B8" FontSize="12" />
+                                <TextBlock x:Name="LastTotalText" Text="¥0.00" Foreground="White" FontSize="12"
                                            FontWeight="SemiBold" HorizontalAlignment="Right" />
                             </DockPanel>
-                            <DockPanel Margin="0,0,0,8">
-                                <TextBlock Text="实收金额：" Foreground="#94A3B8" />
-                                <TextBlock x:Name="LastPaidText" Text="¥0.00" Foreground="White"
+                            <DockPanel Margin="0,0,0,5">
+                                <TextBlock Text="实收金额：" Foreground="#94A3B8" FontSize="12" />
+                                <TextBlock x:Name="LastPaidText" Text="¥0.00" Foreground="White" FontSize="12"
                                            FontWeight="SemiBold" HorizontalAlignment="Right" />
                             </DockPanel>
                             <DockPanel>
-                                <TextBlock Text="已扣会员券：" Foreground="#94A3B8" />
-                                <TextBlock x:Name="LastCouponText" Text="¥0.00" Foreground="White"
+                                <TextBlock Text="已扣会员券：" Foreground="#94A3B8" FontSize="12" />
+                                <TextBlock x:Name="LastCouponText" Text="¥0.00" Foreground="White" FontSize="12"
                                            FontWeight="SemiBold" HorizontalAlignment="Right" />
                             </DockPanel>
                         </StackPanel>
 
-                        <StackPanel x:Name="MemberBoundPanel" Visibility="Collapsed">
-                            <DockPanel Margin="0,0,0,8">
-                                <TextBlock x:Name="BoundMemberNameText" Text="" Foreground="White"
-                                           FontWeight="Bold" FontSize="14" />
-                                <TextBlock x:Name="BoundMemberPhoneText" Text="" Foreground="#94A3B8"
-                                           FontSize="11" Margin="8,0,0,0" VerticalAlignment="Bottom" />
-                                <Button Content="退出" HorizontalAlignment="Right" Click="OnClearMember"
+                        <StackPanel x:Name="MemberBoundPanel" Visibility="Collapsed" VerticalAlignment="Center">
+                            <DockPanel Margin="0,0,0,6" LastChildFill="False">
+                                <TextBlock x:Name="BoundMemberNameText" DockPanel.Dock="Left" Text="" Foreground="White"
+                                           FontWeight="Bold" FontSize="13.5" VerticalAlignment="Center" />
+                                <TextBlock x:Name="BoundMemberPhoneText" DockPanel.Dock="Left" Text="" Foreground="#94A3B8"
+                                           FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                <Button DockPanel.Dock="Right" Content="退出" Click="OnClearMember"
                                         Padding="6,1" Background="#7F1D1D" BorderThickness="0"
                                         Foreground="White" FontSize="11" />
                             </DockPanel>
-                            <DockPanel Margin="0,0,0,6">
-                                <TextBlock Text="会员身份：" Foreground="#94A3B8" />
-                                <TextBlock x:Name="BoundMemberLevelText" Text="普通客" Foreground="#6EE7B7"
-                                           FontWeight="SemiBold" HorizontalAlignment="Right" TextWrapping="Wrap" />
+                            <DockPanel Margin="0,0,0,4" LastChildFill="False">
+                                <TextBlock DockPanel.Dock="Left" Text="会员身份：" Foreground="#94A3B8" FontSize="12" />
+                                <TextBlock x:Name="BoundMemberLevelText" DockPanel.Dock="Right" Text="普通客" Foreground="#6EE7B7"
+                                           FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="180" />
                             </DockPanel>
-                            <DockPanel Margin="0,0,0,6">
-                                <TextBlock Text="会员余额：" Foreground="#94A3B8" />
-                                <TextBlock x:Name="BoundBalanceText" Text="¥0.00" Foreground="White"
-                                           HorizontalAlignment="Right" />
+                            <DockPanel Margin="0,0,0,4" LastChildFill="False">
+                                <TextBlock DockPanel.Dock="Left" Text="会员余额：" Foreground="#94A3B8" FontSize="12" />
+                                <TextBlock x:Name="BoundBalanceText" DockPanel.Dock="Right" Text="¥0.00" Foreground="White" FontSize="12" />
                             </DockPanel>
-                            <DockPanel Margin="0,0,0,6">
-                                <TextBlock Text="会员券：" Foreground="#94A3B8" />
-                                <TextBlock x:Name="BoundCouponText" Text="¥0.00" Foreground="White"
-                                           HorizontalAlignment="Right" />
+                            <DockPanel Margin="0,0,0,4" LastChildFill="False">
+                                <TextBlock DockPanel.Dock="Left" Text="会员券：" Foreground="#94A3B8" FontSize="12" />
+                                <TextBlock x:Name="BoundCouponText" DockPanel.Dock="Right" Text="¥0.00" Foreground="White" FontSize="12" />
                             </DockPanel>
-                            <DockPanel>
-                                <TextBlock Text="满减券：" Foreground="#94A3B8" />
-                                <TextBlock x:Name="BoundVoucherText" Text="0 张" Foreground="White"
-                                           HorizontalAlignment="Right" />
+                            <DockPanel LastChildFill="False">
+                                <TextBlock DockPanel.Dock="Left" Text="满减券：" Foreground="#94A3B8" FontSize="12" />
+                                <TextBlock x:Name="BoundVoucherText" DockPanel.Dock="Right" Text="0 张" Foreground="White" FontSize="12" />
                             </DockPanel>
                         </StackPanel>
                     </Grid>

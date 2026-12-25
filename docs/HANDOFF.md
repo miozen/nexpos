@@ -2,11 +2,11 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2026-12-25（R3.9 验收通过并已推送 `origin/dev`；本地营业后台 37/38 项已全部完备，仅余 R3.10 云端同步配置）
-**当前阶段**：`R3_9_ACCEPTED_AND_PUSHED` — R0~R3.4、R3.6、R3.7、R3.8、R3.9 全部人工验收通过并同步 `origin/dev`；等待用户确认启动下一阶段 **R3.5（前台 POS 收银台 1:1 终极收口）**
-**当前分支与提交**：`dev`（已同步推送至 `origin/dev`）；历史基线标签 `baseline/wanxiang-pos-pre-rename` 仍保留在 `81d2797`
-**代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **192/192 通过**（Domain 72 / Desktop 58 / Integration 62，`Category!=RealBackup`）；最新迁移 `20261224112000_R39DictPermissionAndDisplayFull`；统一发布程序 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-publish\NexPOS.exe`，持久复用 UAT 数据目录 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-uat`（账号 `admin`/`123`）；旧版只读参考仓 `D:\20_Projects\money-pos`
-**下一步**：等待用户确认启动 **R3.5（前台 POS 收银台 1:1 终极收口）**（或先做 R3.10 云端只读同步）。
+**快照时间**：2026-12-25（R3.5 前台 POS 收银台 1:1 终极收口完成，192/192 测试全绿，`win-x64` 发布与 30 页实机截图冒烟通过，等待用户人工验收）
+**当前阶段**：`R3_5_READY_FOR_USER_ACCEPTANCE` — R0~R3.4、R3.6~R3.9 已验收并同步 `origin/dev`；**R3.5（8 项 1:1 收口）** 已本地提交在 `dev`（暂不推送，待人工验收）
+**当前分支与提交**：`dev`（本地领先 `origin/dev` 2 个提交：R3.5 对比契约 + R3.5 完整实现与报告）；历史基线标签 `baseline/wanxiang-pos-pre-rename` 仍保留在 `81d2797`
+**代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **192/192 通过**（Domain 72 / Desktop 58 / Integration 62，`Category!=RealBackup`）；实机截图冒烟 `ExitCode=0`（30 张截图，`LoginToPosMs=480ms`）；最新迁移 `20261224112000_R39DictPermissionAndDisplayFull`；统一发布程序 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-publish\NexPOS.exe`，持久复用 UAT 数据目录 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-uat`（账号 `admin`/`123`）；旧版只读参考仓 `D:\20_Projects\money-pos`
+**下一步**：等待用户按 `docs/R3_5_POS_CHECKOUT_REPORT.md` 完成 R3.5 人工验收；验收确认后推送 `dev` 至 `origin/dev` 并启动 **R3.10（云端只读同步）**。
 
 ---
 
