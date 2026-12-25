@@ -28,6 +28,7 @@ public partial class InventoryDocPage : UserControl, IAdminPage
     private readonly InventoryDocMode _mode;
     private readonly InventoryManagementService _inventoryService;
     private readonly CurrentUserSession _session;
+    private readonly bool _useCashierSession;
 
     private readonly ObservableCollection<InboundRow> _inboundRows = [];
     private readonly ObservableCollection<CheckRow> _checkRows = [];
@@ -36,19 +37,19 @@ public partial class InventoryDocPage : UserControl, IAdminPage
     public InventoryDocPage(
         InventoryDocMode mode,
         InventoryManagementService inventoryService,
-        CurrentUserSession session)
+        CurrentUserSession session,
+        bool useCashierSession = false)
     {
         InitializeComponent();
         _mode = mode;
         _inventoryService = inventoryService;
         _session = session;
+        _useCashierSession = useCashierSession;
 
         GoodsSelector.SearchAsync = async (kw, ct) =>
         {
-            using (_session.BeginAdminScope())
-            {
-                return await _inventoryService.SearchGoodsAsync(kw, ct);
-            }
+            using var _ = _useCashierSession ? null : _session.BeginAdminScope();
+            return await _inventoryService.SearchGoodsAsync(kw, ct);
         };
         GoodsSelector.GoodsSelected += OnGoodsSelected;
         GoodsSelector.Notification += (_, msg) => FeedbackBar.Show(FeedbackLevel.Warning, msg, autoHide: true);
@@ -77,7 +78,9 @@ public partial class InventoryDocPage : UserControl, IAdminPage
         GoodsSelector.GoodsSelected -= OnGoodsSelected;
     }
 
-    private bool CanEdit => _session.HasAdminPermission(PermissionCatalog.GoodsEdit);
+    private bool CanEdit => _useCashierSession
+        ? _session.HasPermission(PermissionCatalog.GoodsEdit)
+        : _session.HasAdminPermission(PermissionCatalog.GoodsEdit);
 
     private int RowCount => _mode switch
     {
@@ -335,7 +338,7 @@ public partial class InventoryDocPage : UserControl, IAdminPage
         try
         {
             string docNo;
-            using (_session.BeginAdminScope())
+            using (_useCashierSession ? null : _session.BeginAdminScope())
             {
                 docNo = _mode switch
                 {

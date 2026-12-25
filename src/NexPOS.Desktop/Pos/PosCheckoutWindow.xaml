@@ -83,7 +83,8 @@
             <Setter Property="Height" Value="28" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Delay" Value="350" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Delay" Value="300" />
             <Setter Property="Interval" Value="65" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -378,7 +379,7 @@
                             </StackPanel>
 
                             <Grid Grid.Row="2">
-                                <Border Background="White" BorderBrush="#667EEA" BorderThickness="1.5" CornerRadius="8">
+                                <Border x:Name="ScanBarBorder" Background="White" BorderBrush="#667EEA" BorderThickness="1.5" CornerRadius="8">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
@@ -407,8 +408,8 @@
                                         </TextBlock>
                                     </Grid>
                                 </Border>
-                                <Popup x:Name="ScanSuggestions" Placement="Top" VerticalOffset="-6"
-                                       PlacementTarget="{Binding ElementName=ScanBox}"
+                                <Popup x:Name="ScanSuggestions" Placement="Top" HorizontalOffset="0" VerticalOffset="-6"
+                                       PlacementTarget="{Binding ElementName=ScanBarBorder}"
                                        StaysOpen="True" AllowsTransparency="True" MaxHeight="310">
                                     <Border Width="540" Background="White" BorderBrush="#CBD5E1" BorderThickness="1"
                                             CornerRadius="8" Padding="6" Margin="0,0,8,8">

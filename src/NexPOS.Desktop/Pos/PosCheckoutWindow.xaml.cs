@@ -128,8 +128,8 @@ public partial class PosCheckoutWindow : Window
         _scanner = new ScannerInputCoordinator();
         _scanner.ScanReceived += OnScanReceived;
         _scanner.EnterWithEmptyBuffer += OnEnterEmpty;
-        PreviewKeyDown += _scanner.OnPreviewKeyDown;
         PreviewKeyDown += OnPosWindowPreviewKeyDown;
+        PreviewKeyDown += _scanner.OnPreviewKeyDown;
 
         _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _clockTimer.Tick += OnClockTick;
@@ -330,8 +330,8 @@ public partial class PosCheckoutWindow : Window
         _isModalOrAdminOpen = true;
         try
         {
-            // 顶部「极速补货」联动后台完整多品采购入库页（InventoryDocPage），退出后实时刷新前台库存
-            var page = new InventoryDocPage(InventoryDocMode.Inbound, _inventoryService, _currentUser)
+            // 顶部「极速补货」联动后台完整多品采购入库页（InventoryDocPage），使用当前收银员会话权限，退出后实时刷新前台库存
+            var page = new InventoryDocPage(InventoryDocMode.Inbound, _inventoryService, _currentUser, useCashierSession: true)
             {
                 Margin = new Thickness(12)
             };
@@ -450,47 +450,92 @@ public partial class PosCheckoutWindow : Window
     private void OnQtyMinusClick(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: CartRow row }) return;
+        CartGrid.SelectedItem = row;
         if (row.Quantity > 1m)
         {
             row.Quantity -= 1m;
             RefreshCart();
             ScheduleTrial();
         }
-        RestoreScanFocus();
     }
 
     private void OnQtyPlusClick(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: CartRow row }) return;
+        CartGrid.SelectedItem = row;
         row.Quantity = Math.Min(9999m, row.Quantity + 1m);
         RefreshCart();
         ScheduleTrial();
-        RestoreScanFocus();
     }
 
     private void OnPosWindowPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Space || _isModalOrAdminOpen || _isCheckoutInProgress)
+        if (_isModalOrAdminOpen || _isCheckoutInProgress)
         {
             return;
         }
 
-        // 若扫码框正在输入带空格的关键字则不抢占；其余任意位置（含数量框、空白处、按钮）按空格均直接进入收款
-        if (ReferenceEquals(Keyboard.FocusedElement, ScanBox) && !string.IsNullOrWhiteSpace(ScanBox.Text))
+        // 1. 全局空格收款：兼容中文输入法（Key.ImeProcessed + ImeProcessedKey == Key.Space）
+        // 仅在扫码框已有非空搜索词时不抢占，其余任意位置按空格均直接进入收款
+        var isSpace = e.Key == Key.Space || (e.Key == Key.ImeProcessed && e.ImeProcessedKey == Key.Space);
+        if (isSpace)
         {
-            return;
-        }
+            if (ReferenceEquals(Keyboard.FocusedElement, ScanBox) && !string.IsNullOrWhiteSpace(ScanBox.Text))
+            {
+                return;
+            }
 
-        if (_cart.Count == 0)
-        {
+            ScanSuggestions.IsOpen = false;
+            if (_cart.Count == 0)
+            {
+                e.Handled = true;
+                FeedbackBar.Show(FeedbackLevel.Warning, "购物车为空，请先扫码添加商品。");
+                RestoreScanFocus();
+                return;
+            }
+
             e.Handled = true;
-            FeedbackBar.Show(FeedbackLevel.Warning, "购物车为空，请先扫码添加商品。");
-            RestoreScanFocus();
+            OnCheckout(this, new RoutedEventArgs());
             return;
         }
 
-        e.Handled = true;
-        OnCheckout(this, new RoutedEventArgs());
+        // 2. 键盘 +/- 快捷增减当前选中行（或最后一行）数量；当扫码框有内容或正在编辑数量框时不抢占
+        var isEditingQty = Keyboard.FocusedElement is TextBox tb && !ReferenceEquals(tb, ScanBox);
+        var hasScanText = !string.IsNullOrWhiteSpace(ScanBox.Text);
+        if (!isEditingQty && !hasScanText && _cart.Count > 0)
+        {
+            if (e.Key == Key.Add || e.Key == Key.OemPlus)
+            {
+                var target = CartGrid.SelectedItem as CartRow ?? _cart[^1];
+                CartGrid.SelectedItem = target;
+                AdjustQuantity(target, 1m);
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.Subtract || e.Key == Key.OemMinus)
+            {
+                var target = CartGrid.SelectedItem as CartRow ?? _cart[^1];
+                CartGrid.SelectedItem = target;
+                AdjustQuantity(target, -1m);
+                e.Handled = true;
+                return;
+            }
+
+            if (!ScanSuggestions.IsOpen && e.Key == Key.Down)
+            {
+                MoveActiveRow(1);
+                e.Handled = true;
+                return;
+            }
+
+            if (!ScanSuggestions.IsOpen && e.Key == Key.Up)
+            {
+                MoveActiveRow(-1);
+                e.Handled = true;
+                return;
+            }
+        }
     }
 
     private void OnNavAdmin(object sender, RoutedEventArgs e)
@@ -601,7 +646,11 @@ public partial class PosCheckoutWindow : Window
 
         _stockNoticeDismissed = false;
         ShowStockNotice();
-        _displayState.ShowStandby();
+        // 仅在购物车清空时切回待机轮播，避免购物过程中修改数量导致客显闪烁跳回轮播
+        if (_cart.Count == 0)
+        {
+            _displayState.ShowStandby();
+        }
     }
 
     private void ShowStockNotice()
