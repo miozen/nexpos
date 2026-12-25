@@ -30,6 +30,14 @@ public partial class QuickRestockDialog : Window
     {
         InitializeComponent();
         _inventory = inventory;
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                DialogResult = false;
+            }
+        };
 
         if (fixedGoodsId is > 0)
         {

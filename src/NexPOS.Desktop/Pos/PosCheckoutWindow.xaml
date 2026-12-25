@@ -72,6 +72,41 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- 数量步进 RepeatButton（支持按住左键快速增减，外观与 OutlineButton 统一） -->
+        <Style x:Key="QtyRepeatButton" TargetType="RepeatButton">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderLightBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Delay" Value="350" />
+            <Setter Property="Interval" Value="65" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#F1F5FF" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BrandPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#E0E7FF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
     <Grid>
         <Grid.RowDefinitions>
@@ -177,7 +212,7 @@
 
         <!-- ===== 中部：全宽购物车表格（旧版 CartTable） ===== -->
         <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1"
-                CornerRadius="6" Margin="10,8,10,6" Padding="0">
+                CornerRadius="6" Margin="10,8,10,6" Padding="0" PreviewMouseDown="OnCartAreaPreviewMouseDown">
             <DataGrid x:Name="CartGrid" AutoGenerateColumns="False" IsReadOnly="False"
                       SelectionMode="Single" SelectionUnit="FullRow"
                       HeadersVisibility="Column" GridLinesVisibility="Horizontal"
@@ -218,14 +253,12 @@
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Button Content="-" Style="{StaticResource OutlineButton}" Width="26" Height="28" Padding="0"
-                                            FontWeight="Bold" Click="OnQtyMinusClick" />
+                                    <RepeatButton Content="-" Style="{StaticResource QtyRepeatButton}" Click="OnQtyMinusClick" />
                                     <TextBox Text="{Binding Quantity, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=0}"
                                              Style="{StaticResource AppTextBox}"
                                              Width="58" Height="28" Margin="3,0" HorizontalContentAlignment="Center" FontWeight="SemiBold"
                                              TextChanged="OnQtyTextChanged" LostFocus="OnQtyLostFocus" KeyDown="OnQtyKeyDown" />
-                                    <Button Content="+" Style="{StaticResource OutlineButton}" Width="26" Height="28" Padding="0"
-                                            FontWeight="Bold" Click="OnQtyPlusClick" />
+                                    <RepeatButton Content="+" Style="{StaticResource QtyRepeatButton}" Click="OnQtyPlusClick" />
                                 </StackPanel>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
@@ -357,7 +390,7 @@
                                                  BorderThickness="0" Background="Transparent"
                                                  Padding="2,0,10,0" VerticalContentAlignment="Center"
                                                  ToolTip="扫码 / 输入商品名称 / 空格收款 / 加减数量"
-                                                 TextChanged="OnScanTextChanged" KeyDown="OnScanKeyDown" />
+                                                 TextChanged="OnScanTextChanged" PreviewKeyDown="OnScanKeyDown" />
                                         <TextBlock Grid.Column="1" Text="扫码 / 空格收款 / 加减数量"
                                                    Foreground="#94A3B8" FontSize="14" VerticalAlignment="Center"
                                                    Margin="4,0,0,0" IsHitTestVisible="False">
@@ -374,14 +407,64 @@
                                         </TextBlock>
                                     </Grid>
                                 </Border>
-                                <Popup x:Name="ScanSuggestions" Placement="Top"
+                                <Popup x:Name="ScanSuggestions" Placement="Top" VerticalOffset="-6"
                                        PlacementTarget="{Binding ElementName=ScanBox}"
-                                       StaysOpen="True" AllowsTransparency="True" MaxHeight="220">
-                                    <Border Background="White" BorderBrush="#CBD5E1" BorderThickness="1"
-                                            CornerRadius="6" Padding="2">
-                                        <ListBox x:Name="SuggestionList" MaxHeight="214" BorderThickness="0"
-                                                 DisplayMemberPath="DisplayName" FontSize="13"
-                                                 MouseDoubleClick="OnSuggestionDoubleClick" />
+                                       StaysOpen="True" AllowsTransparency="True" MaxHeight="310">
+                                    <Border Width="540" Background="White" BorderBrush="#CBD5E1" BorderThickness="1"
+                                            CornerRadius="8" Padding="6" Margin="0,0,8,8">
+                                        <Border.Effect>
+                                            <DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.16" Color="#0F172A" />
+                                        </Border.Effect>
+                                        <ListBox x:Name="SuggestionList" MaxHeight="290" BorderThickness="0"
+                                                 Background="Transparent" HorizontalContentAlignment="Stretch"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                 PreviewMouseLeftButtonUp="OnSuggestionClick"
+                                                 MouseDoubleClick="OnSuggestionDoubleClick">
+                                            <ListBox.ItemContainerStyle>
+                                                <Style TargetType="ListBoxItem">
+                                                    <Setter Property="Padding" Value="10,7" />
+                                                    <Setter Property="Cursor" Value="Hand" />
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="ListBoxItem">
+                                                                <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                                    <ContentPresenter />
+                                                                </Border>
+                                                                <ControlTemplate.Triggers>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter TargetName="Bd" Property="Background" Value="#F1F5FF" />
+                                                                    </Trigger>
+                                                                    <Trigger Property="IsSelected" Value="True">
+                                                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource NavSelectedBrush}" />
+                                                                    </Trigger>
+                                                                </ControlTemplate.Triggers>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Style>
+                                            </ListBox.ItemContainerStyle>
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel LastChildFill="True">
+                                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                                            <TextBlock Text="{Binding PriceText}" Foreground="#EF4444" FontWeight="Bold" FontSize="13.5"
+                                                                       VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                            <Border CornerRadius="4" Width="66" Padding="4,2" BorderThickness="1"
+                                                                    Background="{Binding StockBadgeBg}" BorderBrush="{Binding StockBadgeBorder}">
+                                                                <TextBlock Text="{Binding StockBadgeText}" Foreground="{Binding StockBadgeFg}"
+                                                                           FontSize="11.5" FontWeight="Bold" HorizontalAlignment="Center" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Name}" Foreground="#1E293B" FontWeight="Bold" FontSize="13.5"
+                                                                       TextTrimming="CharacterEllipsis" MaxWidth="260" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding BarcodeBracket}" Foreground="#94A3B8" FontSize="12"
+                                                                       Margin="6,0,0,0" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
                                     </Border>
                                 </Popup>
                             </Grid>

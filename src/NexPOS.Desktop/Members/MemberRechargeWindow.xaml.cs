@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using NexPOS.Application.Members;
 using NexPOS.Application.System;
 using NexPOS.Domain.Members;
@@ -28,6 +29,7 @@ public partial class MemberRechargeWindow : Window
         int voucherCount)
     {
         InitializeComponent();
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; DialogResult = false; } };
         _assetService = assetService;
         _session = session;
         _memberId = memberId;

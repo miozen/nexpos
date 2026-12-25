@@ -86,15 +86,27 @@ public sealed class SystemDictService
     /// <summary>供收银台/财务分析读取有效字典键值映射（免改源码即时生效）。</summary>
     public async Task<Dictionary<string, string>> GetActiveMapAsync(string dictName, CancellationToken ct = default)
     {
+        var ordered = await GetActiveOrderedAsync(dictName, ct);
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (code, name) in ordered)
+        {
+            map[code] = name;
+        }
+        return map;
+    }
+
+    /// <summary>按后台字典 Sort / Id 顺序返回启用项列表（保证前台收银渠道标签顺序与后台完全一致）。</summary>
+    public async Task<List<(string Code, string Name)>> GetActiveOrderedAsync(string dictName, CancellationToken ct = default)
+    {
         await EnsureSeededAsync(ct);
         await using var session = await _sessionFactory.CreateSessionAsync(ct);
         var items = await session.ListSysDictDetailsAsync(dictName, ct);
-        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var item in items.Where(x => !x.Hidden))
-        {
-            map[item.Value] = item.CnDesc;
-        }
-        return map;
+        return items
+            .Where(x => !x.Hidden)
+            .OrderBy(x => x.Sort)
+            .ThenBy(x => x.Id)
+            .Select(x => (x.Value, x.CnDesc))
+            .ToList();
     }
 
     public Task<long> UpsertDictAsync(UpsertSysDictRequest request, CancellationToken ct = default)

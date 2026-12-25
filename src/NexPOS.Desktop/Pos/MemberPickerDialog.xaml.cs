@@ -31,6 +31,14 @@ public partial class MemberPickerDialog : Window
         _searchTimer.Tick += OnSearchTimerTick;
         Loaded += (_, _) => SearchBox.Focus();
         Closed += (_, _) => _searchTimer.Stop();
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                DialogResult = false;
+            }
+        };
     }
 
     private void OnSearchTextChanged(object sender, TextChangedEventArgs e)

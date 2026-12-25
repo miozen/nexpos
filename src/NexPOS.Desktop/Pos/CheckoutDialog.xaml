@@ -8,7 +8,36 @@
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         Background="{StaticResource AdminBackgroundBrush}"
+        FontFamily="{StaticResource DefaultFont}"
         PreviewKeyDown="OnWindowPreviewKeyDown">
+    <Window.Resources>
+        <Style x:Key="PayTagChipButton" TargetType="Button">
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
@@ -76,10 +105,20 @@
                 <!-- 满减券与升级计划卡 -->
                 <Border Style="{StaticResource SurfaceCard}" Padding="14,12">
                     <StackPanel>
-                        <DockPanel Margin="0,0,0,8" LastChildFill="False">
+                        <DockPanel Margin="0,0,0,6" LastChildFill="False">
                             <TextBlock DockPanel.Dock="Left" Text="满减券" FontSize="13" FontWeight="Bold" Foreground="#EA580C" VerticalAlignment="Center" Margin="0,0,8,0" />
                             <ComboBox x:Name="VoucherCombo" DockPanel.Dock="Right" Style="{StaticResource AppComboBox}" Width="210"
                                       DisplayMemberPath="Display" SelectionChanged="OnVoucherSelectionChanged" />
+                        </DockPanel>
+                        <DockPanel x:Name="VoucherCountPanel" Margin="0,0,0,6" LastChildFill="False" Visibility="Collapsed">
+                            <TextBlock x:Name="VoucherMaxText" DockPanel.Dock="Left" Text="最多可用 1 张" FontSize="11" FontWeight="SemiBold"
+                                       Foreground="{StaticResource SuccessBrush}" VerticalAlignment="Center" />
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="使用：" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                <Button Content="-" Style="{StaticResource OutlineButton}" Width="24" Height="24" Padding="0" Click="OnVoucherCountMinus" />
+                                <TextBlock x:Name="VoucherUseCountText" Text="1" Width="28" TextAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" FontSize="12" />
+                                <Button Content="+" Style="{StaticResource OutlineButton}" Width="24" Height="24" Padding="0" Click="OnVoucherCountPlus" />
+                            </StackPanel>
                         </DockPanel>
                         <TextBlock x:Name="ParticipatingText" Text="当前符合活动金额：¥0.00" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"
                                    HorizontalAlignment="Right" Margin="0,0,0,10" />
@@ -176,6 +215,8 @@
                         <CheckBox x:Name="WaiveCouponCheck" DockPanel.Dock="Right" Content="免收本单会员券（店铺让利）" FontSize="12"
                                   VerticalAlignment="Center" Checked="OnWaiveCouponChanged" Unchecked="OnWaiveCouponChanged" />
                     </DockPanel>
+                    <TextBlock x:Name="CouponInsufficientText" Text="" FontSize="11" FontWeight="Bold"
+                               Foreground="{StaticResource DangerBrush}" HorizontalAlignment="Right" Margin="0,4,0,0" Visibility="Collapsed" />
                 </StackPanel>
             </Border>
         </Grid>

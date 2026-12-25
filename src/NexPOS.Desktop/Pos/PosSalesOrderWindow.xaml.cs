@@ -31,6 +31,14 @@ public partial class PosSalesOrderWindow : Window
         _orderQuery = orderQuery;
         _orderRefund = orderRefund;
         _receiptPrint = receiptPrint;
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                Close();
+            }
+        };
         Loaded += async (_, _) => await LoadOrdersAsync();
     }
 

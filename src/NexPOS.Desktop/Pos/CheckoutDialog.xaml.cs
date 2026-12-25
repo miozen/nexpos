@@ -37,11 +37,12 @@ public sealed record CheckoutDialogContext(
 
 public partial class CheckoutDialog : Window
 {
-    private sealed record VoucherOption(string Display, int Count, VoucherRuleRequest? Rule, decimal DiscountAmount);
+    private sealed record VoucherOption(string Display, int MaxUsable, VoucherRuleRequest? Rule, decimal DiscountAmount);
 
     private readonly CheckoutDialogContext _ctx;
     private decimal _currentFinalPay;
     private string _selectedPayTag = "NONGXIN";
+    private int _usedVoucherCount;
     private bool _ready;
     private bool _suppressPaymentEvent;
 
@@ -94,7 +95,7 @@ public partial class CheckoutDialog : Window
             var maxUsable = Math.Min(c.OwnedCount, (int)Math.Floor(ctx.ParticipatingAmount / c.ThresholdAmount));
             if (maxUsable <= 0) continue;
             var label = $"{c.Name}（满{c.ThresholdAmount:0.##}减{c.DiscountAmount:0.##}，可用{c.OwnedCount}张）";
-            voucherOptions.Add(new VoucherOption(label, 1, new VoucherRuleRequest(c.ThresholdAmount, c.DiscountAmount), c.DiscountAmount));
+            voucherOptions.Add(new VoucherOption(label, maxUsable, new VoucherRuleRequest(c.ThresholdAmount, c.DiscountAmount), c.DiscountAmount));
         }
         VoucherCombo.ItemsSource = voucherOptions;
         VoucherCombo.SelectedIndex = 0;
@@ -124,17 +125,14 @@ public partial class CheckoutDialog : Window
     private void BuildPayTagButtons(IReadOnlyList<(string Code, string Name)> tags)
     {
         PayTagPanel.Children.Clear();
+        var chipStyle = (Style)FindResource("PayTagChipButton");
         foreach (var (code, name) in tags)
         {
             var btn = new Button
             {
                 Content = name,
                 Tag = code,
-                Height = 28,
-                Padding = new Thickness(10, 0, 10, 0),
-                Margin = new Thickness(0, 0, 6, 4),
-                FontSize = 12,
-                Cursor = Cursors.Hand
+                Style = chipStyle
             };
             btn.Click += OnPayTagClick;
             PayTagPanel.Children.Add(btn);
@@ -175,7 +173,7 @@ public partial class CheckoutDialog : Window
         if (!_ready) return;
 
         var voucherOpt = VoucherCombo.SelectedItem as VoucherOption;
-        var voucherDeduct = voucherOpt?.DiscountAmount ?? 0m;
+        var voucherDeduct = voucherOpt is { MaxUsable: > 0 } ? PosMath.RoundHalfUp(voucherOpt.DiscountAmount * _usedVoucherCount) : 0m;
         var manualDeduct = ParseAmount(ManualDeductBox.Text);
         var waiveCoupon = WaiveCouponCheck.IsChecked == true;
 
@@ -188,12 +186,19 @@ public partial class CheckoutDialog : Window
         {
             CouponDeductHintText.Visibility = Visibility.Visible;
             CouponDeductHintText.Text = waiveCoupon
-                ? $"（店铺免收会员券：¥{_ctx.CouponDeduct:N2}）"
+                ? $"（免扣会员券：¥{_ctx.CouponDeduct:N2}）"
                 : $"（抵扣会员券：¥{_ctx.CouponDeduct:N2}）";
         }
         else
         {
             CouponDeductHintText.Visibility = Visibility.Collapsed;
+        }
+
+        var couponInsufficient = !waiveCoupon && _ctx.MemberId > 0 && _ctx.CouponDeduct > 0m && _ctx.MemberCoupon < _ctx.CouponDeduct;
+        CouponInsufficientText.Visibility = couponInsufficient ? Visibility.Visible : Visibility.Collapsed;
+        if (couponInsufficient)
+        {
+            CouponInsufficientText.Text = $"会员券余额不足以抵扣 ¥{_ctx.CouponDeduct:N2}，请先充值或勾选免收会员券";
         }
 
         if (autoFillAggregate)
@@ -218,6 +223,9 @@ public partial class CheckoutDialog : Window
         var totalPaid = PosMath.RoundHalfUp(cash + bal + agg);
         TotalPaidText.Text = $"¥{totalPaid:N2}";
 
+        var waiveCoupon = WaiveCouponCheck.IsChecked == true;
+        var couponInsufficient = !waiveCoupon && _ctx.MemberId > 0 && _ctx.CouponDeduct > 0m && _ctx.MemberCoupon < _ctx.CouponDeduct;
+
         var diff = PosMath.RoundHalfUp(totalPaid - _currentFinalPay);
         if (diff < 0m)
         {
@@ -237,20 +245,49 @@ public partial class CheckoutDialog : Window
             {
                 ChangeOrDiffText.Text = $"现金找零：¥{diff:N2}";
                 ChangeOrDiffText.Foreground = (Brush)FindResource("SuccessBrush");
-                ConfirmButton.IsEnabled = true;
+                ConfirmButton.IsEnabled = !couponInsufficient;
             }
         }
         else
         {
             ChangeOrDiffText.Text = "金额已足额匹配";
             ChangeOrDiffText.Foreground = (Brush)FindResource("SuccessBrush");
-            ConfirmButton.IsEnabled = true;
+            ConfirmButton.IsEnabled = !couponInsufficient;
         }
     }
 
     private void OnVoucherSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_ready) RecalculateReceivable(autoFillAggregate: true);
+        if (!_ready) return;
+        if (VoucherCombo.SelectedItem is VoucherOption { MaxUsable: > 0 } opt)
+        {
+            _usedVoucherCount = opt.MaxUsable;
+            VoucherMaxText.Text = $"最多可用 {opt.MaxUsable} 张";
+            VoucherUseCountText.Text = _usedVoucherCount.ToString(CultureInfo.InvariantCulture);
+            VoucherCountPanel.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            _usedVoucherCount = 0;
+            VoucherCountPanel.Visibility = Visibility.Collapsed;
+        }
+        RecalculateReceivable(autoFillAggregate: true);
+    }
+
+    private void OnVoucherCountMinus(object sender, RoutedEventArgs e)
+    {
+        if (_usedVoucherCount <= 1) return;
+        _usedVoucherCount--;
+        VoucherUseCountText.Text = _usedVoucherCount.ToString(CultureInfo.InvariantCulture);
+        RecalculateReceivable(autoFillAggregate: true);
+    }
+
+    private void OnVoucherCountPlus(object sender, RoutedEventArgs e)
+    {
+        if (VoucherCombo.SelectedItem is not VoucherOption opt || _usedVoucherCount >= opt.MaxUsable) return;
+        _usedVoucherCount++;
+        VoucherUseCountText.Text = _usedVoucherCount.ToString(CultureInfo.InvariantCulture);
+        RecalculateReceivable(autoFillAggregate: true);
     }
 
     private void OnManualDeductChanged(object sender, TextChangedEventArgs e)
@@ -278,6 +315,32 @@ public partial class CheckoutDialog : Window
     private void OnPaymentBoxChanged(object sender, TextChangedEventArgs e)
     {
         if (!_ready || _suppressPaymentEvent) return;
+
+        // 1:1 复刻原版 CheckoutModal.handlePaymentChange：
+        // 修改现金或会员余额时，自动将剩余差额分配落到聚合扫码；余额超限时自动回弹为最大可用余额。
+        if (ReferenceEquals(sender, CashPayBox) || ReferenceEquals(sender, BalancePayBox))
+        {
+            _suppressPaymentEvent = true;
+            try
+            {
+                var cash = ParseAmount(CashPayBox.Text);
+                var bal = BalancePayBox.IsEnabled ? ParseAmount(BalancePayBox.Text) : 0m;
+                if (ReferenceEquals(sender, BalancePayBox) && bal > _ctx.MemberBalance)
+                {
+                    bal = _ctx.MemberBalance;
+                    BalancePayBox.Text = bal.ToString("0.00", CultureInfo.InvariantCulture);
+                    BalancePayBox.CaretIndex = BalancePayBox.Text.Length;
+                }
+
+                var remain = Math.Max(0m, PosMath.RoundHalfUp(_currentFinalPay - cash - bal));
+                AggregatePayBox.Text = remain.ToString("0.00", CultureInfo.InvariantCulture);
+            }
+            finally
+            {
+                _suppressPaymentEvent = false;
+            }
+        }
+
         UpdatePaymentSummary();
     }
 
@@ -336,7 +399,7 @@ public partial class CheckoutDialog : Window
             Payments = payments,
             ManualDeduct = manual,
             WaiveCoupon = WaiveCouponCheck.IsChecked == true,
-            VoucherCount = voucherOpt?.Count ?? 0,
+            VoucherCount = voucherOpt is { MaxUsable: > 0 } ? _usedVoucherCount : 0,
             VoucherRule = voucherOpt?.Rule,
             IncludeTargetPlan = IncludeTargetCheck.IsChecked == true
         };

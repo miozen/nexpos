@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using NexPOS.Application.Finance;
 using NexPOS.Application.Goods;
@@ -32,7 +34,20 @@ public partial class PosCheckoutWindow : Window
         string Barcode, string Name, decimal SalePrice, decimal Stock,
         bool IsCombo, bool IsDiscountParticipable)
     {
+        private static readonly Brush OkBg = new SolidColorBrush(Color.FromRgb(236, 253, 245));
+        private static readonly Brush OkBorder = new SolidColorBrush(Color.FromRgb(167, 243, 208));
+        private static readonly Brush OkFg = new SolidColorBrush(Color.FromRgb(5, 150, 105));
+        private static readonly Brush ZeroBg = new SolidColorBrush(Color.FromRgb(254, 242, 242));
+        private static readonly Brush ZeroBorder = new SolidColorBrush(Color.FromRgb(254, 202, 202));
+        private static readonly Brush ZeroFg = new SolidColorBrush(Color.FromRgb(220, 38, 38));
+
         public string DisplayName => $"{Name}  ({Barcode})  ¥{SalePrice:N2}  存: {Stock:N0}";
+        public string BarcodeBracket => $"({Barcode})";
+        public string PriceText => $"¥{SalePrice:N2}";
+        public string StockBadgeText => $"存: {Stock:0}";
+        public Brush StockBadgeBg => Stock <= 0m ? ZeroBg : OkBg;
+        public Brush StockBadgeBorder => Stock <= 0m ? ZeroBorder : OkBorder;
+        public Brush StockBadgeFg => Stock <= 0m ? ZeroFg : OkFg;
     }
 
     private sealed record BoundMember(
@@ -202,9 +217,11 @@ public partial class PosCheckoutWindow : Window
                 Height = 680,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Owner = this,
-                Background = (System.Windows.Media.Brush)FindResource("AdminBackgroundBrush"),
+                Background = (Brush)FindResource("AdminBackgroundBrush"),
+                FontFamily = (FontFamily)FindResource("DefaultFont"),
                 Content = new ShiftHandoverPage(_financeService, _currentUser, _receiptPrint) { Margin = new Thickness(12) }
             };
+            host.PreviewKeyDown += (_, ke) => { if (ke.Key == Key.Escape) { ke.Handled = true; host.Close(); } };
             host.ShowDialog();
         }
         finally
@@ -293,9 +310,11 @@ public partial class PosCheckoutWindow : Window
                 Height = 680,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Owner = this,
-                Background = (System.Windows.Media.Brush)FindResource("AdminBackgroundBrush"),
+                Background = (Brush)FindResource("AdminBackgroundBrush"),
+                FontFamily = (FontFamily)FindResource("DefaultFont"),
                 Content = page
             };
+            host.PreviewKeyDown += (_, ke) => { if (ke.Key == Key.Escape) { ke.Handled = true; host.Close(); } };
             host.ShowDialog();
         }
         finally
@@ -311,12 +330,25 @@ public partial class PosCheckoutWindow : Window
         _isModalOrAdminOpen = true;
         try
         {
-            var dlg = new QuickRestockDialog(_inventoryService) { Owner = this };
-            if (dlg.ShowDialog() == true)
+            // 顶部「极速补货」联动后台完整多品采购入库页（InventoryDocPage），退出后实时刷新前台库存
+            var page = new InventoryDocPage(InventoryDocMode.Inbound, _inventoryService, _currentUser)
             {
-                await RefreshAfterRestockAsync();
-                FeedbackBar.Show(FeedbackLevel.Success, "极速补货入库成功，前台商品库存已实时刷新。");
-            }
+                Margin = new Thickness(12)
+            };
+            var host = new Window
+            {
+                Title = "极速采购入库",
+                Width = 1100,
+                Height = 700,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = this,
+                Background = (Brush)FindResource("AdminBackgroundBrush"),
+                FontFamily = (FontFamily)FindResource("DefaultFont"),
+                Content = page
+            };
+            host.PreviewKeyDown += (_, ke) => { if (ke.Key == Key.Escape) { ke.Handled = true; host.Close(); } };
+            host.ShowDialog();
+            await RefreshAfterRestockAsync();
         }
         finally
         {
@@ -385,9 +417,39 @@ public partial class PosCheckoutWindow : Window
         catch { }
     }
 
+    private void OnCartAreaPreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        // 点击购物车空白或非输入区时，主动释放数量框焦点并交还给扫码框
+        if (e.OriginalSource is DependencyObject dep)
+        {
+            var cur = dep;
+            while (cur is not null)
+            {
+                if (cur is TextBox or ButtonBase)
+                {
+                    return;
+                }
+                cur = VisualTreeHelper.GetParent(cur);
+            }
+        }
+
+        if (Keyboard.FocusedElement is TextBox tb && tb.DataContext is CartRow row)
+        {
+            if (decimal.TryParse(tb.Text.Trim(), out var parsed) && parsed >= 1m)
+            {
+                row.Quantity = Math.Min(9999m, Math.Floor(parsed));
+                RefreshCart();
+                ScheduleTrial();
+            }
+        }
+
+        Keyboard.ClearFocus();
+        RestoreScanFocus();
+    }
+
     private void OnQtyMinusClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { DataContext: CartRow row }) return;
+        if (sender is not FrameworkElement { DataContext: CartRow row }) return;
         if (row.Quantity > 1m)
         {
             row.Quantity -= 1m;
@@ -399,7 +461,7 @@ public partial class PosCheckoutWindow : Window
 
     private void OnQtyPlusClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { DataContext: CartRow row }) return;
+        if (sender is not FrameworkElement { DataContext: CartRow row }) return;
         row.Quantity = Math.Min(9999m, row.Quantity + 1m);
         RefreshCart();
         ScheduleTrial();
@@ -408,19 +470,23 @@ public partial class PosCheckoutWindow : Window
 
     private void OnPosWindowPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Space || _isModalOrAdminOpen || _isCheckoutInProgress || _cart.Count == 0)
+        if (e.Key != Key.Space || _isModalOrAdminOpen || _isCheckoutInProgress)
         {
             return;
         }
 
-        // 在非扫码框的文本编辑控件（如数量框）内不误触空格收款；
-        // 在扫码框内若扫码框为空，则按空格直接唤起混合收银工作站！
-        if (Keyboard.FocusedElement is TextBox tb)
+        // 若扫码框正在输入带空格的关键字则不抢占；其余任意位置（含数量框、空白处、按钮）按空格均直接进入收款
+        if (ReferenceEquals(Keyboard.FocusedElement, ScanBox) && !string.IsNullOrWhiteSpace(ScanBox.Text))
         {
-            if (!ReferenceEquals(tb, ScanBox) || !string.IsNullOrWhiteSpace(ScanBox.Text))
-            {
-                return;
-            }
+            return;
+        }
+
+        if (_cart.Count == 0)
+        {
+            e.Handled = true;
+            FeedbackBar.Show(FeedbackLevel.Warning, "购物车为空，请先扫码添加商品。");
+            RestoreScanFocus();
+            return;
         }
 
         e.Handled = true;
@@ -790,6 +856,7 @@ public partial class PosCheckoutWindow : Window
         if (e.Key == Key.Down && ScanSuggestions.IsOpen && _suggestions.Count > 0)
         {
             SuggestionList.SelectedIndex = Math.Min(SuggestionList.SelectedIndex + 1, _suggestions.Count - 1);
+            if (SuggestionList.SelectedItem is not null) SuggestionList.ScrollIntoView(SuggestionList.SelectedItem);
             e.Handled = true;
             return;
         }
@@ -797,6 +864,7 @@ public partial class PosCheckoutWindow : Window
         if (e.Key == Key.Up && ScanSuggestions.IsOpen && _suggestions.Count > 0)
         {
             SuggestionList.SelectedIndex = Math.Max(SuggestionList.SelectedIndex - 1, 0);
+            if (SuggestionList.SelectedItem is not null) SuggestionList.ScrollIntoView(SuggestionList.SelectedItem);
             e.Handled = true;
             return;
         }
@@ -893,12 +961,23 @@ public partial class PosCheckoutWindow : Window
         }
     }
 
+    private void OnSuggestionClick(object sender, MouseButtonEventArgs e)
+    {
+        if (SuggestionList.SelectedItem is GoodsListItem item)
+        {
+            AddToCart(item);
+            ScanSuggestions.IsOpen = false;
+            RestoreScanFocus();
+        }
+    }
+
     private void OnSuggestionDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (SuggestionList.SelectedItem is GoodsListItem item)
         {
             AddToCart(item);
             ScanSuggestions.IsOpen = false;
+            RestoreScanFocus();
         }
     }
 
@@ -1030,8 +1109,8 @@ public partial class PosCheckoutWindow : Window
             ? $"满减总额: ¥{trial.ParticipatingAmount:N2}"
             : string.Empty;
 
-        var saved = trial.TotalPrivilegeAmount + trial.ActualCouponDeduct + trial.ManualDeduct;
-        CouponText.Text = $"已省/券扣: ¥{saved:N2}";
+        // 1:1 复刻原版 BottomConsole.vue：此处仅展示本单实际要抵扣的会员券总额（会员券属于会员资产）
+        CouponText.Text = $"已省/券扣: ¥{trial.ActualCouponDeduct:N2}";
 
         // 实时推送结构化商品卡片与脱敏会员名至客显副屏状态机
         _displayState.MaskedMemberName = PosDisplayState.MaskMemberName(_member?.Name);
@@ -1110,8 +1189,7 @@ public partial class PosCheckoutWindow : Window
             {
                 try
                 {
-                    var map = await _dictService.GetActiveMapAsync(SystemDictService.DictPaySubTag);
-                    payTags = map.Select(kv => (kv.Key, kv.Value)).ToList();
+                    payTags = await _dictService.GetActiveOrderedAsync(SystemDictService.DictPaySubTag);
                 }
                 catch { }
             }

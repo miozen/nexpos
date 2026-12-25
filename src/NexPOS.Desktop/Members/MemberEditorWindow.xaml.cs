@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Input;
 using NexPOS.Application.Members;
 
 namespace NexPOS.Desktop.Members;
@@ -15,6 +16,7 @@ public partial class MemberEditorWindow : Window
     public MemberEditorWindow(MemberView? member, MemberCatalogView catalog)
     {
         InitializeComponent();
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; DialogResult = false; } };
         _member = member;
         _catalog = catalog;
         Title = member is null ? "新增会员" : $"编辑会员：{member.Name}";
