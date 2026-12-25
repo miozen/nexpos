@@ -1,7 +1,7 @@
 <Window x:Class="NexPOS.Desktop.Pos.QuickRestockDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="极速补货入库"
+        Title="极速补货入库" Icon="{DynamicResource NexPosWindowIcon}"
         Width="440"
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"

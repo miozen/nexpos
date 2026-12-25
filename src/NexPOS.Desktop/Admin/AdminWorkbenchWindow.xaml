@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:admin="clr-namespace:NexPOS.Desktop.Admin"
         Title="NexPOS — 后台管理工作台"
+        Icon="{DynamicResource NexPosWindowIcon}"
         Width="1366"
         Height="768"
         MinWidth="1120"
@@ -72,10 +73,11 @@
                 <!-- 品牌区 -->
                 <Border BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,0,0,1" Padding="14,0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border Width="28" Height="28" CornerRadius="6" Background="{StaticResource BrandGradientBrush}" Margin="0,0,10,0">
-                            <TextBlock Text="N" Foreground="White" FontWeight="Bold" FontSize="15"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
+                        <Image Source="{DynamicResource NexPosBrandIcon}"
+                               Width="30" Height="30"
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               VerticalAlignment="Center"
+                               Margin="0,0,10,0" />
                         <StackPanel x:Name="BrandTextPanel" VerticalAlignment="Center">
                             <TextBlock Text="NexPOS" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" />
                             <TextBlock Text="后台管理工作台" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />

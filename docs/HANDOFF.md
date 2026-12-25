@@ -2,11 +2,37 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2026-12-25（R3.5 前台 POS 收银台 1:1 终极收口完成，192/192 测试全绿，`win-x64` 发布与 30 页实机截图冒烟通过，等待用户人工验收）
-**当前阶段**：`R3_5_READY_FOR_USER_ACCEPTANCE` — R0~R3.4、R3.6~R3.9 已验收并同步 `origin/dev`；**R3.5（8 项 1:1 收口）** 已本地提交在 `dev`（暂不推送，待人工验收）
-**当前分支与提交**：`dev`（本地领先 `origin/dev` 2 个提交：R3.5 对比契约 + R3.5 完整实现与报告）；历史基线标签 `baseline/wanxiang-pos-pre-rename` 仍保留在 `81d2797`
-**代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **192/192 通过**（Domain 72 / Desktop 58 / Integration 62，`Category!=RealBackup`）；实机截图冒烟 `ExitCode=0`（30 张截图，`LoginToPosMs=480ms`）；最新迁移 `20261224112000_R39DictPermissionAndDisplayFull`；统一发布程序 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-publish\NexPOS.exe`，持久复用 UAT 数据目录 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-uat`（账号 `admin`/`123`）；旧版只读参考仓 `D:\20_Projects\money-pos`
-**下一步**：等待用户按 `docs/R3_5_POS_CHECKOUT_REPORT.md` 完成 R3.5 人工验收；验收确认后推送 `dev` 至 `origin/dev` 并启动 **R3.10（云端只读同步）**。
+**快照时间**：2026-12-25（R3.5 前台收银台多轮修复 + NexPOS A2-3 家族化品牌统一已在本地完成并通过 192/192 测试；已核对 `V1.0.14` 源码发现会员权益与混合收银台升级计划 1:1 缺口，待确认补齐方案）
+**当前阶段**：`R3_5_BRANDING_READY_AND_BENEFIT_GAP_AUDITED` — R0~R3.4、R3.6~R3.9 已验收并同步 `origin/dev`；R3.5 前台与 A2-3 家族化品牌改造待收口，**会员权益与升级计划 1:1 缺口待用户选定补齐方案（选项 1 一次全补 / 选项 2 分两阶段）后实施**
+**当前分支与提交**：
+- 分支：`dev`（已将 R3.5 前台修复、NexPOS A2-3 家族化品牌统一、4 项 POS 细节修复及本接力文档全部提交并推送至 `origin/dev`，接力电脑直接 `git pull` 即可无缝接续）。
+**权威旧版只读参考仓（强制核验要求）**：
+- **必须以 `万象收银 V1.0.14` 源码作为 1:1 迁移对照基线**（本机路径：`D:\20_Projects\nexpos\money-pos`，严格只读，内含 `CheckoutModal.vue` 升级计划预览区块、`MemberBenefitWorkspace.vue`、`QuantityBenefitPanel.vue`、`AmountBenefitPanel.vue`、`TargetBenefitPanel.vue`、`BenefitOperationHistory.vue`、`BenefitPaymentEditor.vue` 及对应 Java 后端；`D:\20_Projects\money-pos` 为较旧版本，不得作为对照基线）。
+- **接力前置强制检查**：接力电脑开工前，必须先核验本地只读参考仓确为 **`V1.0.14`** 源码（至少确认存在上述 `MemberBenefitWorkspace.vue` / `BenefitOperationHistory.vue` 与 `CheckoutModal.vue` 中的 `targetPlanOptions`）；**若接力电脑上的参考源码不是 `V1.0.14` 版本，必须第一时间提前向用户指出并暂停编码，不得使用旧版源码猜测或替代实现**。
+**代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **192/192 通过**（Domain 72 / Desktop 58 / Integration 62，`Category!=RealBackup`）；最新迁移 `20261224112000_R39DictPermissionAndDisplayFull`；全局契约已更新至 `D-037`；统一发布程序 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-publish\NexPOS.exe`，持久复用 UAT 数据目录 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-uat`（账号 `admin`/`123`）。
+
+### 本轮核查确认的遗留缺陷与 1:1 缺口清单（对照 `V1.0.14` 源码，待接力实施）
+
+1. **混合收银台「会员升级计划（`TARGET`）」全链路未打通（P0）**：
+   - `CheckoutDialog` 当前仅有静态提示与空转勾选框，未加载会员进行中且与购物车同品牌的升级计划，未按 `max(0, subTotalMember - actualSubTotalCoupon)` 逐条计算并展示 `[☑] 计入 {目标名} 本单计入￥X`；
+   - `CheckoutDialogResult.IncludeTargetPlan` 未传入 `PosCashierService.CheckoutAsync`，结账同事务未累加计划进度与写贡献流水，也未做达标自动晋升与「等级只升不降」守卫；
+   - `OrderRefundService` 在整单/部分退款时未对计入过升级计划的订单写入 `REFUND_REVIEW_REQUIRED` 复核审计（不自动降级）。
+2. **三类权益「办理流水 + 关联单据直查」完全缺失（P0，用户重点强调）**：
+   - 原版 `BenefitOperationHistory.vue` 在三种权益专板底部均展示办理流水（10/20 条切换），且点击关联单据号可直接打开：**`ORDER`（订单详情弹窗）**、**`QUANTITY_PICKUP` / `AMOUNT_PICKUP`（会员提货单详情）**、**`AMOUNT_RECEIPT` / `TARGET_RECEIPT`（会员权益凭证详情含支付方式与字典渠道）**；当前新版前后台均缺失。
+3. **前后台统一权益工作区与前台权限缺陷（P0）**：
+   - 原版前后台共用 `MemberBenefitWorkspace.vue`（顶部选会员不干扰 POS 销售会员 → 三张大卡片入口：商品寄存 / 品牌权益包 / 会员升级计划 → 各专板自带办理流水）；
+   - 当前新版 `MemberBenefitPage` 仍硬编码 `BeginAdminScope()` / `HasAdminPermission()`，从前台顶部「权益办理」打开时收银员会话会被禁用。
+4. **商品寄存（`QUANTITY`）1:1 业务简化（P1）**：
+   - 原版 `QuantityBenefitPanel.vue` 支持独立多商品清单 + 统一计价试算 + 整单优惠 + 组合支付，**确认收入但不扣减实体库存**并生成正式订单（可打小票、流水点单号直查订单）；提货支持一单多品填写数量 → 预览提货 → 原子出库并打提货单。
+5. **品牌权益包（`AMOUNT`）1:1 业务简化（P1）**：
+   - 原版 `AmountBenefitPanel.vue` 购买支持组合支付与权益凭证；使用权益余额支持选包 + 扫码/搜索同品牌多品 → 金额预览（商品金额/权益抵扣/补差/余额后）→ 有补差走组合支付确认提货。
+6. **会员升级计划（`TARGET`）规则补齐（P1）**：
+   - 原版 `TargetBenefitPanel.vue` 建立计划支持「初始进度（`initialProgress`）」；取消计划增加守卫「仅无后续销售/补差/豁免流水的进行中计划可取消」且必填取消原因。
+
+**接力下一步**：
+1. 先向用户确认：按 **选项 1（一次性完成上述全部 1～6 项 1:1 补齐）** 还是 **选项 2（先做 1～3 项，再做 4～6 项）**；
+2. 确认后对照 `D:\20_Projects\nexpos\money-pos` 源码完成实施、测试与发布；
+3. 待用户最终验收 R3.5 + 家族化品牌 + 会员权益 1:1 补齐通过后，统一提交并推送 `dev` 至 `origin/dev`，再启动 **R3.10（云端只读同步）**。
 
 ---
 

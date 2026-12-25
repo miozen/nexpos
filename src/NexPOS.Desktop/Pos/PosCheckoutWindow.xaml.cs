@@ -52,6 +52,7 @@ public partial class PosCheckoutWindow : Window
 
     private sealed record BoundMember(
         long Id, string Name, string Phone, string LevelDesc,
+        IReadOnlyList<string> LevelBadges,
         decimal Balance, decimal Coupon, int VoucherCount,
         Dictionary<string, string> BrandLevels);
 
@@ -139,6 +140,7 @@ public partial class PosCheckoutWindow : Window
         _suggestionTimer.Tick += OnSuggestionTimerTick;
 
         CartGrid.ItemsSource = _cart;
+        Activated += (_, _) => _isModalOrAdminOpen = false;
         Closed += OnWindowClosed;
         Loaded += async (_, _) =>
         {
@@ -265,48 +267,35 @@ public partial class PosCheckoutWindow : Window
     {
         if (_assetService is null) return;
 
-        // 若尚未绑定会员，直接弹出选人窗口（不弹警告条），选中后无缝进入充值弹窗
-        if (_member is null)
-        {
-            _isModalOrAdminOpen = true;
-            try
-            {
-                var picker = new MemberPickerDialog(_memberService) { Owner = this };
-                if (picker.ShowDialog() != true || picker.SelectedMember is not { } picked)
-                {
-                    return;
-                }
-
-                _member = new BoundMember(
-                    picked.Id, picked.Name, picked.Phone,
-                    picked.BrandLevelDesc.Count == 0
-                        ? "普通会员"
-                        : string.Join("、", picked.BrandLevelDesc.Select(x => $"{x.Key}:{x.Value}")),
-                    picked.Balance, picked.Coupon, picked.VoucherCount,
-                    new Dictionary<string, string>(picked.BrandLevels));
-                UpdateMemberPanel();
-                ScheduleTrial();
-            }
-            finally
-            {
-                _isModalOrAdminOpen = false;
-            }
-        }
-
+        // 顶部「会员充值」与左下角购物会员独立解耦：直接选择要充值的会员并打开充值弹窗，不改变当前购物的绑定会员
         _isModalOrAdminOpen = true;
         try
         {
+            var picker = new MemberPickerDialog(_memberService)
+            {
+                Owner = this,
+                Title = "选择充值会员"
+            };
+            if (picker.ShowDialog() != true || picker.SelectedMember is not { } picked)
+            {
+                return;
+            }
+
             var dlg = new MemberRechargeWindow(
                 _assetService, _currentUser,
-                _member.Id, _member.Name, _member.Phone,
-                _member.Balance, _member.Coupon, _member.VoucherCount)
+                picked.Id, picked.Name, picked.Phone,
+                picked.Balance, picked.Coupon, picked.VoucherCount)
             {
                 Owner = this
             };
             if (dlg.ShowDialog() == true)
             {
-                await RefreshBoundMemberByIdAsync(_member.Id);
-                FeedbackBar.Show(FeedbackLevel.Success, $"会员「{_member.Name}」资产已更新。");
+                // 仅当左下角恰好已绑定同一位会员时，顺带刷新其资产显示
+                if (_member is not null && _member.Id == picked.Id)
+                {
+                    await RefreshBoundMemberByIdAsync(_member.Id);
+                }
+                FeedbackBar.Show(FeedbackLevel.Success, $"会员「{picked.Name}」充值成功，资产已更新。");
             }
         }
         finally
@@ -427,11 +416,10 @@ public partial class PosCheckoutWindow : Window
             var list = await _memberService.ListMembersAsync(new MemberQuery(null, null, null, null, Page: 1, Size: 500));
             var m = list.Items.FirstOrDefault(x => x.Id == memberId);
             if (m is null) return;
-            var levelDesc = m.BrandLevelDesc.Count > 0
-                ? string.Join("、", m.BrandLevelDesc.Select(kv => $"{kv.Key}:{kv.Value}"))
-                : "普通会员";
+            var badges = m.BrandLevelDesc.Select(kv => $"{kv.Key} {kv.Value}").ToList();
+            var levelDesc = badges.Count > 0 ? string.Join("  ", badges) : "普通会员";
             _member = new BoundMember(
-                m.Id, m.Name, m.Phone ?? string.Empty, levelDesc,
+                m.Id, m.Name, m.Phone ?? string.Empty, levelDesc, badges,
                 m.Balance, m.Coupon, m.VoucherCount,
                 new Dictionary<string, string>(m.BrandLevels));
             UpdateMemberPanel();
@@ -493,7 +481,8 @@ public partial class PosCheckoutWindow : Window
 
     private void OnPosWindowPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (_isModalOrAdminOpen || _isCheckoutInProgress)
+        // 以窗口真实激活态为准，不再依赖非模态后台切换时易滞留的 _isModalOrAdminOpen 锁
+        if (!IsActive || _isCheckoutInProgress)
         {
             return;
         }
@@ -1063,11 +1052,11 @@ public partial class PosCheckoutWindow : Window
             var dialog = new MemberPickerDialog(_memberService) { Owner = this };
             if (dialog.ShowDialog() == true && dialog.SelectedMember is { } member)
             {
+                var badges = member.BrandLevelDesc.Select(x => $"{x.Key} {x.Value}").ToList();
                 _member = new BoundMember(
                     member.Id, member.Name, member.Phone,
-                    member.BrandLevelDesc.Count == 0
-                        ? "普通客"
-                        : string.Join("、", member.BrandLevelDesc.Select(x => $"{x.Key}:{x.Value}")),
+                    badges.Count == 0 ? "普通会员" : string.Join("  ", badges),
+                    badges,
                     member.Balance, member.Coupon, member.VoucherCount,
                     new Dictionary<string, string>(member.BrandLevels));
                 UpdateMemberPanel();
@@ -1108,7 +1097,18 @@ public partial class PosCheckoutWindow : Window
         MemberBoundPanel.Visibility = Visibility.Visible;
         BoundMemberNameText.Text = _member.Name;
         BoundMemberPhoneText.Text = _member.Phone;
-        BoundMemberLevelText.Text = _member.LevelDesc;
+        if (_member.LevelBadges.Count > 0)
+        {
+            BoundMemberLevelItems.ItemsSource = _member.LevelBadges;
+            BoundMemberLevelItems.Visibility = Visibility.Visible;
+            BoundMemberLevelEmptyText.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            BoundMemberLevelItems.ItemsSource = null;
+            BoundMemberLevelItems.Visibility = Visibility.Collapsed;
+            BoundMemberLevelEmptyText.Visibility = Visibility.Visible;
+        }
         BoundBalanceText.Text = $"¥{_member.Balance:N2}";
         BoundCouponText.Text = $"¥{_member.Coupon:N2}";
         BoundVoucherText.Text = $"{_member.VoucherCount} 张";
@@ -1454,7 +1454,11 @@ public partial class PosCheckoutWindow : Window
         _member = snapshot.MemberId > 0
             ? new BoundMember(
                 snapshot.MemberId, snapshot.MemberName, snapshot.MemberPhone,
-                snapshot.MemberLevelDesc, snapshot.MemberBalance, snapshot.MemberCoupon,
+                snapshot.MemberLevelDesc,
+                string.IsNullOrWhiteSpace(snapshot.MemberLevelDesc) || snapshot.MemberLevelDesc is "普通会员" or "普通客"
+                    ? []
+                    : snapshot.MemberLevelDesc.Split(["  ", "、"], StringSplitOptions.RemoveEmptyEntries),
+                snapshot.MemberBalance, snapshot.MemberCoupon,
                 snapshot.MemberVoucherCount, [])
             : null;
         UpdateMemberPanel();

@@ -2,13 +2,14 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="混合收银工作站"
+        Icon="{DynamicResource NexPosWindowIcon}"
         Width="860"
         SizeToContent="Height"
         MinHeight="500"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         Background="{StaticResource AdminBackgroundBrush}"
-        FontFamily="{StaticResource DefaultFont}"
+        FontFamily="{DynamicResource DefaultFont}"
         PreviewKeyDown="OnWindowPreviewKeyDown">
     <Window.Resources>
         <Style x:Key="PayTagChipButton" TargetType="Button">
@@ -31,6 +32,39 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 原版滑动开关按钮（用于「免收会员券」） -->
+        <Style x:Key="NebulaSwitchToggle" TargetType="ToggleButton">
+            <Setter Property="Width" Value="52" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Track" Background="#CBD5E1" CornerRadius="12" Padding="2">
+                            <Grid>
+                                <TextBlock x:Name="OffLabel" Text="否" Foreground="White" FontSize="11" FontWeight="Bold"
+                                           HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <TextBlock x:Name="OnLabel" Text="是" Foreground="White" FontSize="11" FontWeight="Bold"
+                                           HorizontalAlignment="Left" VerticalAlignment="Center" Margin="7,0,0,0" Visibility="Collapsed" />
+                                <Ellipse x:Name="Thumb" Width="20" Height="20" Fill="White" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="#059669" />
+                                <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right" />
+                                <Setter TargetName="OffLabel" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="OnLabel" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Track" Property="Opacity" Value="0.45" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -212,8 +246,8 @@
 
                     <DockPanel LastChildFill="False">
                         <TextBlock DockPanel.Dock="Left" Text="免收会员券：" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource SuccessBrush}" VerticalAlignment="Center" />
-                        <CheckBox x:Name="WaiveCouponCheck" DockPanel.Dock="Right" Content="免收本单会员券（店铺让利）" FontSize="12"
-                                  VerticalAlignment="Center" Checked="OnWaiveCouponChanged" Unchecked="OnWaiveCouponChanged" />
+                        <ToggleButton x:Name="WaiveCouponCheck" DockPanel.Dock="Right" Style="{StaticResource NebulaSwitchToggle}"
+                                      VerticalAlignment="Center" Checked="OnWaiveCouponChanged" Unchecked="OnWaiveCouponChanged" />
                     </DockPanel>
                     <TextBlock x:Name="CouponInsufficientText" Text="" FontSize="11" FontWeight="Bold"
                                Foreground="{StaticResource DangerBrush}" HorizontalAlignment="Right" Margin="0,4,0,0" Visibility="Collapsed" />

@@ -1,7 +1,7 @@
 <Window x:Class="NexPOS.Desktop.Pos.MemberPickerDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="绑定收银会员" Width="660" Height="480"
+        Title="绑定收银会员" Icon="{DynamicResource NexPosWindowIcon}" Width="660" Height="480"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         Background="{StaticResource AdminBackgroundBrush}"
         FontFamily="{StaticResource DefaultFont}">
@@ -86,7 +86,7 @@
                        VerticalAlignment="Center" />
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <Button Content="取消(Esc)" Style="{StaticResource OutlineButton}" Height="34" Padding="16,0" Margin="0,0,8,0" Click="OnCancel" />
-                <Button Content="确认绑定" Style="{StaticResource PrimaryButton}" Height="34" Padding="18,0" Click="OnConfirm" IsDefault="True" />
+                <Button Content="确认" Style="{StaticResource PrimaryButton}" Height="34" Padding="18,0" Click="OnConfirm" IsDefault="True" />
             </StackPanel>
         </DockPanel>
     </Grid>

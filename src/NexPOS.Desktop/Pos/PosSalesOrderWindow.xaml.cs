@@ -24,7 +24,7 @@ public partial class PosSalesOrderWindow : Window
     private readonly SystemDictService? _dictService;
     private Dictionary<string, string> _paySubTagMap = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> _payMethodMap = new(StringComparer.OrdinalIgnoreCase);
-    private Dictionary<long, string> _memberLevelCache = [];
+    private Dictionary<long, List<string>> _memberLevelCache = [];
     private List<OrderHeaderView> _allOrders = [];
     private OrderDetailView? _currentDetail;
     private int _rangeDays = 1;
@@ -68,25 +68,25 @@ public partial class PosSalesOrderWindow : Window
         catch { }
     }
 
-    private async Task<string> ResolveMemberLevelDescAsync(long memberId)
+    private async Task<List<string>> ResolveMemberLevelBadgesAsync(long memberId)
     {
-        if (memberId <= 0) return "普通散客";
+        if (memberId <= 0) return [];
         if (_memberLevelCache.TryGetValue(memberId, out var cached)) return cached;
-        if (_memberService is null) return "普通会员";
+        if (_memberService is null) return [];
         try
         {
             var res = await _memberService.ListMembersAsync(new MemberQuery(null, null, null, null, Page: 1, Size: 500));
             foreach (var m in res.Items)
             {
-                _memberLevelCache[m.Id] = m.BrandLevelDesc.Count > 0
-                    ? string.Join("、", m.BrandLevelDesc.Select(kv => $"{kv.Key}:{kv.Value}"))
-                    : "普通会员";
+                _memberLevelCache[m.Id] = m.BrandLevelDesc
+                    .Select(kv => $"{kv.Key} {kv.Value}")
+                    .ToList();
             }
-            return _memberLevelCache.TryGetValue(memberId, out var desc) ? desc : "普通会员";
+            return _memberLevelCache.TryGetValue(memberId, out var badges) ? badges : [];
         }
         catch
         {
-            return "普通会员";
+            return [];
         }
     }
 
@@ -171,12 +171,16 @@ public partial class PosSalesOrderWindow : Window
             var isGuest = h.MemberId <= 0 && (string.IsNullOrWhiteSpace(h.MemberName) || h.MemberName == "零售");
             if (isGuest)
             {
-                DetailMemberText.Text = "姓名：零售   |   电话：-   |   身份：普通散客";
+                DetailMemberText.Text = "姓名：零售   |   电话：-   |   身份：";
+                DetailMemberBadges.ItemsSource = new[] { MemberBadgeVm.Neutral("普通散客") };
             }
             else
             {
-                var levelDesc = await ResolveMemberLevelDescAsync(h.MemberId);
-                DetailMemberText.Text = $"姓名：{h.MemberName}   |   电话：{h.MemberPhone ?? "-"}   |   身份：{levelDesc}";
+                DetailMemberText.Text = $"姓名：{h.MemberName}   |   电话：{h.MemberPhone ?? "-"}   |   身份：";
+                var badges = await ResolveMemberLevelBadgesAsync(h.MemberId);
+                DetailMemberBadges.ItemsSource = badges.Count > 0
+                    ? badges.Select(MemberBadgeVm.Green).ToList()
+                    : [MemberBadgeVm.Neutral("普通会员")];
             }
 
             EqTotalText.Text = $"¥{h.TotalAmount:N2}";
@@ -317,6 +321,24 @@ public partial class PosSalesOrderWindow : Window
 
     private void OnSearchClick(object sender, RoutedEventArgs e) => ApplyFilterAndRender();
     private void OnSearchKeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) ApplyFilterAndRender(); }
+
+    private sealed class MemberBadgeVm(string text, Brush bg, Brush border, Brush fg)
+    {
+        private static readonly Brush GreenBg = new SolidColorBrush(Color.FromRgb(240, 253, 244));
+        private static readonly Brush GreenBorder = new SolidColorBrush(Color.FromRgb(187, 247, 208));
+        private static readonly Brush GreenFg = new SolidColorBrush(Color.FromRgb(21, 128, 61));
+        private static readonly Brush NeutralBg = new SolidColorBrush(Color.FromRgb(241, 245, 249));
+        private static readonly Brush NeutralBorder = new SolidColorBrush(Color.FromRgb(226, 232, 240));
+        private static readonly Brush NeutralFg = new SolidColorBrush(Color.FromRgb(71, 85, 105));
+
+        public string Text { get; } = text;
+        public Brush Background { get; } = bg;
+        public Brush BorderBrush { get; } = border;
+        public Brush Foreground { get; } = fg;
+
+        public static MemberBadgeVm Green(string text) => new(text, GreenBg, GreenBorder, GreenFg);
+        public static MemberBadgeVm Neutral(string text) => new(text, NeutralBg, NeutralBorder, NeutralFg);
+    }
 
     private sealed class OrderListItem(OrderHeaderView o)
     {

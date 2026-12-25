@@ -9,6 +9,7 @@
     <AssemblyName>NexPOS</AssemblyName>
     <Product>NexPOS</Product>
     <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
+    <ApplicationIcon>Assets\Brand\nexpos.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,6 +26,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Resource Include="Assets\Brand\nexpos.png" />
+    <Resource Include="Assets\Brand\nexpos.ico" />
     <None Update="appsettings.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

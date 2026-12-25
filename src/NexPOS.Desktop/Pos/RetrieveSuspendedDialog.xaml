@@ -1,7 +1,7 @@
 <Window x:Class="NexPOS.Desktop.Pos.RetrieveSuspendedDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="取回挂单" Width="520" Height="420"
+        Title="取回挂单" Icon="{DynamicResource NexPosWindowIcon}" Width="520" Height="420"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         Background="{StaticResource AdminBackgroundBrush}"
         FontFamily="{StaticResource DefaultFont}"

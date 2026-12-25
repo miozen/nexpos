@@ -11,6 +11,8 @@
             </ResourceDictionary.MergedDictionaries>
 
             <FontFamily x:Key="DefaultFont">Microsoft YaHei UI, Segoe UI</FontFamily>
+            <BitmapImage x:Key="NexPosBrandIcon" UriSource="pack://application:,,,/NexPOS;component/Assets/Brand/nexpos.png" />
+            <BitmapImage x:Key="NexPosWindowIcon" UriSource="pack://application:,,,/NexPOS;component/Assets/Brand/nexpos.ico" />
             <pos:DisplayModeToVisibilityConverter x:Key="DisplayModeToVisibility" />
 
             <!-- D-028 / UI-004：收银台顶部 HeaderBar 导航项统一星云蓝紫风格 -->

@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:NexPOS.Desktop.Controls"
         Title="销售单查询与审计中心"
+        Icon="{DynamicResource NexPosWindowIcon}"
         Width="1120"
         Height="700"
         MinWidth="960"
@@ -140,8 +141,27 @@
                             <!-- 会员信息卡 -->
                             <Border Background="#F8FAFF" BorderBrush="#DBEAFE" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,10">
                                 <StackPanel>
-                                    <TextBlock Text="会员信息" FontSize="12" FontWeight="Bold" Foreground="#2563EB" Margin="0,0,0,4" />
-                                    <TextBlock x:Name="DetailMemberText" Text="姓名：零售   |   电话：-   |   身份：散客" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" />
+                                    <TextBlock Text="会员信息" FontSize="12" FontWeight="Bold" Foreground="#2563EB" Margin="0,0,0,5" />
+                                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock x:Name="DetailMemberText" Text="姓名：零售   |   电话：-   |   身份：" FontSize="12.5"
+                                                   Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                        <ItemsControl x:Name="DetailMemberBadges" VerticalAlignment="Center">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{Binding Background}" BorderBrush="{Binding BorderBrush}"
+                                                            BorderThickness="1" CornerRadius="4" Padding="7,1" Margin="0,0,6,2">
+                                                        <TextBlock Text="{Binding Text}" Foreground="{Binding Foreground}"
+                                                                   FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </WrapPanel>
                                 </StackPanel>
                             </Border>
 
@@ -176,12 +196,10 @@
                                         <TextBlock Text="- 退款" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" />
                                         <TextBlock x:Name="EqRefundText" Text="¥0.00" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,3,0,0" />
                                     </StackPanel>
-                                    <Border Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="6" Padding="4,2">
-                                        <StackPanel HorizontalAlignment="Center">
-                                            <TextBlock Text="= 净收" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" HorizontalAlignment="Center" />
-                                            <TextBlock x:Name="EqNetText" Text="¥0.00" FontSize="14" FontWeight="Black" Foreground="{StaticResource SuccessBrush}" HorizontalAlignment="Center" Margin="0,2,0,0" />
-                                        </StackPanel>
-                                    </Border>
+                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <TextBlock Text="= 净收" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" HorizontalAlignment="Center" />
+                                        <TextBlock x:Name="EqNetText" Text="¥0.00" FontSize="13.5" FontWeight="Black" Foreground="{StaticResource SuccessBrush}" HorizontalAlignment="Center" Margin="0,3,0,0" />
+                                    </StackPanel>
                                 </UniformGrid>
                             </Border>
 

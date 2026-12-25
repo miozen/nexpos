@@ -21,7 +21,7 @@ public partial class MemberPickerDialog : Window
         public string Phone => string.IsNullOrWhiteSpace(Member.Phone) ? "无手机号" : Member.Phone;
         public string LevelDesc => Member.BrandLevelDesc.Count == 0
             ? "普通会员"
-            : string.Join("、", Member.BrandLevelDesc.Select(x => $"{x.Key}:{x.Value}"));
+            : string.Join("  ", Member.BrandLevelDesc.Select(x => $"{x.Key} {x.Value}"));
         public string BalanceText => $"余额 ¥{Member.Balance:N2}";
         public string CouponText => $"会员券 ¥{Member.Coupon:N2}";
         public string VoucherText => $"满减券 {Member.VoucherCount}张";
