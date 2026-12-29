@@ -198,7 +198,10 @@ public interface IPersistenceSession : IAsyncDisposable
     Task AddMemberQuantityRightAsync(MemberQuantityRight right, CancellationToken ct = default);
     Task AddMemberQuantityRightLogAsync(MemberQuantityRightLog log, CancellationToken ct = default);
     Task<List<MemberQuantityRightLog>> ListMemberQuantityRightLogsAsync(long rightId, CancellationToken ct = default);
+    Task<List<MemberQuantityRightLog>> ListMemberQuantityRightLogsByMemberAsync(long memberId, int limit, CancellationToken ct = default);
     Task<MemberQuantityPickup?> FindMemberQuantityPickupByIdAsync(long id, CancellationToken ct = default);
+    Task<MemberQuantityPickup?> FindMemberQuantityPickupByNoAsync(string pickupNo, CancellationToken ct = default);
+    Task<List<MemberQuantityPickup>> ListMemberQuantityPickupsByBatchNoAsync(string pickupNo, CancellationToken ct = default);
     Task<List<MemberQuantityPickup>> ListMemberQuantityPickupsAsync(long? rightId = null, CancellationToken ct = default);
     Task AddMemberQuantityPickupAsync(MemberQuantityPickup pickup, CancellationToken ct = default);
 
@@ -207,14 +210,21 @@ public interface IPersistenceSession : IAsyncDisposable
     Task AddMemberAmountRightAsync(MemberAmountRight right, CancellationToken ct = default);
     Task AddMemberAmountRightLogAsync(MemberAmountRightLog log, CancellationToken ct = default);
     Task<List<MemberAmountRightLog>> ListMemberAmountRightLogsAsync(long rightId, CancellationToken ct = default);
+    Task<List<MemberAmountRightLog>> ListMemberAmountRightLogsByMemberAsync(long memberId, int limit, CancellationToken ct = default);
     Task<MemberAmountPickup?> FindMemberAmountPickupByIdAsync(long id, CancellationToken ct = default);
+    Task<MemberAmountPickup?> FindMemberAmountPickupByNoAsync(string pickupNo, CancellationToken ct = default);
+    Task<List<MemberAmountPickup>> ListMemberAmountPickupsByBatchNoAsync(string pickupNo, CancellationToken ct = default);
     Task<List<MemberAmountPickup>> ListMemberAmountPickupsAsync(long? rightId = null, CancellationToken ct = default);
     Task AddMemberAmountPickupAsync(MemberAmountPickup pickup, CancellationToken ct = default);
 
     Task<MemberTargetPlan?> FindMemberTargetPlanByIdAsync(long id, CancellationToken ct = default);
+    Task<List<MemberTargetPlan>> ListActiveMemberTargetPlansByMemberAndBrandsAsync(long memberId, IReadOnlyCollection<long> brandIds, CancellationToken ct = default);
     Task AddMemberTargetPlanAsync(MemberTargetPlan plan, CancellationToken ct = default);
     Task AddMemberTargetProgressLogAsync(MemberTargetProgressLog log, CancellationToken ct = default);
     Task<List<MemberTargetProgressLog>> ListMemberTargetProgressLogsAsync(long planId, CancellationToken ct = default);
+    Task<List<MemberTargetProgressLog>> ListMemberTargetProgressLogsByMemberAsync(long memberId, int limit, CancellationToken ct = default);
+    Task<List<MemberTargetProgressLog>> ListMemberTargetProgressLogsByRefOrderNoAsync(string refOrderNo, CancellationToken ct = default);
+    Task<bool> ExistsMemberTargetProgressLogByRequestNoAsync(string requestNo, CancellationToken ct = default);
 
     // R3.9 真实字典表与树形资源权限表（1:1 对齐旧版 sys_dict / sys_dict_detail / sys_permission）
     Task<List<SysDict>> ListSysDictsAsync(CancellationToken ct = default);

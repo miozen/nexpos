@@ -311,7 +311,10 @@ public partial class PosCheckoutWindow : Window
         _isModalOrAdminOpen = true;
         try
         {
-            var page = new MemberBenefitPage(_assetService, _memberService, _goodsService, _currentUser, new AdminWorkspaceStateStore())
+            var page = new MemberBenefitPage(
+                _assetService, _memberService, _goodsService, _currentUser, new AdminWorkspaceStateStore(),
+                orderQueryService: _orderQueryService, useCashierSession: true,
+                cashierService: _cashier, dictService: _dictService)
             {
                 Margin = new Thickness(12)
             };
@@ -1273,6 +1276,29 @@ public partial class PosCheckoutWindow : Window
                 catch { }
             }
 
+            IReadOnlyList<CheckoutTargetPlanOptionDto> targetPlans = [];
+            if (_member is not null && _assetService is not null)
+            {
+                var cartBrandIds = trial.Lines
+                    .Select(l => l.BrandId)
+                    .Concat(_cart.Select(c => c.BrandId))
+                    .Where(id => id.HasValue && id.Value > 0)
+                    .Select(id => id!.Value)
+                    .Distinct()
+                    .ToList();
+                if (cartBrandIds.Count > 0)
+                {
+                    try { targetPlans = await _assetService.ListCheckoutTargetPlanOptionsAsync(_member.Id, cartBrandIds); } catch { }
+                }
+            }
+
+            var cartBrandLines = trial.Lines
+                .Select(l => new CheckoutCartBrandLine(
+                    l.BrandId ?? _cart.FirstOrDefault(c => c.GoodsId == l.GoodsId)?.BrandId,
+                    l.SubTotal,
+                    PosMath.RoundHalfUp(l.CouponAmount * l.Quantity)))
+                .ToList();
+
             var ctx = new CheckoutDialogContext(
                 BaseFinalPay: trial.FinalPayAmount,
                 CouponDeduct: trial.ActualCouponDeduct,
@@ -1285,7 +1311,9 @@ public partial class PosCheckoutWindow : Window
                 MemberCoupon: _member?.Coupon ?? 0m,
                 MemberVoucherCount: _member?.VoucherCount ?? 0,
                 AvailableCoupons: availCoupons,
-                PaySubTags: payTags);
+                PaySubTags: payTags,
+                TargetPlanOptions: targetPlans,
+                CartBrandLines: cartBrandLines);
 
             // 打开混合收银工作站时，客显副屏进入「请支付」扫码态
             _displayState.PaymentPromptText = "请支付";
@@ -1338,7 +1366,8 @@ public partial class PosCheckoutWindow : Window
             var requestNo = "REQ" + DateTime.Now.ToString("yyyyMMddHHmmss")
                 + Random.Shared.Next(0, 10000).ToString("D4");
             var result = await _cashier.CheckoutAsync(new CheckoutRequest(
-                requestNo, trialRequest, null, _member?.Name ?? "零售"));
+                requestNo, trialRequest, null, _member?.Name ?? "零售",
+                SelectedTargetPlanIds: dialogResult.SelectedTargetPlanIds));
 
             _cart.Clear();
             // 结算成功后自动退出已绑定会员，左下角恢复显示「上一单结算快照」

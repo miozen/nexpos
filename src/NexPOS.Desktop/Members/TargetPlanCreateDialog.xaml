@@ -1,0 +1,43 @@
+<Window x:Class="NexPOS.Desktop.Members.TargetPlanCreateDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="建立会员升级计划"
+        Icon="{DynamicResource NexPosWindowIcon}"
+        Width="520"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{StaticResource AdminBackgroundBrush}"
+        FontFamily="{DynamicResource DefaultFont}"
+        PreviewKeyDown="OnPreviewKeyDown">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock Text="升级目标 *" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                <ComboBox x:Name="TierCombo" Style="{StaticResource AppComboBox}" Height="34" DisplayMemberPath="DisplayText"
+                          SelectionChanged="OnTierSelectionChanged" Margin="0,0,0,12" />
+
+                <TextBlock Text="初始进度（元）" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                <TextBox x:Name="InitialProgressBox" Style="{StaticResource AppTextBox}" Height="34" Text="0.00"
+                         HorizontalContentAlignment="Right" Margin="0,0,0,12" />
+
+                <TextBlock Text="原因（可选备注）" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                <TextBox x:Name="ReasonBox" Style="{StaticResource AppTextBox}" Height="64" MaxLength="200"
+                         TextWrapping="Wrap" VerticalContentAlignment="Top" Padding="10,8" />
+            </StackPanel>
+        </Border>
+
+        <TextBlock x:Name="ErrorText" Grid.Row="1" Foreground="{StaticResource DangerBrush}" FontSize="12" Margin="2,0,2,8" Visibility="Collapsed" TextWrapping="Wrap" />
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="取消 (Esc)" Style="{StaticResource OutlineButton}" Height="34" Padding="14,0" Margin="0,0,8,0" Click="OnCancelClick" />
+            <Button x:Name="ConfirmButton" Content="确认建立" Style="{StaticResource PrimaryButton}" Height="34" Padding="18,0" IsEnabled="False" Click="OnConfirmClick" />
+        </StackPanel>
+    </Grid>
+</Window>

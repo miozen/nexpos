@@ -251,4 +251,19 @@ P2.4 会员档案的逐项对比清单见 `docs/P24_MEMBER_PROFILE_MAPPING.md`�
 
 ### 9.15 R3.5 前台 POS 收银台 1:1 终极收口对比清单
 
-- 逐项对比清单见 `docs/R3_5_POS_CHECKOUT_FINAL_MAPPING.md`，覆盖收款崩溃与性能修复、底部高度压缩与一键挂单、购物篮加减与库存不足极速补货、会员价格矩阵与价券双轨实时试算、1:1 混合收银工作站（空格直达/满减券/TARGET 升级计划/动态支付子标签/整单优惠/免券开关）、销售单查询与审计中心、顶部 5 大快捷入口全贯通及客显实时结构化联动；**清单待用户确认后开始编码**。
+- 逐项对比清单见 `docs/R3_5_POS_CHECKOUT_FINAL_MAPPING.md`，覆盖收款崩溃与性能修复、底部高度压缩与一键挂单、购物篮加减与库存不足极速补货、会员价格矩阵与价券双轨实时试算、1:1 混合收银工作站（空格直达/满减券/TARGET 升级计划/动态支付子标签/整单优惠/免券开关）、销售单查询与审计中心、顶部 5 大快捷入口全贯通及客显实时结构化联动。
+
+### 9.16 V1.0.14 会员权益与混合收银台升级计划 1:1 补齐（P0 对比清单，2026-12-28）
+
+> 唯一只读对照基线：`D:\20_Projects\nexpos\money-pos`（万象收银 V1.0.14，见 D-038）。
+
+| # | 旧版 V1.0.14 行为 | 新版 NexPOS P0 实现 | 差异与依据 |
+| --- | --- | --- | --- |
+| 1 | `CheckoutModal.vue` 按购物车商品品牌调用 `target-plan-options`，逐条展示 `[☑ 计入] 目标名 本单计入￥X`（`max(0, subTotalMember - actualSubTotalCoupon)`，整单优惠与满减券不扣减进度） | `CheckoutDialog` 加载 `ListCheckoutTargetPlanOptionsAsync`，默认每品牌勾选 1 个计划（同品牌互斥）、可逐条关闭，切换「免收会员券」时实时重算本单计入额 | 无业务差异；UI 按星云蓝紫风格（D-025/D-028） |
+| 2 | `CheckoutOrchestrator` + `AutomaticTargetContributionService` 在结算同事务内校验所选计划有效性及同品牌单选守卫，按已落库订单明细净额累计进度并写入 `SALE_CONTRIBUTION` 流水；达标后按 `activateTierIfHigher` 执行等级「只升不降」自动晋升 | `PosCashierService.CheckoutAsync` 同事务调用 `ApplySelectedTargetPlansAsync` + `MemberTierPromotionHelper.ActivateTierIfHigherAsync`，幂等键 `{orderNo}-TARGET-{planId}` | 增量迁移 `20261228100000_R35TargetProgressActionAndAudit` 为 `member_target_progress_log` 补充 `action` 与 `request_no` |
+| 3 | `OmsOrderRefundServiceImpl` 整单/部分退款调用 `markRefundReviewRequired`，仅记录 `REFUND_REVIEW_REQUIRED` 复核审计日志，不扣减计划进度、不自动降级会员等级 | `OrderRefundService.RefundAsync` 整单/部分退款同事务按 `ref_order_no` 写入 `REFUND_REVIEW_REQUIRED` 审计流水（幂等键 `{reqId}-TARGET-{planId}`），保留 D-010 不自动降级规则 | 无差异 |
+| 4 | `BenefitOperationHistory.vue` 在三类权益专板底部展示办理流水（10/20 条切换），点击关联单据号直查 `ORDER` / `QUANTITY_PICKUP` / `AMOUNT_PICKUP` / `AMOUNT_RECEIPT` / `TARGET_RECEIPT` 详情（凭证含 `paySubTag` 字典中文） | 新增 `BenefitOperationHistoryControl`、`BenefitPickupReceiptWindow`、`BenefitReceiptDetailWindow` 并复用 `OrderDetailWindow`，支持 10/20 条切换与 5 类单据直查 | 无业务差异；星云蓝紫弹窗支持 `Esc` 关闭（D-037） |
+| 5 | `MemberBenefitWorkspace.vue` 前后台统一工作区：顶部独立选会员（不干扰 POS 销售会员）→ 三张大卡片首页（商品寄存 / 品牌权益包 / 会员升级计划）→ 各专板内嵌办理流水 | 重构 `MemberBenefitPage` 为前后台统一三卡片工作区；引入 `useCashierSession` 参数修复前台收银员会话权限（`MemberBenefitPage` 与 `MemberBenefitActionWindow` 同步修复） | 无业务差异 |
+| 6 | `QuantityBenefitPanel.vue` + `CheckoutOrchestrator.orchestrateDeferredQuantity`：独立多商品清单 + 统一计价试算 + 整单优惠 + 组合支付，确认收入但不扣实体库存并生成 `QDP` 正式订单；一单多品提货预览与原子出库 | 新增 `PosCashierService.CheckoutDeferredQuantityAsync`、`MemberAssetBenefitService.PreviewQuantityPickupAsync` / `BatchPickupQuantityRightsAsync` 与 `QuantityDepositConfirmWindow` / `QuantityPickupPreviewWindow`，办理流水点击 `QDP` 单号直查订单、点击 `QP` 单号聚合展示多品提货单 | 无业务差异 |
+| 7 | `AmountBenefitPanel.vue` + `BenefitPaymentEditor.vue`：组合支付购包并生成权益凭证；选包 + 扫码/搜索同品牌多品 → 预览金额（商品金额/权益抵扣/补差/余额后）→ 有补差走组合支付确认提货 | 新增 `BenefitPaymentEditorControl`、`AmountPaymentConfirmWindow` 与 `PreviewAmountPickupAsync` / `BatchPickupAmountRightAsync`；增量迁移 `20261228110000_R35BenefitP1PaymentsJson` 持久化组合支付及 `paySubTag` 渠道明细，供权益凭证与提货单 1:1 展示 | 无业务差异 |
+| 8 | `TargetBenefitPanel.vue`：建立计划支持初始进度（`initialProgress`）；取消计划仅允许无后续销售/补差/豁免流水的进行中计划且必填取消原因 | `MemberTargetPlan.Create` 支持 `initialProgress`（达标时同步触发只升不降晋升）；`CancelTargetPlanAsync` 与 `TargetPlanCancelDialog` 强制校验必填原因与无后续流水守卫 | 无业务差异 |

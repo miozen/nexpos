@@ -365,6 +365,7 @@ public sealed class MemberAmountPickup
     public decimal DeductedRightAmount { get; private set; }
     public decimal MakeupPayAmount { get; private set; }
     public string? MakeupPayMethod { get; private set; }
+    public string? PaymentsJson { get; private set; }
     public string Status { get; private set; } = StatusCompleted;
     public string OperatorName { get; private set; } = string.Empty;
     public string? Remark { get; private set; }
@@ -387,7 +388,8 @@ public sealed class MemberAmountPickup
         string? makeupPayMethod,
         string operatorName,
         string? remark,
-        DateTime utcNow) => new()
+        DateTime utcNow,
+        string? paymentsJson = null) => new()
     {
         PickupNo = pickupNo.Trim(),
         RightId = rightId,
@@ -400,6 +402,7 @@ public sealed class MemberAmountPickup
         DeductedRightAmount = PosMath.RoundHalfUp(deductedRightAmount),
         MakeupPayAmount = PosMath.RoundHalfUp(makeupPayAmount),
         MakeupPayMethod = string.IsNullOrWhiteSpace(makeupPayMethod) ? null : makeupPayMethod.Trim().ToUpperInvariant(),
+        PaymentsJson = string.IsNullOrWhiteSpace(paymentsJson) ? null : paymentsJson.Trim(),
         Status = StatusCompleted,
         OperatorName = operatorName ?? string.Empty,
         Remark = string.IsNullOrWhiteSpace(remark) ? null : remark.Trim(),
@@ -426,25 +429,47 @@ public sealed class MemberAmountPickup
 
 public sealed class MemberTargetProgressLog
 {
+    public const string ActionSaleContribution = "SALE_CONTRIBUTION";
+    public const string ActionRefundReviewRequired = "REFUND_REVIEW_REQUIRED";
+    public const string ActionManualAdjust = "MANUAL_ADJUST";
+    public const string ActionSupplement = "SUPPLEMENT";
+    public const string ActionWaiver = "WAIVER";
+    public const string ActionCreate = "CREATE";
+    public const string ActionCancel = "CANCEL";
+
     public long Id { get; private set; }
     public long PlanId { get; private set; }
     public long MemberId { get; private set; }
+    public string Action { get; private set; } = ActionSaleContribution;
     public decimal DeltaAmount { get; private set; }
     public decimal AfterAmount { get; private set; }
     public string? RefOrderNo { get; private set; }
+    public string? RequestNo { get; private set; }
     public string OperatorName { get; private set; } = string.Empty;
     public string? Remark { get; private set; }
     public DateTime CreateTime { get; private set; }
 
     private MemberTargetProgressLog() { }
 
-    public static MemberTargetProgressLog Create(long planId, long memberId, decimal deltaAmount, decimal afterAmount, string? refOrderNo, string operatorName, string? remark, DateTime utcNow) => new()
+    public static MemberTargetProgressLog Create(
+        long planId,
+        long memberId,
+        decimal deltaAmount,
+        decimal afterAmount,
+        string? refOrderNo,
+        string operatorName,
+        string? remark,
+        DateTime utcNow,
+        string action = ActionSaleContribution,
+        string? requestNo = null) => new()
     {
         PlanId = planId,
         MemberId = memberId,
+        Action = string.IsNullOrWhiteSpace(action) ? ActionSaleContribution : action.Trim().ToUpperInvariant(),
         DeltaAmount = PosMath.RoundHalfUp(deltaAmount),
         AfterAmount = PosMath.RoundHalfUp(afterAmount),
         RefOrderNo = string.IsNullOrWhiteSpace(refOrderNo) ? null : refOrderNo.Trim(),
+        RequestNo = string.IsNullOrWhiteSpace(requestNo) ? null : requestNo.Trim(),
         OperatorName = operatorName ?? string.Empty,
         Remark = string.IsNullOrWhiteSpace(remark) ? null : remark.Trim(),
         CreateTime = utcNow

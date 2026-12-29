@@ -1,0 +1,113 @@
+<Window x:Class="NexPOS.Desktop.Members.BenefitReceiptDetailWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="会员权益凭证"
+        Icon="{DynamicResource NexPosWindowIcon}"
+        Width="640"
+        SizeToContent="Height"
+        MinHeight="360"
+        MaxHeight="680"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{StaticResource AdminBackgroundBrush}"
+        FontFamily="{DynamicResource DefaultFont}"
+        PreviewKeyDown="OnPreviewKeyDown">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 凭证概要 -->
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Margin="0,0,0,6">
+                    <TextBlock Text="凭 证 号：" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="ReceiptNoText" FontSize="12" FontWeight="Bold" FontFamily="Consolas" Foreground="{StaticResource TextPrimaryBrush}" />
+                </StackPanel>
+                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,6">
+                    <TextBlock Text="状　　态：" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="StatusText" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" />
+                </StackPanel>
+
+                <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" Margin="0,0,0,6">
+                    <TextBlock Text="凭证类型：" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="ReceiptTypeText" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                </StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,6">
+                    <TextBlock Text="办理时间：" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="CreateTimeText" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
+                </StackPanel>
+
+                <StackPanel Grid.Row="2" Grid.Column="0" Orientation="Horizontal" Margin="0,0,0,6">
+                    <TextBlock Text="会员姓名：" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="MemberNameText" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
+                </StackPanel>
+                <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,6">
+                    <TextBlock Text="操 作 员：" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="OperatorText" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
+                </StackPanel>
+
+                <StackPanel Grid.Row="3" Grid.Column="0" Orientation="Horizontal" Margin="0,0,0,6">
+                    <TextBlock Text="业务金额：" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="TotalAmountText" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" />
+                </StackPanel>
+                <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,6">
+                    <TextBlock Text="权益抵扣：" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="RightDeductText" FontSize="13" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" />
+                </StackPanel>
+
+                <StackPanel Grid.Row="4" Grid.Column="0" Orientation="Horizontal" Margin="0,0,0,6">
+                    <TextBlock Text="补差/入账：" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="SupplementText" FontSize="13" FontWeight="Bold" Foreground="{StaticResource BrandPrimaryBrush}" />
+                </StackPanel>
+                <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,6">
+                    <TextBlock Text="手机号码：" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="MemberPhoneText" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
+                </StackPanel>
+
+                <StackPanel Grid.Row="5" Grid.ColumnSpan="2" Orientation="Horizontal">
+                    <TextBlock Text="原　　因：" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="ReasonText" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 支付明细 -->
+        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="0" Margin="0,0,0,12">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="支付明细" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{StaticResource TextSecondaryBrush}" Margin="12,8,12,6" />
+                <Grid>
+                    <DataGrid x:Name="PaymentsGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0" MaxHeight="200">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="支付方式" Binding="{Binding PayMethodName}" Width="*" />
+                            <DataGridTextColumn Header="支付渠道" Binding="{Binding PayTagText}" Width="140" />
+                            <DataGridTextColumn Header="金额" Binding="{Binding Amount, StringFormat=¥{0:N2}}" Width="120" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock x:Name="EmptyPaymentsText" Text="无支付明细" FontSize="12" Foreground="{StaticResource TextMutedBrush}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,24" Visibility="Collapsed" />
+                </Grid>
+            </DockPanel>
+        </Border>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="关闭 (Esc)" Style="{StaticResource PrimaryButton}" Width="100" Height="34" Click="OnCloseClick" />
+        </StackPanel>
+    </Grid>
+</Window>

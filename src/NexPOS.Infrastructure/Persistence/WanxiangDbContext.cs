@@ -781,6 +781,7 @@ public sealed class WanxiangDbContext : DbContext
             entity.Property(x => x.PayAmount).HasColumnName("pay_amount").HasColumnType("INTEGER").HasConversion(moneyConverter).HasDefaultValue(0m).IsRequired();
             entity.Property(x => x.RequestNo).HasColumnName("request_no").HasMaxLength(64);
             entity.HasIndex(x => x.RequestNo).IsUnique().HasDatabaseName("uk_member_amt_right_request_no");
+            entity.Property(x => x.PaymentsJson).HasColumnName("payments_json").HasColumnType("TEXT");
             entity.Property(x => x.Remark).HasColumnName("remark").HasMaxLength(255);
             entity.Property(x => x.OperatorName).HasColumnName("operator_name").HasMaxLength(64).HasDefaultValue(string.Empty).IsRequired();
             entity.Property(x => x.CreateTime).HasColumnName("create_time").HasColumnType("TEXT").IsRequired();
@@ -1152,6 +1153,7 @@ public sealed class WanxiangDbContext : DbContext
             entity.Property(x => x.DeductedRightAmount).HasColumnName("deducted_right_amount").HasColumnType("INTEGER").HasConversion(moneyConverter).IsRequired();
             entity.Property(x => x.MakeupPayAmount).HasColumnName("makeup_pay_amount").HasColumnType("INTEGER").HasConversion(moneyConverter).IsRequired();
             entity.Property(x => x.MakeupPayMethod).HasColumnName("makeup_pay_method").HasMaxLength(32);
+            entity.Property(x => x.PaymentsJson).HasColumnName("payments_json").HasColumnType("TEXT");
             entity.Property(x => x.Status).HasColumnName("status").HasMaxLength(24).IsRequired();
             entity.Property(x => x.OperatorName).HasColumnName("operator_name").HasMaxLength(64).IsRequired();
             entity.Property(x => x.Remark).HasColumnName("remark").HasMaxLength(255);
@@ -1167,9 +1169,13 @@ public sealed class WanxiangDbContext : DbContext
             entity.Property(x => x.PlanId).HasColumnName("plan_id").IsRequired();
             entity.HasIndex(x => x.PlanId).HasDatabaseName("ix_member_target_log_plan");
             entity.Property(x => x.MemberId).HasColumnName("member_id").IsRequired();
+            entity.Property(x => x.Action).HasColumnName("action").HasMaxLength(32).HasDefaultValue(MemberTargetProgressLog.ActionSaleContribution).IsRequired();
             entity.Property(x => x.DeltaAmount).HasColumnName("delta_amount").HasColumnType("INTEGER").HasConversion(moneyConverter).IsRequired();
             entity.Property(x => x.AfterAmount).HasColumnName("after_amount").HasColumnType("INTEGER").HasConversion(moneyConverter).IsRequired();
             entity.Property(x => x.RefOrderNo).HasColumnName("ref_order_no").HasMaxLength(64);
+            entity.HasIndex(x => x.RefOrderNo).HasDatabaseName("ix_member_target_log_ref_order");
+            entity.Property(x => x.RequestNo).HasColumnName("request_no").HasMaxLength(64);
+            entity.HasIndex(x => x.RequestNo).HasDatabaseName("ix_member_target_log_req_no");
             entity.Property(x => x.OperatorName).HasColumnName("operator_name").HasMaxLength(64).IsRequired();
             entity.Property(x => x.Remark).HasColumnName("remark").HasMaxLength(255);
             entity.Property(x => x.CreateTime).HasColumnName("create_time").HasColumnType("TEXT").IsRequired();

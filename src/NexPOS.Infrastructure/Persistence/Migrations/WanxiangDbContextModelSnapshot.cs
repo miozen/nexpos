@@ -817,6 +817,10 @@ namespace NexPOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("operator_name");
 
+                    b.Property<string>("PaymentsJson")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("payments_json");
+
                     b.Property<string>("PickupNo")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -904,6 +908,10 @@ namespace NexPOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(0L)
                         .HasColumnName("pay_amount");
+
+                    b.Property<string>("PaymentsJson")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("payments_json");
 
                     b.Property<long>("RemainingAmount")
                         .ValueGeneratedOnAdd()
@@ -1742,6 +1750,14 @@ namespace NexPOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("id");
 
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("SALE_CONTRIBUTION")
+                        .HasColumnName("action");
+
                     b.Property<long>("AfterAmount")
                         .HasColumnType("INTEGER")
                         .HasColumnName("after_amount");
@@ -1778,10 +1794,21 @@ namespace NexPOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("remark");
 
+                    b.Property<string>("RequestNo")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("request_no");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PlanId")
                         .HasDatabaseName("ix_member_target_log_plan");
+
+                    b.HasIndex("RefOrderNo")
+                        .HasDatabaseName("ix_member_target_log_ref_order");
+
+                    b.HasIndex("RequestNo")
+                        .HasDatabaseName("ix_member_target_log_req_no");
 
                     b.ToTable("member_target_progress_log", (string)null);
                 });

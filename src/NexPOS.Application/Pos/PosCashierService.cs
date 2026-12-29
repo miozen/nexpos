@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using NexPOS.Application.Abstractions;
+using NexPOS.Application.Members;
 using NexPOS.Application.System;
 using NexPOS.Domain.Goods;
 using NexPOS.Domain.Inventory;
@@ -49,8 +50,33 @@ public sealed class PosCashierService
 
     /// <summary>正式结算：`/pos/settleAccounts` 等价，带幂等成功回放。</summary>
     public Task<CheckoutResult> CheckoutAsync(CheckoutRequest request, CancellationToken ct = default)
+        => ExecuteCheckoutCoreAsync(request, deferredQuantity: false, ct);
+
+    /// <summary>
+    /// 商品寄存（延迟提货）正式结算：1:1 复刻 V1.0.14 CheckoutOrchestrator.orchestrateDeferredQuantity。
+    /// 走统一计价引擎与组合支付，确认销售收入并生成正式 QDP 订单（可打小票、可从办理流水直查），
+    /// 但**不扣减实体库存**，而是同事务逐条明细授予会员商品寄存权益（QUANTITY）。
+    /// </summary>
+    public Task<CheckoutResult> CheckoutDeferredQuantityAsync(CheckoutRequest request, CancellationToken ct = default)
+        => ExecuteCheckoutCoreAsync(request, deferredQuantity: true, ct);
+
+    private Task<CheckoutResult> ExecuteCheckoutCoreAsync(CheckoutRequest request, bool deferredQuantity, CancellationToken ct)
     {
-        _currentUser.EnsurePermission(PermissionCatalog.PosCashier);
+        if (deferredQuantity)
+        {
+            var allowed = _currentUser.HasPermission(PermissionCatalog.PosCashier) ||
+                          _currentUser.HasPermission(PermissionCatalog.MemberEdit) ||
+                          _currentUser.HasPermission(PermissionCatalog.MemberAdd);
+            if (!allowed)
+            {
+                throw new BusinessException(BizErrorCode.Forbidden, "当前账号没有办理商品寄存的权限。");
+            }
+        }
+        else
+        {
+            _currentUser.EnsurePermission(PermissionCatalog.PosCashier);
+        }
+
         var operatorName = _currentUser.Current?.Username ?? "System";
         var requestNo = string.IsNullOrWhiteSpace(request.RequestNo)
             ? throw new BusinessException(BizErrorCode.ValidationFailed, "结算请求号不能为空。")
@@ -79,6 +105,11 @@ public sealed class PosCashierService
                     Replayed: true);
             }
 
+            if (deferredQuantity && (request.Trial.MemberId is null || request.Trial.MemberId.Value <= 0))
+            {
+                throw new BusinessException(BizErrorCode.ValidationFailed, "商品寄存必须关联会员。");
+            }
+
             // 计价 + 支付归一（与试算同一入口；结算强制要求支付方式）
             var trial = await BuildTrialAsync(session, request.Trial, token, requirePayment: true);
 
@@ -87,8 +118,9 @@ public sealed class PosCashierService
             {
                 var nowUtc = DateTime.UtcNow;
                 var localNow = DateTime.Now;
-                var sequence = await session.NextDocumentSequenceAsync(OrderPrefix, localNow.ToString("yyyyMMdd"), nowUtc, token);
-                var orderNo = DocumentSequence.ComposeOrderNo(OrderPrefix, localNow, sequence);
+                var prefix = deferredQuantity || requestNo.StartsWith("QDP", StringComparison.OrdinalIgnoreCase) ? "QDP" : OrderPrefix;
+                var sequence = await session.NextDocumentSequenceAsync(prefix, localNow.ToString("yyyyMMdd"), nowUtc, token);
+                var orderNo = DocumentSequence.ComposeOrderNo(prefix, localNow, sequence);
 
                 var memberId = request.Trial.MemberId ?? 0L;
                 var memberName = string.IsNullOrWhiteSpace(request.MemberName) ? "零售" : request.MemberName.Trim();
@@ -101,19 +133,21 @@ public sealed class PosCashierService
                     trial.VoucherDeduct, trial.ManualDeduct,
                     trial.TotalRetailAmount, trial.TotalMemberAmount, trial.TotalPrivilegeAmount,
                     trial.ActualCouponDeduct, trial.WaivedCouponAmount,
-                    request.Remark, nowUtc, operatorName, nowUtc);
+                    request.Remark ?? (deferredQuantity ? "商品寄存单" : null), nowUtc, operatorName, nowUtc);
                 await session.AddSalesOrderAsync(order, token);
                 await session.SaveChangesAsync(token); // 取得 order.Id
 
                 // 明细
+                var persistedItems = new List<SalesOrderItem>(trial.Lines.Count);
                 foreach (var line in trial.Lines)
                 {
                     var cart = request.Trial.Items.First(x => x.GoodsId == line.GoodsId);
                     var item = SalesOrderItem.Create(
-                        orderNo, line.GoodsId, cart.BrandId, cart.Barcode, line.GoodsName,
+                        orderNo, line.GoodsId, line.BrandId ?? cart.BrandId, cart.Barcode, line.GoodsName,
                         line.MemberPrice, line.MemberPrice, 0m, cart.MemberPrice ?? 0m,
                         PosMath.RoundHalfUp(line.CouponAmount * line.Quantity), line.Quantity, cart.CategoryId, cart.CategoryName);
                     await session.AddSalesOrderItemAsync(item, token);
+                    persistedItems.Add(item);
                 }
 
                 // 支付流水（D-01：净入账/找零分摊不被覆盖）
@@ -125,8 +159,33 @@ public sealed class PosCashierService
                     await session.AddSalesOrderPayAsync(pay, token);
                 }
 
-                // 扣库存 CAS + 套餐子品联动 + 库存单据与流水（1:1 复刻 GmsStockCommandService.deductStockMutation，D-027 #7）
-                await DeductSaleInventoryAsync(session, orderNo, request.Trial.Items, trial.Lines, operatorName, nowUtc, token);
+                if (deferredQuantity)
+                {
+                    // 1:1 复刻 grantDeferredQuantityRights：确认收入但不扣实体库存，逐明细授予 QUANTITY 寄存权益
+                    await session.SaveChangesAsync(token); // 确保 detail.Id 已生成
+                    foreach (var item in persistedItems)
+                    {
+                        var brandId = item.BrandId ?? 0L;
+                        var lineGross = PosMath.RoundHalfUp(item.GoodsPrice * item.Quantity);
+                        var linePay = Math.Max(0m, PosMath.RoundHalfUp(lineGross - item.Coupon));
+                        var right = MemberQuantityRight.Create(
+                            memberId, brandId, null, item.GoodsName,
+                            item.GoodsId, item.GoodsName, item.Quantity,
+                            lineGross, linePay, $"{orderNo}-RIGHT-{item.Id}",
+                            "DEFERRED_QUANTITY_PURCHASE", operatorName, nowUtc);
+                        await session.AddMemberQuantityRightAsync(right, token);
+                        await session.SaveChangesAsync(token);
+
+                        await session.AddMemberQuantityRightLogAsync(MemberQuantityRightLog.Create(
+                            right.Id, memberId, "PURCHASE", right.TotalQty, right.RemainingQty,
+                            orderNo, operatorName, $"办理寄存（订单 {orderNo}）", nowUtc), token);
+                    }
+                }
+                else
+                {
+                    // 扣库存 CAS + 套餐子品联动 + 库存单据与流水（1:1 复刻 GmsStockCommandService.deductStockMutation，D-027 #7）
+                    await DeductSaleInventoryAsync(session, orderNo, request.Trial.Items, trial.Lines, operatorName, nowUtc, token);
+                }
 
                 // 会员资产扣减（消费统计/单品券额/满减券/余额 + MemberLog + MemberTransaction）
                 var balancePaid = trial.Payments
@@ -195,10 +254,10 @@ public sealed class PosCashierService
                         var balanceAfter = await session.GetMemberBalanceAsync(memberId, token);
                         await session.AddMemberTransactionAsync(
                             MemberTransaction.Create(memberId, MemberTransaction.TypeConsume, balancePaid, balanceAfter,
-                                orderNo, "收银余额支付", nowUtc), token);
+                                orderNo, deferredQuantity ? "商品寄存余额支付" : "收银余额支付", nowUtc), token);
                         await session.AddMemberLogAsync(MemberLog.Create(
                             memberId, member.Name, member.Phone, "BALANCE", "CONSUME",
-                            -balancePaid, balanceAfter, "收银台支付扣除", operatorName, nowUtc, orderNo, 0m), token);
+                            -balancePaid, balanceAfter, deferredQuantity ? "商品寄存支付扣除" : "收银台支付扣除", operatorName, nowUtc, orderNo, 0m), token);
                     }
                 }
 
@@ -206,7 +265,7 @@ public sealed class PosCashierService
                 var payMethods = string.Join(",", trial.Payments.Select(x => x.PayMethodCode).Distinct(StringComparer.OrdinalIgnoreCase));
                 var logJson = global::System.Text.Json.JsonSerializer.Serialize(new
                 {
-                    action = "SETTLE_SUCCESS",
+                    action = deferredQuantity ? "DEFERRED_QUANTITY_SETTLE" : "SETTLE_SUCCESS",
                     orderNo,
                     payMethods,
                     finalPay = trial.FinalPayAmount,
@@ -215,11 +274,18 @@ public sealed class PosCashierService
                 });
                 await session.AddOrderLogAsync(OrderLog.Create(order.Id, logJson, operatorName, nowUtc), token);
 
+                // 同事务累计收银确认的会员升级计划（TARGET）进度并执行等级只升不降自动晋升（普通结算触发，寄存不自动触发）
+                if (!deferredQuantity && hasMember && request.SelectedTargetPlanIds is { Count: > 0 })
+                {
+                    await ApplySelectedTargetPlansAsync(
+                        session, memberId, orderNo, persistedItems, request.SelectedTargetPlanIds, operatorName, nowUtc, token);
+                }
+
                 await session.SaveChangesAsync(token);
                 await session.CommitAsync(token);
 
-                _logger.LogInformation("结算成功 OrderNo={OrderNo} RequestNo={RequestNo} FinalPay={FinalPay}",
-                    orderNo, requestNo, trial.FinalPayAmount);
+                _logger.LogInformation("结算成功 OrderNo={OrderNo} Deferred={Deferred} RequestNo={RequestNo} FinalPay={FinalPay}",
+                    orderNo, deferredQuantity, requestNo, trial.FinalPayAmount);
                 return new CheckoutResult(orderNo, requestNo, order.Status, trial, order.Id, Replayed: false);
             }
             catch
@@ -340,7 +406,8 @@ public sealed class PosCashierService
             normalized.TotalPaid, normalized.ChangeAmount, normalized.NetReceived,
             normalized.Payments.Select(ToPaymentView).ToList(),
             priced.Items.Select(x => new LineView(
-                x.GoodsId, x.GoodsName, x.Quantity, x.RetailPrice, x.MemberPrice, x.CouponAmount, x.SubTotalMember)).ToList());
+                x.GoodsId, x.GoodsName, x.Quantity, x.RetailPrice, x.MemberPrice, x.CouponAmount, x.SubTotalMember,
+                engineItems.FirstOrDefault(e => e.GoodsId == x.GoodsId)?.BrandId)).ToList());
     }
 
     /// <summary>试算无支付信息时的零支付结果：仅展示商品金额与优惠，支付/找零留待结算弹窗。</summary>
@@ -357,6 +424,105 @@ public sealed class PosCashierService
 
     private static PaymentView ToPaymentView(PaymentNormalizer.NormalizedPayment pay)
         => new(pay.PayMethodCode, pay.PayMethodName, pay.PayTag, pay.OriginalAmount, pay.NetAmount, pay.ChangeAllocated);
+
+    /// <summary>
+    /// 1:1 复刻 V1.0.14 AutomaticTargetContributionService.contribute：
+    /// 仅按已落库订单明细的 (GoodsPrice * Quantity - Coupon) 按品牌聚合计入（整单优惠与满减券不扣减升级进度），
+    /// 校验计划归属与同品牌单选守卫，达标后按「只升不降」原则自动晋升会员品牌等级。
+    /// </summary>
+    private static async Task ApplySelectedTargetPlansAsync(
+        IPersistenceSession session,
+        long memberId,
+        string orderNo,
+        IReadOnlyList<SalesOrderItem> persistedItems,
+        IReadOnlyList<long> selectedPlanIds,
+        string operatorName,
+        DateTime utcNow,
+        CancellationToken ct)
+    {
+        var distinctPlanIds = selectedPlanIds.Where(id => id > 0).Distinct().ToList();
+        if (distinctPlanIds.Count == 0 || persistedItems.Count == 0)
+        {
+            return;
+        }
+
+        var brandIds = persistedItems
+            .Where(x => x.BrandId.HasValue && x.BrandId.Value > 0)
+            .Select(x => x.BrandId!.Value)
+            .Distinct()
+            .ToList();
+        if (brandIds.Count == 0)
+        {
+            return;
+        }
+
+        var candidates = await session.ListActiveMemberTargetPlansByMemberAndBrandsAsync(memberId, brandIds, ct);
+        var candidateMap = candidates.ToDictionary(x => x.Id);
+
+        var selectedPlans = new List<MemberTargetPlan>(distinctPlanIds.Count);
+        foreach (var planId in distinctPlanIds)
+        {
+            if (!candidateMap.TryGetValue(planId, out var plan))
+            {
+                throw new BusinessException(BizErrorCode.StateConflict, "所选会员升级计划已不可计入本单，请刷新后重新确认。");
+            }
+            selectedPlans.Add(plan);
+        }
+
+        if (selectedPlans.GroupBy(x => x.BrandId).Any(g => g.Count() > 1))
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "同一品牌只能确认一个升级计划计入本单。");
+        }
+
+        // 按品牌汇总明细净额：sum(max(0, GoodsPrice * Quantity) - Coupon)，整单优惠与满减券不扣减 TARGET 进度
+        var brandNetAmounts = new Dictionary<long, decimal>();
+        foreach (var item in persistedItems)
+        {
+            if (!item.BrandId.HasValue || item.BrandId.Value <= 0)
+            {
+                continue;
+            }
+
+            var lineGross = Math.Max(0m, PosMath.RoundHalfUp(item.GoodsPrice * item.Quantity));
+            var lineNet = Math.Max(0m, PosMath.RoundHalfUp(lineGross - item.Coupon));
+            brandNetAmounts[item.BrandId.Value] = PosMath.RoundHalfUp(
+                brandNetAmounts.GetValueOrDefault(item.BrandId.Value) + lineNet);
+        }
+
+        foreach (var plan in selectedPlans)
+        {
+            var amount = brandNetAmounts.GetValueOrDefault(plan.BrandId);
+            if (amount <= 0m)
+            {
+                continue;
+            }
+
+            var requestKey = $"{orderNo}-TARGET-{plan.Id}";
+            if (await session.ExistsMemberTargetProgressLogByRequestNoAsync(requestKey, ct))
+            {
+                continue;
+            }
+
+            var justAchieved = plan.AddContribution(amount, utcNow);
+            await session.AddMemberTargetProgressLogAsync(MemberTargetProgressLog.Create(
+                plan.Id,
+                memberId,
+                amount,
+                plan.CurrentAmount,
+                orderNo,
+                operatorName,
+                "普通结算经收银确认按品牌明细计入",
+                utcNow,
+                MemberTargetProgressLog.ActionSaleContribution,
+                requestKey), ct);
+
+            if (justAchieved)
+            {
+                await MemberTierPromotionHelper.ActivateTierIfHigherAsync(
+                    session, memberId, plan.BrandId, plan.UpgradeLevelCode, utcNow, ct);
+            }
+        }
+    }
 
     private async Task DeductSaleInventoryAsync(
         IPersistenceSession session,

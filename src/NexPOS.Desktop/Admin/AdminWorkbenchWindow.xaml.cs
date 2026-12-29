@@ -32,6 +32,7 @@ public partial class AdminWorkbenchWindow : Window
     private readonly SystemDictService? _dictService;
     private readonly SystemPermissionService? _permissionService;
     private readonly PosDisplayState? _displayState;
+    private readonly PosCashierService? _cashierService;
     private readonly GoodsManagementService _goodsService;
     private readonly InventoryManagementService _inventoryService;
     private readonly OrderQueryService _orderQueryService;
@@ -71,7 +72,8 @@ public partial class AdminWorkbenchWindow : Window
         FinanceAnalyticsService? financeService = null,
         SystemDictService? dictService = null,
         SystemPermissionService? permissionService = null,
-        PosDisplayState? displayState = null)
+        PosDisplayState? displayState = null,
+        PosCashierService? cashierService = null)
     {
         InitializeComponent();
         _authService = authService;
@@ -83,6 +85,7 @@ public partial class AdminWorkbenchWindow : Window
         _dictService = dictService;
         _permissionService = permissionService;
         _displayState = displayState;
+        _cashierService = cashierService;
         _goodsService = goodsService;
         _inventoryService = inventoryService;
         _orderQueryService = orderQueryService;
@@ -262,7 +265,7 @@ public partial class AdminWorkbenchWindow : Window
                 new MemberStatusPage(_memberService, _session, _stateStore, _marketingService),
 
             AdminMenuTreeBuilder.KeyMemberBenefits when _assetService is not null =>
-                new MemberBenefitPage(_assetService, _memberService, _goodsService, _session, _stateStore),
+                new MemberBenefitPage(_assetService, _memberService, _goodsService, _session, _stateStore, _orderQueryService, useCashierSession: false, cashierService: _cashierService, dictService: _dictService),
 
             AdminMenuTreeBuilder.KeyBenefitTiers when _assetService is not null =>
                 new BenefitTierPage(_assetService, _goodsService, _session, _stateStore),

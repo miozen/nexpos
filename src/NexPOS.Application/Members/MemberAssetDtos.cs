@@ -203,7 +203,8 @@ public sealed record PurchaseAmountRightRequest(
     decimal PayAmount,
     string? RequestNo,
     string? Remark,
-    string? OperatorName);
+    string? OperatorName,
+    IReadOnlyList<NexPOS.Application.Pos.PaymentRequest>? Payments = null);
 
 public sealed record PickupAmountRightRequest(
     long RightId,
@@ -263,7 +264,8 @@ public sealed record CreateTargetPlanRequest(
     decimal TargetAmount,
     string UpgradeLevelCode,
     string? Remark,
-    string? OperatorName);
+    string? OperatorName,
+    decimal InitialProgress = 0m);
 
 public sealed record RecordTargetContributionRequest(
     long PlanId,
@@ -279,3 +281,150 @@ public sealed record TargetContributionResult(
     bool Upgraded,
     string? UpgradedLevelCode,
     string Status);
+
+/// <summary>混合收银台候选升级计划（1:1 对齐 V1.0.14 targetPlanOptions）。</summary>
+public sealed record CheckoutTargetPlanOptionDto(
+    long PlanId,
+    long BrandId,
+    string BrandName,
+    string TargetTierName,
+    decimal CurrentAmount,
+    decimal TargetAmount,
+    string UpgradeLevelCode,
+    string UpgradeLevelName);
+
+/// <summary>三类权益通用办理流水行（1:1 对齐 V1.0.14 BenefitOperationHistory.vue）。</summary>
+public sealed record BenefitOperationHistoryItemDto(
+    DateTime CreateTime,
+    string SubjectName,
+    string ActionCode,
+    string ActionName,
+    decimal Delta,
+    decimal AfterValue,
+    string Unit,
+    string? ReferenceNo,
+    string DetailTarget, // ORDER / QUANTITY_PICKUP / AMOUNT_PICKUP / AMOUNT_RECEIPT / TARGET_RECEIPT / ""
+    string OperatorName,
+    string? Remark);
+
+public sealed record BenefitPickupReceiptLineDto(
+    string GoodsName,
+    string GoodsBarcode,
+    decimal Quantity,
+    decimal ReturnedQuantity,
+    string StatusText);
+
+/// <summary>会员提货单直查详情（QUANTITY_PICKUP / AMOUNT_PICKUP）。</summary>
+public sealed record BenefitPickupReceiptDto(
+    string PickupKind, // QUANTITY / AMOUNT
+    string PickupNo,
+    DateTime PickupTime,
+    string MemberName,
+    string MemberPhone,
+    string OperatorName,
+    string StatusText,
+    decimal? GoodsAmount,
+    decimal? RightDeductAmount,
+    decimal? SupplementAmount,
+    string? SupplementPayMethodText,
+    string? Remark,
+    IReadOnlyList<BenefitPickupReceiptLineDto> Lines);
+
+public sealed record BenefitReceiptPaymentDto(
+    string PayMethodCode,
+    string PayMethodName,
+    string? PayTag,
+    string PayTagText,
+    decimal Amount);
+
+/// <summary>会员权益凭证直查详情（AMOUNT_RECEIPT / TARGET_RECEIPT）。</summary>
+public sealed record BenefitReceiptDetailDto(
+    string ReceiptKind, // AMOUNT / TARGET
+    string ReceiptNo,
+    string StatusText,
+    string ReceiptTypeCode,
+    string ReceiptTypeText,
+    DateTime CreateTime,
+    string MemberName,
+    string MemberPhone,
+    decimal TotalAmount,
+    decimal RightDeductAmount,
+    decimal SupplementAmount,
+    string? Reason,
+    string OperatorName,
+    IReadOnlyList<BenefitReceiptPaymentDto> Payments);
+
+/// <summary>前后台统一会员权益工作区首页总览（1:1 对齐 V1.0.14 MemberBenefitWorkspace.vue）。</summary>
+public sealed record MemberBenefitWorkspaceOverviewDto(
+    long MemberId,
+    string MemberName,
+    string MemberPhone,
+    decimal MemberBalance,
+    decimal MemberCoupon,
+    int QuantityRightCount,
+    decimal AmountRemainingTotal,
+    int TargetPlanCount,
+    IReadOnlyList<MemberQuantityRightDto> QuantityRights,
+    IReadOnlyList<MemberAmountRightDto> AmountRights,
+    IReadOnlyList<MemberTargetPlanDto> TargetPlans);
+
+// ==================== P1 多品寄存提货 / 权益包同品牌多品提货预览与批量确认 ====================
+
+public sealed record QuantityPickupLineInput(long RightId, decimal Quantity);
+
+public sealed record QuantityPickupPreviewLineDto(
+    long RightId,
+    long GoodsId,
+    string GoodsName,
+    decimal GrantedQuantity,
+    decimal PickedQuantity,
+    decimal PickupQuantity,
+    decimal RemainingAfterPickup,
+    decimal CurrentStock);
+
+public sealed record QuantityPickupPreviewDto(IReadOnlyList<QuantityPickupPreviewLineDto> Lines);
+
+public sealed record BatchPickupQuantityRequest(
+    long MemberId,
+    IReadOnlyList<QuantityPickupLineInput> Lines,
+    string? Remark = null,
+    string? OperatorName = null);
+
+public sealed record BatchPickupQuantityResult(
+    string PickupNo,
+    IReadOnlyList<MemberQuantityPickupDto> Lines);
+
+public sealed record AmountPickupLineInput(long GoodsId, decimal Quantity);
+
+public sealed record AmountPickupPreviewLineDto(
+    long GoodsId,
+    string GoodsName,
+    string GoodsBarcode,
+    decimal Quantity,
+    decimal UnitPrice,
+    decimal LineAmount,
+    decimal CurrentStock);
+
+public sealed record AmountPickupPreviewDto(
+    long AmountRightId,
+    decimal GoodsAmount,
+    decimal RightDeductAmount,
+    decimal SupplementAmount,
+    decimal RemainingAmountAfter,
+    IReadOnlyList<AmountPickupPreviewLineDto> Lines);
+
+public sealed record BatchPickupAmountRequest(
+    long MemberId,
+    long AmountRightId,
+    IReadOnlyList<AmountPickupLineInput> Lines,
+    IReadOnlyList<NexPOS.Application.Pos.PaymentRequest>? Payments = null,
+    string? Remark = null,
+    string? OperatorName = null);
+
+public sealed record BatchPickupAmountResult(
+    string PickupNo,
+    decimal GoodsAmount,
+    decimal RightDeductAmount,
+    decimal SupplementAmount,
+    decimal RemainingAmountAfter,
+    IReadOnlyList<MemberAmountPickupDto> Lines);

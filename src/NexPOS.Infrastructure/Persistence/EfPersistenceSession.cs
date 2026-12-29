@@ -689,8 +689,23 @@ internal sealed class EfPersistenceSession : IPersistenceSession
     public Task<List<MemberQuantityRightLog>> ListMemberQuantityRightLogsAsync(long rightId, CancellationToken ct = default)
         => _dbContext.MemberQuantityRightLogs.AsNoTracking().Where(x => x.RightId == rightId).OrderByDescending(x => x.CreateTime).ThenByDescending(x => x.Id).ToListAsync(ct);
 
+    public Task<List<MemberQuantityRightLog>> ListMemberQuantityRightLogsByMemberAsync(long memberId, int limit, CancellationToken ct = default)
+        => _dbContext.MemberQuantityRightLogs.AsNoTracking().Where(x => x.MemberId == memberId).OrderByDescending(x => x.CreateTime).ThenByDescending(x => x.Id).Take(Math.Clamp(limit, 1, 100)).ToListAsync(ct);
+
     public Task<MemberQuantityPickup?> FindMemberQuantityPickupByIdAsync(long id, CancellationToken ct = default)
         => _dbContext.MemberQuantityPickups.FirstOrDefaultAsync(x => x.Id == id, ct);
+
+    public Task<MemberQuantityPickup?> FindMemberQuantityPickupByNoAsync(string pickupNo, CancellationToken ct = default)
+        => _dbContext.MemberQuantityPickups.AsNoTracking().FirstOrDefaultAsync(x => x.PickupNo == pickupNo, ct);
+
+    public Task<List<MemberQuantityPickup>> ListMemberQuantityPickupsByBatchNoAsync(string pickupNo, CancellationToken ct = default)
+    {
+        var prefix = pickupNo + "-";
+        return _dbContext.MemberQuantityPickups.AsNoTracking()
+            .Where(x => x.PickupNo == pickupNo || x.PickupNo.StartsWith(prefix))
+            .OrderBy(x => x.Id)
+            .ToListAsync(ct);
+    }
 
     public Task<List<MemberQuantityPickup>> ListMemberQuantityPickupsAsync(long? rightId = null, CancellationToken ct = default)
         => rightId.HasValue
@@ -715,8 +730,23 @@ internal sealed class EfPersistenceSession : IPersistenceSession
     public Task<List<MemberAmountRightLog>> ListMemberAmountRightLogsAsync(long rightId, CancellationToken ct = default)
         => _dbContext.MemberAmountRightLogs.AsNoTracking().Where(x => x.RightId == rightId).OrderByDescending(x => x.CreateTime).ThenByDescending(x => x.Id).ToListAsync(ct);
 
+    public Task<List<MemberAmountRightLog>> ListMemberAmountRightLogsByMemberAsync(long memberId, int limit, CancellationToken ct = default)
+        => _dbContext.MemberAmountRightLogs.AsNoTracking().Where(x => x.MemberId == memberId).OrderByDescending(x => x.CreateTime).ThenByDescending(x => x.Id).Take(Math.Clamp(limit, 1, 100)).ToListAsync(ct);
+
     public Task<MemberAmountPickup?> FindMemberAmountPickupByIdAsync(long id, CancellationToken ct = default)
         => _dbContext.MemberAmountPickups.FirstOrDefaultAsync(x => x.Id == id, ct);
+
+    public Task<MemberAmountPickup?> FindMemberAmountPickupByNoAsync(string pickupNo, CancellationToken ct = default)
+        => _dbContext.MemberAmountPickups.AsNoTracking().FirstOrDefaultAsync(x => x.PickupNo == pickupNo, ct);
+
+    public Task<List<MemberAmountPickup>> ListMemberAmountPickupsByBatchNoAsync(string pickupNo, CancellationToken ct = default)
+    {
+        var prefix = pickupNo + "-";
+        return _dbContext.MemberAmountPickups.AsNoTracking()
+            .Where(x => x.PickupNo == pickupNo || x.PickupNo.StartsWith(prefix))
+            .OrderBy(x => x.Id)
+            .ToListAsync(ct);
+    }
 
     public Task<List<MemberAmountPickup>> ListMemberAmountPickupsAsync(long? rightId = null, CancellationToken ct = default)
         => rightId.HasValue
@@ -729,6 +759,14 @@ internal sealed class EfPersistenceSession : IPersistenceSession
     public Task<MemberTargetPlan?> FindMemberTargetPlanByIdAsync(long id, CancellationToken ct = default)
         => _dbContext.MemberTargetPlans.FirstOrDefaultAsync(x => x.Id == id, ct);
 
+    public Task<List<MemberTargetPlan>> ListActiveMemberTargetPlansByMemberAndBrandsAsync(long memberId, IReadOnlyCollection<long> brandIds, CancellationToken ct = default)
+        => brandIds.Count == 0
+            ? Task.FromResult(new List<MemberTargetPlan>())
+            : _dbContext.MemberTargetPlans
+                .Where(x => x.MemberId == memberId && x.Status == MemberTargetPlan.StatusActive && brandIds.Contains(x.BrandId))
+                .OrderBy(x => x.Id)
+                .ToListAsync(ct);
+
     public async Task AddMemberTargetPlanAsync(MemberTargetPlan plan, CancellationToken ct = default)
         => await _dbContext.MemberTargetPlans.AddAsync(plan, ct);
 
@@ -737,6 +775,15 @@ internal sealed class EfPersistenceSession : IPersistenceSession
 
     public Task<List<MemberTargetProgressLog>> ListMemberTargetProgressLogsAsync(long planId, CancellationToken ct = default)
         => _dbContext.MemberTargetProgressLogs.AsNoTracking().Where(x => x.PlanId == planId).OrderByDescending(x => x.CreateTime).ThenByDescending(x => x.Id).ToListAsync(ct);
+
+    public Task<List<MemberTargetProgressLog>> ListMemberTargetProgressLogsByMemberAsync(long memberId, int limit, CancellationToken ct = default)
+        => _dbContext.MemberTargetProgressLogs.AsNoTracking().Where(x => x.MemberId == memberId).OrderByDescending(x => x.CreateTime).ThenByDescending(x => x.Id).Take(Math.Clamp(limit, 1, 100)).ToListAsync(ct);
+
+    public Task<List<MemberTargetProgressLog>> ListMemberTargetProgressLogsByRefOrderNoAsync(string refOrderNo, CancellationToken ct = default)
+        => _dbContext.MemberTargetProgressLogs.AsNoTracking().Where(x => x.RefOrderNo == refOrderNo).OrderBy(x => x.Id).ToListAsync(ct);
+
+    public Task<bool> ExistsMemberTargetProgressLogByRequestNoAsync(string requestNo, CancellationToken ct = default)
+        => _dbContext.MemberTargetProgressLogs.AsNoTracking().AnyAsync(x => x.RequestNo == requestNo, ct);
 
     // R3.9 真实字典表与树形资源权限表
     public Task<List<SysDict>> ListSysDictsAsync(CancellationToken ct = default)

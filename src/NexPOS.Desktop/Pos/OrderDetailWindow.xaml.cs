@@ -64,6 +64,15 @@ public partial class OrderDetailWindow : Window
         }
     }
 
+    private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape)
+        {
+            e.Handled = true;
+            Close();
+        }
+    }
+
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 
     private static SolidColorBrush CreateBrush(string hex)

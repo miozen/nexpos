@@ -316,3 +316,11 @@
   3. **术语与字典全链路一致**：订单详情、混合收银台、财务分析中的支付方式与支付渠道子标签一律联动 `sys_dict_detail`（`pos_payment_method` / `paySubTag`）中文描述并按后台 `Sort` 排序；订单会员身份统一展示该会员的品牌等级描述（无品牌等级时为「普通会员」，散客为「普通散客」）。
   4. **全弹窗 `Esc` 退出与星云样式统一**：所有模态弹窗统一星云蓝紫样式并支持按 `Esc` 退出；高危二次确认一律使用 `NebulaConfirmDialog`，禁止退回原生 `MessageBox`。
 - 状态：已确认并随 R3.5 落地（2026-12-25）。
+
+### D-038：锁定 `D:\20_Projects\nexpos\money-pos` 为唯一只读对照基线，禁用 `D:\20_Projects\money-pos`（2026-12-28）
+- 背景：跨机接力核验确认本机 `D:\20_Projects\nexpos\money-pos` 为完整的「万象收银 V1.0.14」前后端源码，而 `D:\20_Projects\money-pos` 为较旧版本（缺失 V1.0.14 权益工作区、办理流水与混合收银台升级计划全链路）。
+- 决策：
+  1. 唯一只读对照基线正式锁定为 `D:\20_Projects\nexpos\money-pos`（万象收银 V1.0.14），全程严格只读。
+  2. 明确禁止再将 `D:\20_Projects\money-pos`（及历史路径 `D:\20_Projects\wanxiang-pos\money-pos`）作为任何 1:1 迁移对照参考。
+  3. 同步更新 `AGENTS.md` 与 `docs/HANDOFF.md` 保持全局一致。
+- 状态：已确认并生效（2026-12-28）。

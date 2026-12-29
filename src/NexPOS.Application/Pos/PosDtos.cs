@@ -68,14 +68,16 @@ public sealed record LineView(
     decimal RetailPrice,
     decimal MemberPrice,
     decimal CouponAmount,
-    decimal SubTotal);
+    decimal SubTotal,
+    long? BrandId = null);
 
 /// <summary>正式结算请求。</summary>
 public sealed record CheckoutRequest(
     string RequestNo,
     TrialRequest Trial,
     string? Remark,
-    string? MemberName);
+    string? MemberName,
+    IReadOnlyList<long>? SelectedTargetPlanIds = null);
 
 /// <summary>结算结果。</summary>
 public sealed record CheckoutResult(

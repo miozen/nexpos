@@ -72,6 +72,10 @@ public sealed class OrderRefundService
                 // D-027 #5：退款原因落库
                 order.SetRefundReason(request.RefundReason);
 
+                // 1:1 复刻 V1.0.14 MemberTargetBenefitService.markRefundReviewRequired：
+                // 计入过升级计划的订单发生整单或部分退款时，写入 REFUND_REVIEW_REQUIRED 复核审计，不自动降级会员等级。
+                await MarkTargetRefundReviewRequiredAsync(session, order.OrderNo, reqId, operatorName, nowUtc, token);
+
                 // 退款审计日志
                 var logJson = global::System.Text.Json.JsonSerializer.Serialize(new
                 {
@@ -360,6 +364,49 @@ public sealed class OrderRefundService
                 order.MemberId, member.Name, member.Phone, "COUPON", "REFUND",
                 refundMemberCoupon, member.Coupon + refundMemberCoupon,
                 "售后退货返还会员券", operatorName, utcNow, order.OrderNo, 0m), ct);
+        }
+    }
+
+    private static async Task MarkTargetRefundReviewRequiredAsync(
+        IPersistenceSession session,
+        string orderNo,
+        string refundReqId,
+        string operatorName,
+        DateTime utcNow,
+        CancellationToken ct)
+    {
+        var logs = await session.ListMemberTargetProgressLogsByRefOrderNoAsync(orderNo, ct);
+        var planIds = logs
+            .Where(x => string.Equals(x.Action, MemberTargetProgressLog.ActionSaleContribution, StringComparison.OrdinalIgnoreCase))
+            .Select(x => x.PlanId)
+            .Distinct()
+            .ToList();
+
+        foreach (var planId in planIds)
+        {
+            var reviewReqNo = $"{refundReqId}-TARGET-{planId}";
+            if (await session.ExistsMemberTargetProgressLogByRequestNoAsync(reviewReqNo, ct))
+            {
+                continue;
+            }
+
+            var plan = await session.FindMemberTargetPlanByIdAsync(planId, ct);
+            if (plan is null)
+            {
+                continue;
+            }
+
+            await session.AddMemberTargetProgressLogAsync(MemberTargetProgressLog.Create(
+                plan.Id,
+                plan.MemberId,
+                0m,
+                plan.CurrentAmount,
+                orderNo,
+                operatorName,
+                "TARGET关联销售发生退款，需人工复核",
+                utcNow,
+                MemberTargetProgressLog.ActionRefundReviewRequired,
+                reviewReqNo), ct);
         }
     }
 }

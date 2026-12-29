@@ -36,10 +36,16 @@ public sealed class OrderQueryService
         }, ct);
     }
 
-    /// <summary>订单详情（头 + 明细 + 支付）。</summary>
+    /// <summary>订单详情（头 + 明细 + 支付）。允许订单查询权限或前台收银员权限直查关联单据。</summary>
     public Task<OrderDetailView?> GetDetailAsync(string orderNo, CancellationToken ct = default)
     {
-        _currentUser.EnsurePermission(PermissionCatalog.OrderList);
+        var allowed = _currentUser.HasPermission(PermissionCatalog.OrderList) ||
+                      _currentUser.HasPermission(PermissionCatalog.PosCashier) ||
+                      _currentUser.HasPermission(PermissionCatalog.MemberView);
+        if (!allowed)
+        {
+            throw new BusinessException(BizErrorCode.Forbidden, "当前账号没有查看订单详情的权限。");
+        }
         return ReadAsync(async session =>
         {
             var order = await session.FindSalesOrderByNoAsync(orderNo, ct);

@@ -1,44 +1,100 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
 using NexPOS.Application.Goods;
 using NexPOS.Application.Members;
+using NexPOS.Application.Pos;
 using NexPOS.Application.System;
 using NexPOS.Desktop.Controls;
 using NexPOS.Desktop.Members;
+using NexPOS.Desktop.Pos;
+using NexPOS.Domain.Goods;
+using NexPOS.Domain.Members;
 using NexPOS.Domain.Shared;
 using NexPOS.Domain.System;
 
 namespace NexPOS.Desktop.Admin.Pages;
 
+/// <summary>
+/// 前后台统一会员权益工作区（1:1 对齐 V1.0.14 MemberBenefitWorkspace + Quantity/Amount/Target Panel）：
+/// - 顶部独立智能选会员（不干扰 POS 销售会员）→ 三卡片首页；
+/// - 商品寄存：独立多品清单 + 统一计价试算 + 整单优惠 + 组合支付 + 生成正式订单（不扣库存）+ 一单多品提货预览与原子出库；
+/// - 品牌权益包：组合支付购包与凭证 + 选包 + 同品牌多品提货预览与补差组合支付；
+/// - 会员升级计划：3 字段建计划（目标档位+初始进度+原因）+ 仅进行中计划可点「取消计划」（必填原因 + 有流水守卫）；
+/// - 三类专板底部均嵌入通用办理流水（10/20 条 + 点击关联单据直查详情）；
+/// - 支持 useCashierSession 区分前台收银员会话与后台独立管理员会话。
+/// </summary>
 public partial class MemberBenefitPage : UserControl, IAdminPage
 {
+    private enum WorkspaceTab { Home, Quantity, Amount, Target }
+
     private readonly MemberAssetBenefitService _assetService;
     private readonly MemberManagementService _memberService;
     private readonly GoodsManagementService _goodsService;
+    private readonly OrderQueryService? _orderQueryService;
+    private readonly PosCashierService? _cashierService;
+    private readonly SystemDictService? _dictService;
     private readonly CurrentUserSession _session;
     private readonly AdminWorkspaceStateStore _stateStore;
+    private readonly bool _useCashierSession;
+    private readonly DispatcherTimer _searchTimer;
+
+    private readonly ObservableCollection<DepositItemRow> _depositItems = [];
+    private readonly ObservableCollection<AmtDraftItemRow> _amtDraftItems = [];
+    private List<GoodsOption> _catalogGoods = [];
+    private List<QtyRightRow> _qtyRightRows = [];
+    private List<(string Code, string Name)> _paySubTags = [];
+
+    private MemberView? _selectedMember;
+    private MemberBenefitWorkspaceOverviewDto? _currentOverview;
+    private TrialResult? _depositTrial;
+    private WorkspaceTab _activeTab = WorkspaceTab.Home;
+    private int _searchGeneration;
 
     public MemberBenefitPage(
         MemberAssetBenefitService assetService,
         MemberManagementService memberService,
         GoodsManagementService goodsService,
         CurrentUserSession session,
-        AdminWorkspaceStateStore stateStore)
+        AdminWorkspaceStateStore stateStore,
+        OrderQueryService? orderQueryService = null,
+        bool useCashierSession = false,
+        PosCashierService? cashierService = null,
+        SystemDictService? dictService = null)
     {
         InitializeComponent();
         _assetService = assetService;
         _memberService = memberService;
         _goodsService = goodsService;
+        _orderQueryService = orderQueryService;
+        _cashierService = cashierService;
+        _dictService = dictService;
         _session = session;
         _stateStore = stateStore;
+        _useCashierSession = useCashierSession;
 
-        KeywordBox.SearchSubmitted += () => _ = LoadCurrentTabAsync();
-        KeywordBox.Cleared += () => _ = LoadCurrentTabAsync();
+        _searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _searchTimer.Tick += OnSearchTimerTick;
+
+        QtyDepositGrid.ItemsSource = _depositItems;
+        AmtPickupDraftGrid.ItemsSource = _amtDraftItems;
+
+        QuantityHistoryControl.Configure(_assetService, _orderQueryService, _session, _useCashierSession);
+        AmountHistoryControl.Configure(_assetService, _orderQueryService, _session, _useCashierSession);
+        TargetHistoryControl.Configure(_assetService, _orderQueryService, _session, _useCashierSession);
+
+        QuantityHistoryControl.ErrorOccurred += msg => FeedbackBar.Show(FeedbackLevel.Error, msg);
+        AmountHistoryControl.ErrorOccurred += msg => FeedbackBar.Show(FeedbackLevel.Error, msg);
+        TargetHistoryControl.ErrorOccurred += msg => FeedbackBar.Show(FeedbackLevel.Error, msg);
 
         Loaded += async (_, _) =>
         {
-            PrimaryActionButton.IsEnabled = CanEdit;
-            await LoadCurrentTabAsync();
+            ApplyEditPermissions();
+            UpdateWorkspaceVisibility();
+            await LoadSharedLookupsAsync();
         };
     }
 
@@ -46,294 +102,953 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
     public bool HasUnsavedChanges => false;
     public string UnsavedChangesMessage => string.Empty;
     public void SaveState(AdminWorkspaceStateStore store) { }
-    public void DisposePage() { }
+    public void DisposePage() => _searchTimer.Stop();
 
-    private bool CanEdit => _session.HasAdminPermission(PermissionCatalog.MemberEdit) || _session.HasAdminPermission(PermissionCatalog.MemberAdd);
-    private string? SelectedStatus => ((StatusFilterCombo.SelectedItem as ComboBoxItem)?.Tag as string) is { Length: > 0 } s ? s : null;
+    private IDisposable? BeginScope() => _useCashierSession ? null : _session.BeginAdminScope();
 
-    private async Task LoadCurrentTabAsync()
+    private bool CanEdit => _useCashierSession
+        ? (_session.HasPermission(PermissionCatalog.PosCashier) ||
+           _session.HasPermission(PermissionCatalog.MemberEdit) ||
+           _session.HasPermission(PermissionCatalog.MemberAdd))
+        : (_session.HasAdminPermission(PermissionCatalog.MemberEdit) ||
+           _session.HasAdminPermission(PermissionCatalog.MemberAdd));
+
+    private void ApplyEditPermissions()
     {
-        if (!IsLoaded) return;
-        var kw = KeywordBox.Text.Trim();
-        var status = SelectedStatus;
+        var editable = CanEdit;
+        AddAmountButton.IsEnabled = editable;
+        AddTargetButton.IsEnabled = editable;
+        UpdateDepositButtonState();
+        UpdatePreviewQtyPickupButtonState();
+    }
 
+    private async Task LoadSharedLookupsAsync()
+    {
         try
         {
-            using (_session.BeginAdminScope())
+            using (BeginScope())
             {
-                switch (BenefitTabControl.SelectedIndex)
+                var cat = await _goodsService.GetCatalogAsync();
+                _catalogGoods = cat.Products
+                    .Where(p => string.Equals(p.Status, Product.StatusSale, StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(p.Status))
+                    .Select(p => new GoodsOption(p.Id, p.BrandId, p.CategoryId, p.CategoryName, p.Name, p.Barcode, p.SalePrice, p.Stock, p.IsCombo, p.IsDiscountParticipable))
+                    .ToList();
+
+                if (_dictService is not null)
                 {
-                    case 0:
-                        QtyOverlay.ShowLoading("正在加载数量权益...");
-                        var qRights = await _assetService.ListQuantityRightsAsync(kw, null, null, status);
-                        QtyRightsGrid.ItemsSource = qRights;
-                        if (qRights.Count == 0) QtyOverlay.ShowEmpty("暂无数量权益", "点击「新增」为会员办理品牌数量权益。");
-                        else QtyOverlay.Hide();
-
-                        var qPickups = await _assetService.ListQuantityPickupsAsync();
-                        QtyPickupsGrid.ItemsSource = qPickups.Select(x => new QtyPickupRow(x)).ToList();
-                        break;
-
-                    case 1:
-                        AmtOverlay.ShowLoading("正在加载金额权益...");
-                        var aRights = await _assetService.ListAmountRightsAsync(kw, null, null, status);
-                        AmtRightsGrid.ItemsSource = aRights;
-                        if (aRights.Count == 0) AmtOverlay.ShowEmpty("暂无金额权益", "点击「新增」为会员办理品牌金额权益包。");
-                        else AmtOverlay.Hide();
-
-                        var aPickups = await _assetService.ListAmountPickupsAsync();
-                        AmtPickupsGrid.ItemsSource = aPickups;
-                        break;
-
-                    default:
-                        TargetOverlay.ShowLoading("正在加载目标升级计划...");
-                        var plans = await _assetService.ListTargetPlansAsync(kw, null, null, status);
-                        TargetPlansGrid.ItemsSource = plans.Select(x => new TargetPlanRow(x)).ToList();
-                        if (plans.Count == 0) TargetOverlay.ShowEmpty("暂无目标升级计划", "点击「新增」为会员开通累计消费升级计划。");
-                        else TargetOverlay.Hide();
-                        break;
+                    _paySubTags = (await _dictService.GetActiveOrderedAsync(SystemDictService.DictPaySubTag)).ToList();
                 }
             }
         }
+        catch { }
+    }
+
+    // ---------- 顶部独立会员搜索（不干扰 POS 销售会员） ----------
+
+    private void OnMemberSearchTextChanged(object sender, TextChangedEventArgs e)
+    {
+        MemberSearchPlaceholder.Visibility = string.IsNullOrEmpty(MemberSearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        _searchTimer.Stop();
+        if (string.IsNullOrWhiteSpace(MemberSearchBox.Text))
+        {
+            MemberSearchPopup.IsOpen = false;
+            return;
+        }
+        _searchTimer.Start();
+    }
+
+    private async void OnSearchTimerTick(object? sender, EventArgs e)
+    {
+        _searchTimer.Stop();
+        var kw = MemberSearchBox.Text.Trim();
+        if (!MemberQuickSearchPolicy.ShouldSearch(kw))
+        {
+            MemberSearchPopup.IsOpen = false;
+            return;
+        }
+
+        var gen = ++_searchGeneration;
+        try
+        {
+            List<MemberView> hits;
+            using (BeginScope())
+            {
+                hits = await _memberService.SearchMembersAsync(kw);
+            }
+
+            if (gen != _searchGeneration) return;
+            MemberSuggestList.ItemsSource = hits;
+            MemberSuggestList.SelectedIndex = hits.Count > 0 ? 0 : -1;
+            MemberSearchPopup.IsOpen = hits.Count > 0;
+        }
         catch (Exception ex)
         {
-            FeedbackBar.Show(FeedbackLevel.Error, $"加载权益数据失败：{ex.Message}");
+            FeedbackBar.Show(FeedbackLevel.Error, $"搜索会员失败：{ex.Message}");
         }
     }
 
-    private void OnTabChanged(object sender, SelectionChangedEventArgs e)
+    private void OnMemberSearchKeyDown(object sender, KeyEventArgs e)
     {
-        if (!IsLoaded || !ReferenceEquals(e.Source, BenefitTabControl)) return;
-        _ = LoadCurrentTabAsync();
-    }
+        if (e.Key == Key.Escape) { MemberSearchPopup.IsOpen = false; e.Handled = true; return; }
+        if (!MemberSearchPopup.IsOpen || MemberSuggestList.Items.Count == 0) return;
 
-    private void OnFilterChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!IsLoaded) return;
-        _ = LoadCurrentTabAsync();
-    }
-
-    private void OnSearchClick(object sender, RoutedEventArgs e) => _ = LoadCurrentTabAsync();
-    private void OnRefreshClick(object sender, RoutedEventArgs e) => _ = LoadCurrentTabAsync();
-
-    private void OnPrimaryActionClick(object sender, RoutedEventArgs e)
-    {
-        var kind = BenefitTabControl.SelectedIndex switch
+        if (e.Key == Key.Down)
         {
-            0 => MemberBenefitActionKind.PurchaseQuantity,
-            1 => MemberBenefitActionKind.PurchaseAmount,
-            _ => MemberBenefitActionKind.CreateTargetPlan
-        };
-
-        var win = new MemberBenefitActionWindow(kind, _assetService, _memberService, _goodsService, _session)
+            MemberSuggestList.SelectedIndex = Math.Min(MemberSuggestList.SelectedIndex + 1, MemberSuggestList.Items.Count - 1);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Up)
         {
-            Owner = Window.GetWindow(this)
-        };
-        if (win.ShowDialog() == true)
+            MemberSuggestList.SelectedIndex = Math.Max(MemberSuggestList.SelectedIndex - 1, 0);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter)
         {
-            FeedbackBar.Show(FeedbackLevel.Success, win.ResultMessage ?? "办理成功。");
-            _ = LoadCurrentTabAsync();
+            var picked = MemberSuggestList.SelectedItem as MemberView ?? MemberSuggestList.Items[0] as MemberView;
+            if (picked is not null) SelectMember(picked);
+            e.Handled = true;
         }
     }
 
-    private async void OnQtyRightSelected(object sender, SelectionChangedEventArgs e)
+    private void OnSuggestListPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (QtyRightsGrid.SelectedItem is MemberQuantityRightDto dto)
+        if (e.Key == Key.Enter && MemberSuggestList.SelectedItem is MemberView picked)
         {
-            using (_session.BeginAdminScope())
-            {
-                var pickups = await _assetService.ListQuantityPickupsAsync(dto.Id);
-                QtyPickupsGrid.ItemsSource = pickups.Select(x => new QtyPickupRow(x)).ToList();
-            }
+            SelectMember(picked);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            MemberSearchPopup.IsOpen = false;
+            e.Handled = true;
         }
     }
 
-    private async void OnAmtRightSelected(object sender, SelectionChangedEventArgs e)
+    private void OnSuggestItemClick(object sender, MouseButtonEventArgs e)
     {
-        if (AmtRightsGrid.SelectedItem is MemberAmountRightDto dto)
-        {
-            using (_session.BeginAdminScope())
-            {
-                AmtPickupsGrid.ItemsSource = await _assetService.ListAmountPickupsAsync(dto.Id);
-            }
-        }
+        if (MemberSuggestList.SelectedItem is MemberView picked) SelectMember(picked);
     }
 
-    private void OnQtyPickupClick(object sender, RoutedEventArgs e)
+    private void SelectMember(MemberView member)
     {
-        if (sender is not FrameworkElement { DataContext: MemberQuantityRightDto right }) return;
-        var win = new MemberBenefitActionWindow(
-            MemberBenefitActionKind.PickupQuantity, _assetService, _memberService, _goodsService, _session,
-            targetRecordId: right.Id, fixedBrandId: right.BrandId,
-            headerTitle: $"{right.MemberName} · {right.TierName}",
-            headerSub: $"品牌：{right.BrandName} · 当前剩余：{right.RemainingQty:0.##} 件")
-        {
-            Owner = Window.GetWindow(this)
-        };
-        if (win.ShowDialog() == true)
-        {
-            FeedbackBar.Show(FeedbackLevel.Success, win.ResultMessage ?? "提货成功。");
-            _ = LoadCurrentTabAsync();
-        }
+        _selectedMember = member;
+        _activeTab = WorkspaceTab.Home;
+        _depositItems.Clear();
+        _depositTrial = null;
+        QtyDepositCard.Visibility = Visibility.Collapsed;
+        QtyDepositSummaryText.Text = string.Empty;
+        _amtDraftItems.Clear();
+        MemberSearchPopup.IsOpen = false;
+        MemberSearchBox.Clear();
+        UpdateMemberHeader();
+        UpdateWorkspaceVisibility();
+        UpdateDepositButtonState();
+        _ = LoadWorkspaceAsync();
     }
 
-    private async void OnQtyCancelClick(object sender, RoutedEventArgs e)
+    private void OnClearMemberClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: MemberQuantityRightDto right }) return;
-        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "作废确认", $"确定作废【{right.MemberName} - {right.TierName}】的数量权益吗？", "确认作废", isDanger: true))
+        _selectedMember = null;
+        _currentOverview = null;
+        _activeTab = WorkspaceTab.Home;
+        _depositItems.Clear();
+        _depositTrial = null;
+        QtyDepositCard.Visibility = Visibility.Collapsed;
+        QtyDepositSummaryText.Text = string.Empty;
+        _amtDraftItems.Clear();
+        MemberSearchPopup.IsOpen = false;
+        MemberSearchBox.Clear();
+        UpdateMemberHeader();
+        UpdateWorkspaceVisibility();
+        UpdateDepositButtonState();
+    }
+
+    private void UpdateMemberHeader()
+    {
+        if (_selectedMember is null)
+        {
+            SelectedMemberInfoPanel.Visibility = Visibility.Collapsed;
+            NoMemberHeaderText.Visibility = Visibility.Visible;
+            ClearMemberButton.Visibility = Visibility.Collapsed;
             return;
+        }
+
+        SelectedMemberInfoPanel.Visibility = Visibility.Visible;
+        NoMemberHeaderText.Visibility = Visibility.Collapsed;
+        ClearMemberButton.Visibility = Visibility.Visible;
+        SelectedMemberNameText.Text = _selectedMember.Name;
+        SelectedMemberPhoneText.Text = _selectedMember.Phone;
+        SelectedMemberAssetText.Text = $"余额 ¥{_selectedMember.Balance:N2} · 会员券 ¥{_selectedMember.Coupon:N2}";
+    }
+
+    private void UpdateWorkspaceVisibility()
+    {
+        var hasMember = _selectedMember is not null;
+        EmptyMemberBanner.Visibility = hasMember ? Visibility.Collapsed : Visibility.Visible;
+        HomeCardsPanel.Visibility = hasMember && _activeTab == WorkspaceTab.Home ? Visibility.Visible : Visibility.Collapsed;
+        QuantityPanel.Visibility = hasMember && _activeTab == WorkspaceTab.Quantity ? Visibility.Visible : Visibility.Collapsed;
+        AmountPanel.Visibility = hasMember && _activeTab == WorkspaceTab.Amount ? Visibility.Visible : Visibility.Collapsed;
+        TargetPanel.Visibility = hasMember && _activeTab == WorkspaceTab.Target ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // ---------- 数据加载与卡片导航 ----------
+
+    private async Task LoadWorkspaceAsync()
+    {
+        if (_selectedMember is null) return;
+        var memberId = _selectedMember.Id;
 
         try
         {
-            using (_session.BeginAdminScope())
+            MemberBenefitWorkspaceOverviewDto overview;
+            using (BeginScope())
             {
-                await _assetService.CancelQuantityRightAsync(right.Id, "管理员作废");
+                overview = await _assetService.GetMemberWorkspaceOverviewAsync(memberId);
             }
-            FeedbackBar.Show(FeedbackLevel.Success, "已作废该数量权益。");
-            await LoadCurrentTabAsync();
+
+            _currentOverview = overview;
+            SelectedMemberAssetText.Text = $"余额 ¥{overview.MemberBalance:N2} · 会员券 ¥{overview.MemberCoupon:N2}";
+            QuantityCardCountText.Text = $"{overview.QuantityRightCount} 项";
+            AmountCardBalanceText.Text = $"¥{overview.AmountRemainingTotal:N2}";
+            TargetCardCountText.Text = $"{overview.TargetPlanCount} 个";
+
+            _qtyRightRows = overview.QuantityRights.Select(x => new QtyRightRow(x)).ToList();
+            QtyRightsGrid.ItemsSource = _qtyRightRows;
+            if (_qtyRightRows.Count == 0) QtyOverlay.ShowEmpty("暂无商品寄存", "上方搜索商品并点击「办理寄存」新增寄存。");
+            else QtyOverlay.Hide();
+            UpdatePreviewQtyPickupButtonState();
+
+            AmtRightsGrid.ItemsSource = overview.AmountRights;
+            if (overview.AmountRights.Count == 0) AmtOverlay.ShowEmpty("暂无品牌权益包", "点击下方「购买权益包」为该会员办理。");
+            else AmtOverlay.Hide();
+
+            var usableAmt = overview.AmountRights
+                .Where(x => x.Status == MemberAmountRight.StatusActive && x.RemainingAmount > 0m)
+                .Select(x => new AmtUseRightOption(x))
+                .ToList();
+            AmtUseRightCombo.ItemsSource = usableAmt;
+            AmtUseRightCombo.SelectedIndex = -1;
+            ResetAmountDraft();
+
+            TargetPlansGrid.ItemsSource = overview.TargetPlans.Select(x => new TargetPlanRow(x)).ToList();
+            if (overview.TargetPlans.Count == 0) TargetOverlay.ShowEmpty("暂无会员升级计划", "点击右上角「建立升级计划」为该会员开通。");
+            else TargetOverlay.Hide();
+
+            await LoadActiveHistoryAsync();
         }
-        catch (BusinessException ex) { FeedbackBar.Show(FeedbackLevel.Error, ex.Message); }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"加载权益工作区失败：{ex.Message}");
+        }
     }
 
-    private async void OnQtyReturnPickupClick(object sender, RoutedEventArgs e)
+    private async Task LoadActiveHistoryAsync()
     {
-        if (sender is not FrameworkElement { DataContext: QtyPickupRow row }) return;
-        if (row.Source.ReturnableQuantity <= 0m)
+        if (_selectedMember is null) return;
+        switch (_activeTab)
         {
-            FeedbackBar.Show(FeedbackLevel.Warning, "该提货单已全部退回，无可退数量。");
+            case WorkspaceTab.Quantity:
+                await QuantityHistoryControl.LoadAsync(_selectedMember.Id, "QUANTITY");
+                break;
+            case WorkspaceTab.Amount:
+                await AmountHistoryControl.LoadAsync(_selectedMember.Id, "AMOUNT");
+                break;
+            case WorkspaceTab.Target:
+                await TargetHistoryControl.LoadAsync(_selectedMember.Id, "TARGET");
+                break;
+        }
+    }
+
+    private void OnOpenQuantityCard(object sender, MouseButtonEventArgs e)
+    {
+        _activeTab = WorkspaceTab.Quantity;
+        UpdateWorkspaceVisibility();
+        _ = LoadActiveHistoryAsync();
+    }
+
+    private void OnOpenAmountCard(object sender, MouseButtonEventArgs e)
+    {
+        _activeTab = WorkspaceTab.Amount;
+        UpdateWorkspaceVisibility();
+        _ = LoadActiveHistoryAsync();
+    }
+
+    private void OnOpenTargetCard(object sender, MouseButtonEventArgs e)
+    {
+        _activeTab = WorkspaceTab.Target;
+        UpdateWorkspaceVisibility();
+        _ = LoadActiveHistoryAsync();
+    }
+
+    private void OnBackHomeClick(object sender, RoutedEventArgs e)
+    {
+        _activeTab = WorkspaceTab.Home;
+        UpdateWorkspaceVisibility();
+    }
+
+    private void OnRefreshClick(object sender, RoutedEventArgs e) => _ = LoadWorkspaceAsync();
+
+    // ==================== P1-4: 商品寄存（1:1 对齐 QuantityBenefitPanel.vue） ====================
+
+    private void OnQtyGoodsSearchChanged(object sender, TextChangedEventArgs e)
+    {
+        QtyGoodsPlaceholder.Visibility = string.IsNullOrEmpty(QtyGoodsSearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        var kw = QtyGoodsSearchBox.Text.Trim();
+        if (kw.Length == 0)
+        {
+            QtyGoodsPopup.IsOpen = false;
             return;
         }
 
-        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "提货退回确认", $"确定退回提货单【{row.PickupNo}】的 {row.Source.ReturnableQuantity:0.##} 件【{row.GoodsName}】吗？\n退回后将同步回补商品库存与会员权益余量。", "确认退回"))
-            return;
+        var hits = _catalogGoods
+            .Where(g => g.Name.Contains(kw, StringComparison.OrdinalIgnoreCase) || g.Barcode.Contains(kw, StringComparison.OrdinalIgnoreCase))
+            .Take(15)
+            .ToList();
+        QtyGoodsSuggestList.ItemsSource = hits;
+        QtyGoodsSuggestList.SelectedIndex = hits.Count > 0 ? 0 : -1;
+        QtyGoodsPopup.IsOpen = hits.Count > 0;
+    }
+
+    private void OnQtyGoodsSearchKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape) { QtyGoodsPopup.IsOpen = false; e.Handled = true; return; }
+        if (e.Key == Key.Down && QtyGoodsPopup.IsOpen)
+        {
+            QtyGoodsSuggestList.SelectedIndex = Math.Min(QtyGoodsSuggestList.SelectedIndex + 1, QtyGoodsSuggestList.Items.Count - 1);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Up && QtyGoodsPopup.IsOpen)
+        {
+            QtyGoodsSuggestList.SelectedIndex = Math.Max(QtyGoodsSuggestList.SelectedIndex - 1, 0);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter)
+        {
+            var picked = QtyGoodsSuggestList.SelectedItem as GoodsOption ?? (QtyGoodsSuggestList.Items.Count > 0 ? QtyGoodsSuggestList.Items[0] as GoodsOption : null);
+            if (picked is not null) AddDepositGoods(picked);
+            e.Handled = true;
+        }
+    }
+
+    private void OnQtyGoodsSuggestClick(object sender, MouseButtonEventArgs e)
+    {
+        if (QtyGoodsSuggestList.SelectedItem is GoodsOption g) AddDepositGoods(g);
+    }
+
+    private void AddDepositGoods(GoodsOption g)
+    {
+        var existing = _depositItems.FirstOrDefault(x => x.GoodsId == g.Id);
+        if (existing is not null) existing.Quantity += 1m;
+        else _depositItems.Add(new DepositItemRow(g));
+
+        QtyGoodsPopup.IsOpen = false;
+        QtyGoodsSearchBox.Clear();
+        QtyDepositCard.Visibility = Visibility.Visible;
+        _ = RunDepositTrialAsync(0m);
+    }
+
+    private void OnDepositQtyMinus(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: DepositItemRow row } && row.Quantity > 1m)
+        {
+            row.Quantity -= 1m;
+            _ = RunDepositTrialAsync(0m);
+        }
+    }
+
+    private void OnDepositQtyPlus(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: DepositItemRow row })
+        {
+            row.Quantity += 1m;
+            _ = RunDepositTrialAsync(0m);
+        }
+    }
+
+    private void OnDepositRemoveClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: DepositItemRow row })
+        {
+            _depositItems.Remove(row);
+            QtyDepositCard.Visibility = _depositItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            _ = RunDepositTrialAsync(0m);
+        }
+    }
+
+    private async Task<TrialResult?> RunDepositTrialAsync(decimal manualDiscount)
+    {
+        if (_selectedMember is null || _depositItems.Count == 0 || _cashierService is null)
+        {
+            _depositTrial = null;
+            QtyDepositSummaryText.Text = string.Empty;
+            UpdateDepositButtonState();
+            return null;
+        }
 
         try
         {
-            using (_session.BeginAdminScope())
+            TrialResult trial;
+            using (BeginScope())
             {
-                await _assetService.ReturnQuantityPickupAsync(new ReturnQuantityPickupRequest(row.Source.Id, row.Source.ReturnableQuantity, "后台退回", null));
+                trial = await _cashierService.TrialAsync(BuildDepositTrialRequest(manualDiscount, null));
             }
-            FeedbackBar.Show(FeedbackLevel.Success, $"提货单【{row.PickupNo}】退回成功，库存与权益已同步回补。");
-            await LoadCurrentTabAsync();
+
+            _depositTrial = trial;
+            var lineMap = trial.Lines.ToDictionary(x => x.GoodsId);
+            foreach (var row in _depositItems)
+            {
+                if (lineMap.TryGetValue(row.GoodsId, out var l))
+                {
+                    row.RetailPrice = l.RetailPrice;
+                    row.MemberPrice = l.MemberPrice;
+                    row.MemberCoupon = PosMath.RoundHalfUp(l.CouponAmount * l.Quantity);
+                    row.SubTotal = l.SubTotal;
+                }
+            }
+
+            QtyDepositSummaryText.Text = $"已选 {_depositItems.Sum(x => x.Quantity):0} 件 · 应收 ¥{trial.FinalPayAmount:N2}";
+            UpdateDepositButtonState();
+            return trial;
         }
-        catch (BusinessException ex) { FeedbackBar.Show(FeedbackLevel.Error, ex.Message); }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"寄存试算失败：{ex.Message}");
+            return null;
+        }
     }
 
-    private void OnAmtPickupClick(object sender, RoutedEventArgs e)
+    private TrialRequest BuildDepositTrialRequest(decimal manualDiscount, IReadOnlyList<PaymentRequest>? payments) => new(
+        _depositItems.Select(x => new CartLineRequest(
+            x.GoodsId, x.Name, x.BrandId, x.Barcode, x.Quantity,
+            x.MemberPrice, 0m, x.IsDiscountParticipable, x.IsCombo, x.CategoryId, x.CategoryName)).ToList(),
+        _selectedMember?.Id,
+        0, null, manualDiscount, false, payments);
+
+    private void UpdateDepositButtonState()
     {
-        if (sender is not FrameworkElement { DataContext: MemberAmountRightDto right }) return;
-        var win = new MemberBenefitActionWindow(
-            MemberBenefitActionKind.PickupAmount, _assetService, _memberService, _goodsService, _session,
-            targetRecordId: right.Id, fixedBrandId: right.BrandId,
-            headerTitle: $"{right.MemberName} · {right.PackageName}",
-            headerSub: $"品牌：{right.BrandName} · 剩余额度：¥{right.RemainingAmount:0.00}（超额部分自动计算补差）")
-        {
-            Owner = Window.GetWindow(this)
-        };
-        if (win.ShowDialog() == true)
-        {
-            FeedbackBar.Show(FeedbackLevel.Success, win.ResultMessage ?? "提货成功。");
-            _ = LoadCurrentTabAsync();
-        }
+        AddQuantityButton.IsEnabled = CanEdit && _depositItems.Count > 0 && _depositTrial is not null && _cashierService is not null;
     }
 
-    private async void OnAmtCancelClick(object sender, RoutedEventArgs e)
+    private void UpdatePreviewQtyPickupButtonState()
     {
-        if (sender is not FrameworkElement { DataContext: MemberAmountRightDto right }) return;
-        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "作废确认", $"确定作废【{right.MemberName} - {right.PackageName}】的金额权益包吗？", "确认作废", isDanger: true))
-            return;
+        PreviewQtyPickupButton.IsEnabled = CanEdit && _qtyRightRows.Any(r => r.PickupQty > 0m);
+    }
+
+    private async void OnConfirmDepositClick(object sender, RoutedEventArgs e)
+    {
+        if (_selectedMember is null || _depositTrial is null || _cashierService is null) return;
+
+        // 复用前台 POS 混合收银工作站（CheckoutDialog），不另起第二套收银界面
+        var balance = _currentOverview?.MemberBalance ?? _selectedMember.Balance;
+        var coupon = _currentOverview?.MemberCoupon ?? _selectedMember.Coupon;
+        var ctx = new CheckoutDialogContext(
+            BaseFinalPay: _depositTrial.FinalPayAmount,
+            CouponDeduct: _depositTrial.ActualCouponDeduct,
+            ParticipatingAmount: _depositTrial.ParticipatingAmount,
+            TotalQuantity: _depositItems.Sum(x => x.Quantity),
+            MemberId: _selectedMember.Id,
+            MemberName: _selectedMember.Name,
+            MemberPhone: _selectedMember.Phone,
+            MemberBalance: balance,
+            MemberCoupon: coupon,
+            MemberVoucherCount: _selectedMember.VoucherCount,
+            AvailableCoupons: [],
+            PaySubTags: _paySubTags,
+            TargetPlanOptions: [],
+            CartBrandLines: [],
+            WindowTitle: "商品寄存 · 混合收银工作站",
+            TopNoticeText: "寄存确认收入并生成正式订单，但不会扣减实体库存。",
+            HideTargetPlanSection: true,
+            ConfirmButtonText: "确认寄存 [空格]");
+
+        var dlg = new CheckoutDialog(ctx) { Owner = Window.GetWindow(this) };
+        if (dlg.ShowDialog() != true || dlg.Result is null) return;
 
         try
         {
-            using (_session.BeginAdminScope())
+            var reqNo = $"QDP{DateTime.Now:yyyyMMddHHmmss}{Random.Shared.Next(0, 10000):D4}";
+            var trialReq = BuildDepositTrialRequest(dlg.Result.ManualDeduct, dlg.Result.Payments) with
             {
-                await _assetService.CancelAmountRightAsync(right.Id, "管理员作废");
+                WaiveCoupon = dlg.Result.WaiveCoupon,
+                VoucherCount = dlg.Result.VoucherCount,
+                VoucherRule = dlg.Result.VoucherRule
+            };
+            CheckoutResult res;
+            using (BeginScope())
+            {
+                res = await _cashierService.CheckoutDeferredQuantityAsync(new CheckoutRequest(
+                    reqNo, trialReq, "商品寄存单", _selectedMember.Name));
             }
-            FeedbackBar.Show(FeedbackLevel.Success, "已作废该金额权益包。");
-            await LoadCurrentTabAsync();
+
+            _depositItems.Clear();
+            _depositTrial = null;
+            QtyDepositCard.Visibility = Visibility.Collapsed;
+            QtyDepositSummaryText.Text = string.Empty;
+            UpdateDepositButtonState();
+
+            FeedbackBar.Show(FeedbackLevel.Success, $"商品已寄存（订单号 {res.OrderNo}，已确认收入、未扣减实体库存）。");
+            await LoadWorkspaceAsync();
         }
         catch (BusinessException ex) { FeedbackBar.Show(FeedbackLevel.Error, ex.Message); }
+        catch (Exception ex) { FeedbackBar.Show(FeedbackLevel.Error, $"办理寄存失败：{ex.Message}"); }
     }
 
-    private async void OnAmtRefundPickupClick(object sender, RoutedEventArgs e)
+    private void OnRightPickupMinus(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: MemberAmountPickupDto pickup }) return;
-        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "整单退回确认", $"确定整单退回金额权益提货单【{pickup.PickupNo}】吗？\n将返还权益额度 ¥{pickup.DeductedRightAmount:0.00} 并回补商品库存。", "确认退回"))
+        if (sender is FrameworkElement { DataContext: QtyRightRow row } && row.PickupQty > 0m)
+        {
+            row.PickupQty = Math.Max(0m, row.PickupQty - 1m);
+            UpdatePreviewQtyPickupButtonState();
+        }
+    }
+
+    private void OnRightPickupPlus(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: QtyRightRow row } && row.PickupQty < row.RemainingQty)
+        {
+            row.PickupQty = Math.Min(row.RemainingQty, row.PickupQty + 1m);
+            UpdatePreviewQtyPickupButtonState();
+        }
+    }
+
+    private async void OnPreviewQtyPickupClick(object sender, RoutedEventArgs e)
+    {
+        if (_selectedMember is null) return;
+        var lines = _qtyRightRows
+            .Where(r => r.PickupQty > 0m)
+            .Select(r => new QuantityPickupLineInput(r.Source.Id, r.PickupQty))
+            .ToList();
+        if (lines.Count == 0)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "请填写至少一项提货数量。");
             return;
+        }
 
         try
         {
-            using (_session.BeginAdminScope())
+            QuantityPickupPreviewDto preview;
+            using (BeginScope())
             {
-                await _assetService.RefundAmountPickupAsync(pickup.Id, "后台整单退回");
+                preview = await _assetService.PreviewQuantityPickupAsync(_selectedMember.Id, lines);
             }
-            FeedbackBar.Show(FeedbackLevel.Success, $"金额权益提货单【{pickup.PickupNo}】已全额退回。");
-            await LoadCurrentTabAsync();
+
+            var dlg = new QuantityPickupPreviewWindow(preview) { Owner = Window.GetWindow(this) };
+            if (dlg.ShowDialog() != true) return;
+
+            BatchPickupQuantityResult batchRes;
+            using (BeginScope())
+            {
+                batchRes = await _assetService.BatchPickupQuantityRightsAsync(
+                    new BatchPickupQuantityRequest(_selectedMember.Id, lines, "商品寄存提货"));
+            }
+
+            FeedbackBar.Show(FeedbackLevel.Success, $"提货成功（提货单号 {batchRes.PickupNo}，共 {batchRes.Lines.Count} 项商品已出库）。");
+            await LoadWorkspaceAsync();
         }
         catch (BusinessException ex) { FeedbackBar.Show(FeedbackLevel.Error, ex.Message); }
+        catch (Exception ex) { FeedbackBar.Show(FeedbackLevel.Error, $"提货失败：{ex.Message}"); }
     }
 
-    private void OnTargetContributeClick(object sender, RoutedEventArgs e)
+    // ==================== P1-5: 品牌权益包（购买与补差均复用 CheckoutDialog，预览与确认合并为「预览提货」） ====================
+
+    private async void OnAddAmountClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: TargetPlanRow row }) return;
-        var win = new MemberBenefitActionWindow(
-            MemberBenefitActionKind.RecordTargetContribution, _assetService, _memberService, _goodsService, _session,
-            targetRecordId: row.Source.Id,
-            headerTitle: $"{row.MemberName} · {row.PlanName}",
-            headerSub: $"当前累计：¥{row.CurrentAmount:0.00} / 目标：¥{row.TargetAmount:0.00}（达标自动晋升 {row.UpgradeLevelName}）")
+        if (_selectedMember is null || !CanEdit) return;
+        try
         {
-            Owner = Window.GetWindow(this)
-        };
-        if (win.ShowDialog() == true)
-        {
-            FeedbackBar.Show(FeedbackLevel.Success, win.ResultMessage ?? "进度已录入。");
-            _ = LoadCurrentTabAsync();
+            List<BrandAmountPackageDto> pkgs;
+            using (BeginScope())
+            {
+                pkgs = (await _assetService.ListAmountPackagesAsync()).Where(p => p.Enabled).ToList();
+            }
+
+            if (pkgs.Count == 0)
+            {
+                FeedbackBar.Show(FeedbackLevel.Warning, "暂无启用的品牌权益包，请先在后台「品牌权益包配置」中添加。");
+                return;
+            }
+
+            // 1. 选择权益包
+            var picker = new AmountPackagePickerDialog(pkgs) { Owner = Window.GetWindow(this) };
+            if (picker.ShowDialog() != true || picker.SelectedPackage is not { } pkg) return;
+
+            // 2. 复用前台 POS 混合收银工作站（CheckoutDialog）完成组合支付
+            var balance = _currentOverview?.MemberBalance ?? _selectedMember.Balance;
+            var coupon = _currentOverview?.MemberCoupon ?? _selectedMember.Coupon;
+            var ctx = new CheckoutDialogContext(
+                BaseFinalPay: pkg.SalePrice,
+                CouponDeduct: 0m,
+                ParticipatingAmount: 0m,
+                TotalQuantity: 1m,
+                MemberId: _selectedMember.Id,
+                MemberName: _selectedMember.Name,
+                MemberPhone: _selectedMember.Phone,
+                MemberBalance: balance,
+                MemberCoupon: coupon,
+                MemberVoucherCount: _selectedMember.VoucherCount,
+                AvailableCoupons: [],
+                PaySubTags: _paySubTags,
+                WindowTitle: "购买品牌权益包 · 混合收银工作站",
+                TopNoticeText: $"品牌权益包：{pkg.BrandName} / {pkg.Name}（面额 ¥{pkg.FaceAmount:N2}，售价 ¥{pkg.SalePrice:N2}）",
+                HideTargetPlanSection: true,
+                ConfirmButtonText: "确认购买 [空格]",
+                HideVoucherSection: true,
+                HideManualDiscount: true);
+
+            var checkoutDlg = new CheckoutDialog(ctx) { Owner = Window.GetWindow(this) };
+            if (checkoutDlg.ShowDialog() != true || checkoutDlg.Result is null) return;
+
+            var reqNo = $"AR{DateTime.Now:yyyyMMddHHmmss}{Random.Shared.Next(0, 10000):D4}";
+            using (BeginScope())
+            {
+                await _assetService.PurchaseAmountRightAsync(new PurchaseAmountRightRequest(
+                    _selectedMember.Id, pkg.BrandId, pkg.Id, pkg.Name,
+                    pkg.FaceAmount, pkg.SalePrice, pkg.SalePrice,
+                    reqNo, $"购买品牌权益包【{pkg.Name}】", null,
+                    Payments: checkoutDlg.Result.Payments));
+            }
+
+            FeedbackBar.Show(FeedbackLevel.Success, $"权益包购买成功（凭证号 {reqNo}）。");
+            await LoadWorkspaceAsync();
         }
+        catch (BusinessException ex) { FeedbackBar.Show(FeedbackLevel.Error, ex.Message); }
+        catch (Exception ex) { FeedbackBar.Show(FeedbackLevel.Error, $"购买权益包失败：{ex.Message}"); }
+    }
+
+    private void OnAmtUseRightChanged(object sender, SelectionChangedEventArgs e)
+    {
+        ResetAmountDraft();
+        AmtGoodsSearchWrapper.Visibility = AmtUseRightCombo.SelectedItem is AmtUseRightOption ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ResetAmountDraft()
+    {
+        _amtDraftItems.Clear();
+        AmtPickupDraftGrid.Visibility = Visibility.Collapsed;
+        AmtActionRow.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnAmtGoodsSearchChanged(object sender, TextChangedEventArgs e)
+    {
+        AmtGoodsPlaceholder.Visibility = string.IsNullOrEmpty(AmtGoodsSearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        var kw = AmtGoodsSearchBox.Text.Trim();
+        if (kw.Length == 0 || AmtUseRightCombo.SelectedItem is not AmtUseRightOption selected)
+        {
+            AmtGoodsPopup.IsOpen = false;
+            return;
+        }
+
+        var hits = _catalogGoods
+            .Where(g => g.BrandId == selected.Right.BrandId &&
+                        (g.Name.Contains(kw, StringComparison.OrdinalIgnoreCase) || g.Barcode.Contains(kw, StringComparison.OrdinalIgnoreCase)))
+            .Take(15)
+            .ToList();
+        AmtGoodsSuggestList.ItemsSource = hits;
+        AmtGoodsSuggestList.SelectedIndex = hits.Count > 0 ? 0 : -1;
+        AmtGoodsPopup.IsOpen = hits.Count > 0;
+    }
+
+    private void OnAmtGoodsSearchKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape) { AmtGoodsPopup.IsOpen = false; e.Handled = true; return; }
+        if (e.Key == Key.Down && AmtGoodsPopup.IsOpen)
+        {
+            AmtGoodsSuggestList.SelectedIndex = Math.Min(AmtGoodsSuggestList.SelectedIndex + 1, AmtGoodsSuggestList.Items.Count - 1);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Up && AmtGoodsPopup.IsOpen)
+        {
+            AmtGoodsSuggestList.SelectedIndex = Math.Max(AmtGoodsSuggestList.SelectedIndex - 1, 0);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter)
+        {
+            var picked = AmtGoodsSuggestList.SelectedItem as GoodsOption ?? (AmtGoodsSuggestList.Items.Count > 0 ? AmtGoodsSuggestList.Items[0] as GoodsOption : null);
+            if (picked is not null) AddAmountDraftGoods(picked);
+            e.Handled = true;
+        }
+    }
+
+    private void OnAmtGoodsSuggestClick(object sender, MouseButtonEventArgs e)
+    {
+        if (AmtGoodsSuggestList.SelectedItem is GoodsOption g) AddAmountDraftGoods(g);
+    }
+
+    private void AddAmountDraftGoods(GoodsOption g)
+    {
+        if (AmtUseRightCombo.SelectedItem is not AmtUseRightOption selected) return;
+        if (selected.Right.BrandId > 0 && g.BrandId != selected.Right.BrandId)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "该商品不属于所选权益包品牌。");
+            return;
+        }
+
+        var existing = _amtDraftItems.FirstOrDefault(x => x.GoodsId == g.Id);
+        if (existing is not null) existing.Quantity += 1m;
+        else _amtDraftItems.Add(new AmtDraftItemRow(g));
+
+        AmtGoodsPopup.IsOpen = false;
+        AmtGoodsSearchBox.Clear();
+        InvalidateAmountPreview();
+    }
+
+    private void OnAmtDraftMinus(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: AmtDraftItemRow row } && row.Quantity > 1m)
+        {
+            row.Quantity -= 1m;
+            InvalidateAmountPreview();
+        }
+    }
+
+    private void OnAmtDraftPlus(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: AmtDraftItemRow row })
+        {
+            row.Quantity += 1m;
+            InvalidateAmountPreview();
+        }
+    }
+
+    private void OnAmtDraftRemove(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: AmtDraftItemRow row })
+        {
+            _amtDraftItems.Remove(row);
+            InvalidateAmountPreview();
+        }
+    }
+
+    private void InvalidateAmountPreview()
+    {
+        AmtPickupDraftGrid.Visibility = _amtDraftItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AmtActionRow.Visibility = _amtDraftItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PreviewAmtPickupButton.IsEnabled = CanEdit && _amtDraftItems.Count > 0;
+    }
+
+    private async void OnPreviewAmtPickupClick(object sender, RoutedEventArgs e)
+    {
+        if (_selectedMember is null || !CanEdit || AmtUseRightCombo.SelectedItem is not AmtUseRightOption selected || _amtDraftItems.Count == 0) return;
+
+        try
+        {
+            var lines = _amtDraftItems.Select(x => new AmountPickupLineInput(x.GoodsId, x.Quantity)).ToList();
+            AmountPickupPreviewDto prev;
+            using (BeginScope())
+            {
+                prev = await _assetService.PreviewAmountPickupAsync(_selectedMember.Id, selected.Right.Id, lines);
+            }
+
+            // 1. 弹窗展示提货预览（商品明细 + 商品金额/权益抵扣/补差/余额后）
+            var previewDlg = new AmountPickupPreviewWindow(prev) { Owner = Window.GetWindow(this) };
+            if (previewDlg.ShowDialog() != true) return;
+
+            // 2. 若需补差，复用前台 POS 混合收银工作站（CheckoutDialog）完成补差组合支付
+            IReadOnlyList<PaymentRequest>? supplementPayments = null;
+            if (prev.SupplementAmount > 0m)
+            {
+                var balance = _currentOverview?.MemberBalance ?? _selectedMember.Balance;
+                var coupon = _currentOverview?.MemberCoupon ?? _selectedMember.Coupon;
+                var ctx = new CheckoutDialogContext(
+                    BaseFinalPay: prev.SupplementAmount,
+                    CouponDeduct: 0m,
+                    ParticipatingAmount: 0m,
+                    TotalQuantity: _amtDraftItems.Sum(x => x.Quantity),
+                    MemberId: _selectedMember.Id,
+                    MemberName: _selectedMember.Name,
+                    MemberPhone: _selectedMember.Phone,
+                    MemberBalance: balance,
+                    MemberCoupon: coupon,
+                    MemberVoucherCount: _selectedMember.VoucherCount,
+                    AvailableCoupons: [],
+                    PaySubTags: _paySubTags,
+                    WindowTitle: "权益提货补差 · 混合收银工作站",
+                    TopNoticeText: $"商品总额 ¥{prev.GoodsAmount:N2}，权益抵扣 ¥{prev.RightDeductAmount:N2}，本次需补差 ¥{prev.SupplementAmount:N2}。",
+                    HideTargetPlanSection: true,
+                    ConfirmButtonText: "确认补差并提货 [空格]",
+                    HideVoucherSection: true,
+                    HideManualDiscount: true);
+
+                var checkoutDlg = new CheckoutDialog(ctx) { Owner = Window.GetWindow(this) };
+                if (checkoutDlg.ShowDialog() != true || checkoutDlg.Result is null) return;
+                supplementPayments = checkoutDlg.Result.Payments;
+            }
+
+            // 3. 原子提交提货与出库
+            BatchPickupAmountResult res;
+            using (BeginScope())
+            {
+                res = await _assetService.BatchPickupAmountRightAsync(new BatchPickupAmountRequest(
+                    _selectedMember.Id, selected.Right.Id, lines, supplementPayments, "品牌权益包提货"));
+            }
+
+            FeedbackBar.Show(FeedbackLevel.Success,
+                res.SupplementAmount > 0m
+                    ? $"提货成功（{res.PickupNo}）：权益抵扣 ¥{res.RightDeductAmount:N2}，补差 ¥{res.SupplementAmount:N2}。"
+                    : $"提货成功（{res.PickupNo}）：权益抵扣 ¥{res.RightDeductAmount:N2}。");
+            await LoadWorkspaceAsync();
+        }
+        catch (BusinessException ex) { FeedbackBar.Show(FeedbackLevel.Error, ex.Message); }
+        catch (Exception ex) { FeedbackBar.Show(FeedbackLevel.Error, $"权益提货失败：{ex.Message}"); }
+    }
+
+    // ==================== P1-6: 会员升级计划（1:1 对齐 TargetBenefitPanel.vue） ====================
+
+    private async void OnAddTargetClick(object sender, RoutedEventArgs e)
+    {
+        if (_selectedMember is null || !CanEdit) return;
+        try
+        {
+            List<BrandBenefitTierDto> tiers;
+            using (BeginScope())
+            {
+                tiers = (await _assetService.ListBenefitTiersAsync(benefitType: BrandBenefitTier.TypeTarget))
+                    .Where(t => t.Enabled)
+                    .ToList();
+            }
+
+            if (tiers.Count == 0)
+            {
+                FeedbackBar.Show(FeedbackLevel.Warning, "暂无启用的升级目标档位，请先在后台「品牌权益档位」中配置 TARGET 档位。");
+                return;
+            }
+
+            var dlg = new TargetPlanCreateDialog(tiers) { Owner = Window.GetWindow(this) };
+            if (dlg.ShowDialog() != true || dlg.SelectedTier is not { } tier) return;
+
+            using (BeginScope())
+            {
+                await _assetService.CreateTargetPlanAsync(new CreateTargetPlanRequest(
+                    _selectedMember.Id, tier.BrandId, tier.Id, tier.Name,
+                    tier.TargetAmount, tier.UpgradeLevelCode!, dlg.Reason, null,
+                    InitialProgress: dlg.InitialProgress));
+            }
+
+            FeedbackBar.Show(FeedbackLevel.Success, "升级计划已建立。");
+            await LoadWorkspaceAsync();
+        }
+        catch (BusinessException ex) { FeedbackBar.Show(FeedbackLevel.Error, ex.Message); }
+        catch (Exception ex) { FeedbackBar.Show(FeedbackLevel.Error, $"建立升级计划失败：{ex.Message}"); }
     }
 
     private async void OnTargetCancelClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: TargetPlanRow row }) return;
-        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "作废确认", $"确定作废【{row.MemberName} - {row.PlanName}】的升级计划吗？", "确认作废", isDanger: true))
-            return;
+        if (!CanEdit || sender is not FrameworkElement { DataContext: TargetPlanRow row }) return;
+        var dlg = new TargetPlanCancelDialog($"{row.BrandName} · {row.PlanName}（当前 ¥{row.CurrentAmount:N2} / 目标 ¥{row.TargetAmount:N2}）")
+        {
+            Owner = Window.GetWindow(this)
+        };
+        if (dlg.ShowDialog() != true) return;
 
         try
         {
-            using (_session.BeginAdminScope())
+            using (BeginScope())
             {
-                await _assetService.CancelTargetPlanAsync(row.Source.Id, "管理员作废");
+                await _assetService.CancelTargetPlanAsync(row.Source.Id, dlg.CancelReason);
             }
-            FeedbackBar.Show(FeedbackLevel.Success, "已作废该升级计划。");
-            await LoadCurrentTabAsync();
+            FeedbackBar.Show(FeedbackLevel.Success, "升级计划已取消。");
+            await LoadWorkspaceAsync();
         }
         catch (BusinessException ex) { FeedbackBar.Show(FeedbackLevel.Error, ex.Message); }
     }
 
-    private sealed class QtyPickupRow
+    // ==================== 辅助视图行 ====================
+
+    private sealed record GoodsOption(
+        long Id, long? BrandId, long? CategoryId, string? CategoryName,
+        string Name, string Barcode, decimal SalePrice, decimal Stock,
+        bool IsCombo, bool IsDiscountParticipable)
     {
-        public QtyPickupRow(MemberQuantityPickupDto source) => Source = source;
-        public MemberQuantityPickupDto Source { get; }
-        public string PickupNo => Source.PickupNo;
-        public string MemberName => Source.MemberName;
-        public string GoodsName => Source.GoodsName;
-        public decimal Quantity => Source.Quantity;
-        public decimal ReturnedQuantity => Source.ReturnedQuantity;
+        public string SubText => $"{Barcode} · ¥{SalePrice:N2} · 库存 {Stock:0.##}";
+    }
+
+    private sealed class DepositItemRow : INotifyPropertyChanged
+    {
+        private decimal _quantity = 1m;
+        private decimal _retailPrice;
+        private decimal _memberPrice;
+        private decimal _memberCoupon;
+        private decimal _subTotal;
+
+        public DepositItemRow(GoodsOption g)
+        {
+            GoodsId = g.Id;
+            BrandId = g.BrandId;
+            CategoryId = g.CategoryId;
+            CategoryName = g.CategoryName;
+            Name = g.Name;
+            Barcode = g.Barcode;
+            IsCombo = g.IsCombo;
+            IsDiscountParticipable = g.IsDiscountParticipable;
+            _retailPrice = g.SalePrice;
+            _memberPrice = g.SalePrice;
+            _subTotal = g.SalePrice;
+        }
+
+        public long GoodsId { get; }
+        public long? BrandId { get; }
+        public long? CategoryId { get; }
+        public string? CategoryName { get; }
+        public string Name { get; }
+        public string Barcode { get; }
+        public bool IsCombo { get; }
+        public bool IsDiscountParticipable { get; }
+
+        public decimal Quantity { get => _quantity; set { _quantity = value; OnChanged(nameof(Quantity)); } }
+        public decimal RetailPrice { get => _retailPrice; set { _retailPrice = value; OnChanged(nameof(RetailPrice)); } }
+        public decimal MemberPrice { get => _memberPrice; set { _memberPrice = value; OnChanged(nameof(MemberPrice)); } }
+        public decimal MemberCoupon { get => _memberCoupon; set { _memberCoupon = value; OnChanged(nameof(MemberCoupon)); } }
+        public decimal SubTotal { get => _subTotal; set { _subTotal = value; OnChanged(nameof(SubTotal)); } }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+        private void OnChanged(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    }
+
+    private sealed class QtyRightRow : INotifyPropertyChanged
+    {
+        private decimal _pickupQty;
+        public QtyRightRow(MemberQuantityRightDto source) => Source = source;
+        public MemberQuantityRightDto Source { get; }
+        public string DisplayGoodsName => !string.IsNullOrWhiteSpace(Source.GoodsName) ? Source.GoodsName : Source.TierName;
+        public decimal TotalQty => Source.TotalQty;
+        public decimal RemainingQty => Source.RemainingQty;
+        public decimal PickedQty => Math.Max(0m, Source.TotalQty - Source.RemainingQty);
         public string StatusText => Source.StatusText;
-        public string CreateTimeText => Source.CreateTime.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+        public decimal PickupQty { get => _pickupQty; set { _pickupQty = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PickupQty))); } }
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    private sealed record AmtUseRightOption(MemberAmountRightDto Right)
+    {
+        public string DisplayText => $"{Right.BrandName} / {Right.PackageName} / 余额 ¥{Right.RemainingAmount:N2}";
+    }
+
+    private sealed class AmtDraftItemRow : INotifyPropertyChanged
+    {
+        private decimal _quantity = 1m;
+        public AmtDraftItemRow(GoodsOption g)
+        {
+            GoodsId = g.Id;
+            Name = g.Name;
+            Barcode = g.Barcode;
+        }
+        public long GoodsId { get; }
+        public string Name { get; }
+        public string Barcode { get; }
+        public decimal Quantity { get => _quantity; set { _quantity = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Quantity))); } }
+        public event PropertyChangedEventHandler? PropertyChanged;
     }
 
     private sealed class TargetPlanRow
     {
         public TargetPlanRow(MemberTargetPlanDto source) => Source = source;
         public MemberTargetPlanDto Source { get; }
-        public string MemberName => Source.MemberName;
-        public string MemberPhone => Source.MemberPhone;
         public string BrandName => Source.BrandName;
         public string PlanName => Source.PlanName;
         public decimal TargetAmount => Source.TargetAmount;
         public decimal CurrentAmount => Source.CurrentAmount;
-        public string ProgressText => $"{Source.ProgressPercent:0.#}%";
-        public string UpgradeLevelName => Source.UpgradeLevelName;
+        public decimal RemainingAmount => Math.Max(0m, Source.TargetAmount - Source.CurrentAmount);
         public string StatusText => Source.StatusText;
+        public Visibility CancelVisibility => Source.Status == MemberTargetPlan.StatusActive ? Visibility.Visible : Visibility.Collapsed;
     }
 }

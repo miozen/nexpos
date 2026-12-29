@@ -1,6 +1,10 @@
 using System.IO;
 using System.Windows.Input;
+using NexPOS.Application.Members;
+using NexPOS.Application.Pos;
 using NexPOS.Application.System;
+using NexPOS.Desktop.Controls;
+using NexPOS.Desktop.Members;
 using NexPOS.Desktop.Pos;
 using NexPOS.Desktop.Shell;
 using NexPOS.Domain.System;
@@ -200,6 +204,89 @@ public sealed class P3PosUiTests
         Assert.Equal("pos.cashier", PermissionCatalog.PosCashier);
         Assert.Equal("oms.order.return", PermissionCatalog.OrderReturn);
         Assert.Equal("oms.order.list", PermissionCatalog.OrderList);
+    }
+
+    [Fact]
+    public void CheckoutDialog_TargetPlanOptions_RendersAndComputesContributionOnSta()
+    {
+        RunOnSta(() =>
+        {
+            var ctx = new CheckoutDialogContext(
+                BaseFinalPay: 280m,
+                CouponDeduct: 20m,
+                ParticipatingAmount: 280m,
+                TotalQuantity: 2m,
+                MemberId: 1001,
+                MemberName: "测试会员",
+                MemberPhone: "13800138000",
+                MemberBalance: 500m,
+                MemberCoupon: 50m,
+                MemberVoucherCount: 0,
+                AvailableCoupons: [],
+                PaySubTags: [("WECHAT", "微信支付")],
+                TargetPlanOptions:
+                [
+                    new CheckoutTargetPlanOptionDto(11, 1, "绿叶", "金卡升级计划", 100m, 500m, "LY_GOLD", "金卡")
+                ],
+                CartBrandLines:
+                [
+                    new CheckoutCartBrandLine(1, 200m, 20m),
+                    new CheckoutCartBrandLine(2, 80m, 0m)
+                ]);
+
+            var dialog = new CheckoutDialog(ctx);
+            Assert.NotNull(dialog);
+            Assert.Equal("¥280.00", dialog.FinalPayText);
+        });
+    }
+
+    [Fact]
+    public void BenefitDialogsAndControls_InstantiateCleanlyOnSta_WithoutXamlInitCrash()
+    {
+        RunOnSta(() =>
+        {
+            var editor = new BenefitPaymentEditorControl();
+            editor.Configure(120m, 50m, [("WECHAT", "微信支付"), ("ALIPAY", "支付宝")]);
+            Assert.Equal(0m, editor.UnpaidAmount);
+            Assert.Single(editor.BuildPayments());
+
+            var trial = new TrialResult(150m, 120m, 30m, 60m, 0m, 0m, 120m, 0m, 0m, 120m, 0m, 0m, 0m, [], []);
+            var depositWin = new QuantityDepositConfirmWindow(trial, 50m, [("WECHAT", "微信支付")], _ => Task.FromResult<TrialResult?>(trial));
+            Assert.NotNull(depositWin);
+
+            var qtyPreviewWin = new QuantityPickupPreviewWindow(new QuantityPickupPreviewDto(
+                [new QuantityPickupPreviewLineDto(1, 10, "测试商品", 5m, 1m, 2m, 2m, 10m)]));
+            Assert.NotNull(qtyPreviewWin);
+
+            var amtPurchaseWin = new AmountPaymentConfirmWindow(
+                [new BrandAmountPackageDto(1, 1, "绿叶", "100元包", 100m, 88m, true, 1, null, DateTime.UtcNow)],
+                50m, [("WECHAT", "微信支付")]);
+            Assert.NotNull(amtPurchaseWin);
+
+            var amtPickupWin = new AmountPaymentConfirmWindow(
+                new AmountPickupPreviewDto(1, 120m, 100m, 20m, 0m, []),
+                50m, [("WECHAT", "微信支付")]);
+            Assert.NotNull(amtPickupWin);
+
+            var amtPkgPicker = new AmountPackagePickerDialog(
+                [new BrandAmountPackageDto(1, 1, "绿叶", "100元包", 100m, 88m, true, 1, null, DateTime.UtcNow)]);
+            Assert.NotNull(amtPkgPicker);
+
+            var amtPickupPreview = new AmountPickupPreviewWindow(
+                new AmountPickupPreviewDto(1, 120m, 100m, 20m, 0m,
+                    [new AmountPickupPreviewLineDto(10, "测试商品", "69001", 1m, 120m, 120m, 5m)]));
+            Assert.NotNull(amtPickupPreview);
+
+            var createTargetWin = new TargetPlanCreateDialog(
+                [new BrandBenefitTierDto(1, 1, "绿叶", "TARGET", "目标升级", "金卡计划", 0m, 500m, 0m, "LY_GOLD", "金卡", true, 1, null, DateTime.UtcNow)]);
+            Assert.NotNull(createTargetWin);
+
+            var cancelTargetWin = new TargetPlanCancelDialog("绿叶 · 金卡计划");
+            Assert.NotNull(cancelTargetWin);
+
+            var historyCtrl = new BenefitOperationHistoryControl();
+            Assert.NotNull(historyCtrl);
+        });
     }
 
     // ---------- helpers ----------

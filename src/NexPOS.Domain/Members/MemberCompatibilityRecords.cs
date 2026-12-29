@@ -278,6 +278,7 @@ public sealed class MemberAmountRight
     public decimal SalePrice { get; private set; }
     public decimal PayAmount { get; private set; }
     public string? RequestNo { get; private set; }
+    public string? PaymentsJson { get; private set; }
     public string? Remark { get; private set; }
     public string OperatorName { get; private set; } = string.Empty;
     public DateTime CreateTime { get; private set; }
@@ -305,7 +306,8 @@ public sealed class MemberAmountRight
         string? requestNo,
         string? remark,
         string operatorName,
-        DateTime utcNow)
+        DateTime utcNow,
+        string? paymentsJson = null)
     {
         if (totalAmount <= 0m)
         {
@@ -324,6 +326,7 @@ public sealed class MemberAmountRight
             SalePrice = Shared.PosMath.RoundHalfUp(salePrice),
             PayAmount = Shared.PosMath.RoundHalfUp(payAmount),
             RequestNo = string.IsNullOrWhiteSpace(requestNo) ? null : requestNo.Trim(),
+            PaymentsJson = string.IsNullOrWhiteSpace(paymentsJson) ? null : paymentsJson.Trim(),
             Remark = string.IsNullOrWhiteSpace(remark) ? null : remark.Trim(),
             OperatorName = operatorName ?? string.Empty,
             Status = StatusActive,
@@ -431,7 +434,8 @@ public sealed class MemberTargetPlan
         string upgradeLevelCode,
         string? remark,
         string operatorName,
-        DateTime utcNow)
+        DateTime utcNow,
+        decimal initialProgress = 0m)
     {
         if (targetAmount <= 0m)
         {
@@ -443,18 +447,27 @@ public sealed class MemberTargetPlan
             throw new Shared.BusinessException(Shared.BizErrorCode.ValidationFailed, "目标升级等级不能为空。");
         }
 
+        var roundedTarget = Shared.PosMath.RoundHalfUp(targetAmount);
+        var roundedInitial = Shared.PosMath.RoundHalfUp(initialProgress);
+        if (roundedInitial < 0m || roundedInitial > roundedTarget)
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.ValidationFailed, $"初始进度必须在 0 到目标金额（¥{roundedTarget:0.00}）之间。");
+        }
+
+        var achieved = roundedInitial >= roundedTarget;
         return new MemberTargetPlan
         {
             MemberId = memberId,
             BrandId = brandId,
             TierId = tierId,
             PlanName = string.IsNullOrWhiteSpace(planName) ? "累计消费升级计划" : planName.Trim(),
-            TargetAmount = Shared.PosMath.RoundHalfUp(targetAmount),
-            CurrentAmount = 0m,
+            TargetAmount = roundedTarget,
+            CurrentAmount = roundedInitial,
             UpgradeLevelCode = upgradeLevelCode.Trim(),
             Remark = string.IsNullOrWhiteSpace(remark) ? null : remark.Trim(),
             OperatorName = operatorName ?? string.Empty,
-            Status = StatusActive,
+            Status = achieved ? StatusAchieved : StatusActive,
+            AchievedTime = achieved ? utcNow : null,
             CreateTime = utcNow,
             UpdateTime = utcNow
         };
@@ -488,16 +501,19 @@ public sealed class MemberTargetPlan
 
     public void Cancel(string? reason, DateTime utcNow)
     {
-        if (Status == StatusCancelled)
+        if (Status != StatusActive)
         {
-            throw new Shared.BusinessException(Shared.BizErrorCode.StateConflict, "该升级计划已作废。");
+            throw new Shared.BusinessException(Shared.BizErrorCode.StateConflict, "仅进行中的升级计划可以取消。");
+        }
+
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw new Shared.BusinessException(Shared.BizErrorCode.ValidationFailed, "请填写取消原因。");
         }
 
         Status = StatusCancelled;
-        if (!string.IsNullOrWhiteSpace(reason))
-        {
-            Remark = string.IsNullOrWhiteSpace(Remark) ? $"[作废] {reason.Trim()}" : $"{Remark} | [作废] {reason.Trim()}";
-        }
+        var trimmed = reason.Trim();
+        Remark = string.IsNullOrWhiteSpace(Remark) ? $"[取消] {trimmed}" : $"{Remark} | [取消] {trimmed}";
         UpdateTime = utcNow;
     }
 }

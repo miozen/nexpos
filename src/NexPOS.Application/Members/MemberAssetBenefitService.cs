@@ -1,7 +1,10 @@
+using System.Text.Json;
 using NexPOS.Application.Abstractions;
+using NexPOS.Application.Pos;
 using NexPOS.Application.System;
 using NexPOS.Domain.Inventory;
 using NexPOS.Domain.Members;
+using NexPOS.Domain.Pos;
 using NexPOS.Domain.Shared;
 
 namespace NexPOS.Application.Members;
@@ -714,9 +717,9 @@ public sealed class MemberAssetBenefitService
                 }
 
                 var afterStock = PosMath.RoundHalfUp(goods.Stock - qty, PosMath.QuantityScale);
-                var bizDate = DateTime.Now.ToString("yyyyMMdd");
-                var seq = await db.NextDocumentSequenceAsync("QP", bizDate, now, token);
-                var pickupNo = $"QP{bizDate}{seq:D4}";
+                var localNow = DateTime.Now;
+                var seq = await db.NextDocumentSequenceAsync("QP", localNow.ToString("yyyyMMdd"), now, token);
+                var pickupNo = DocumentSequence.ComposeOrderNo("QP", localNow, seq);
 
                 await db.AddStockLogAsync(StockLog.Create(
                     goods.Id, goods.Name, goods.Barcode, "MEMBER_PICKUP",
@@ -892,16 +895,58 @@ public sealed class MemberAssetBenefitService
                 }
 
                 var now = DateTime.UtcNow;
+                var localNow = DateTime.Now;
+                var receiptNo = string.IsNullOrWhiteSpace(request.RequestNo)
+                    ? DocumentSequence.ComposeOrderNo("AR", localNow, await db.NextDocumentSequenceAsync("AR", localNow.ToString("yyyyMMdd"), now, token))
+                    : request.RequestNo.Trim();
+
+                string? paymentsJson = null;
+                if (request.Payments is { Count: > 0 })
+                {
+                    var norm = PaymentNormalizer.Normalize(
+                        request.Payments.Select(p => new PaymentNormalizer.PaymentInput
+                        {
+                            PayMethodCode = p.PayMethodCode,
+                            PayTag = p.PayTag,
+                            OriginalAmount = p.Amount
+                        }).ToList(),
+                        PosMath.RoundHalfUp(request.PayAmount),
+                        requireMemberForAsset: true);
+
+                    var balancePaid = norm.Payments
+                        .Where(x => x.PayMethodCode == PaymentMethod.Balance)
+                        .Sum(x => x.NetAmount);
+                    if (balancePaid > 0m)
+                    {
+                        var affected = await db.AdjustMemberBalanceAtomicallyAsync(member.Id, -balancePaid, token);
+                        if (affected == 0)
+                        {
+                            throw new BusinessException(BizErrorCode.InsufficientBalance, "会员余额不足以支付该权益包。");
+                        }
+
+                        var balAfter = await db.GetMemberBalanceAsync(member.Id, token);
+                        await db.AddMemberTransactionAsync(
+                            MemberTransaction.Create(member.Id, MemberTransaction.TypeConsume, balancePaid, balAfter,
+                                receiptNo, $"购买金额权益包【{request.PackageName}】", now), token);
+                        await db.AddMemberLogAsync(MemberLog.Create(
+                            member.Id, member.Name, member.Phone, "BALANCE", "CONSUME",
+                            -balancePaid, balAfter, $"购买金额权益包【{request.PackageName}】", op, now, receiptNo, 0m), token);
+                    }
+
+                    paymentsJson = JsonSerializer.Serialize(norm.Payments.Select(p => new StoredBenefitPayment(
+                        p.PayMethodCode, p.PayMethodName, p.PayTag, p.NetAmount)).ToList());
+                }
+
                 var right = MemberAmountRight.Create(
                     member.Id, request.BrandId, request.PackageId, request.PackageName,
                     request.TotalAmount, request.SalePrice, request.PayAmount,
-                    request.RequestNo, request.Remark, op, now);
+                    receiptNo, request.Remark, op, now, paymentsJson);
                 await db.AddMemberAmountRightAsync(right, token);
                 await db.SaveChangesAsync(token);
 
                 await db.AddMemberAmountRightLogAsync(MemberAmountRightLog.Create(
                     right.Id, member.Id, "PURCHASE", right.TotalAmount, right.RemainingAmount,
-                    request.RequestNo, op, request.Remark ?? "办理金额权益包", now), token);
+                    receiptNo, op, request.Remark ?? "办理金额权益包", now), token);
                 await db.SaveChangesAsync(token);
                 await db.CommitAsync(token);
                 return right.Id;
@@ -952,9 +997,9 @@ public sealed class MemberAssetBenefitService
                 }
 
                 var afterStock = PosMath.RoundHalfUp(goods.Stock - qty, PosMath.QuantityScale);
-                var bizDate = DateTime.Now.ToString("yyyyMMdd");
-                var seq = await db.NextDocumentSequenceAsync("AP", bizDate, now, token);
-                var pickupNo = $"AP{bizDate}{seq:D4}";
+                var localNow = DateTime.Now;
+                var seq = await db.NextDocumentSequenceAsync("AP", localNow.ToString("yyyyMMdd"), now, token);
+                var pickupNo = DocumentSequence.ComposeOrderNo("AP", localNow, seq);
 
                 await db.AddStockLogAsync(StockLog.Create(
                     goods.Id, goods.Name, goods.Barcode, "MEMBER_PICKUP",
@@ -1116,20 +1161,46 @@ public sealed class MemberAssetBenefitService
         return await _writeCoordinator.ExecuteWriteAsync(async token =>
         {
             await using var db = await _sessionFactory.CreateSessionAsync(token);
-            var member = await db.FindMemberByIdAsync(request.MemberId, token)
-                ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到指定会员。");
-            if (member.Deleted)
+            await db.BeginTransactionAsync(token);
+            try
             {
-                throw new BusinessException(BizErrorCode.StateConflict, "已删除会员不可开通升级计划。");
-            }
+                var member = await db.FindMemberByIdAsync(request.MemberId, token)
+                    ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到指定会员。");
+                if (member.Deleted)
+                {
+                    throw new BusinessException(BizErrorCode.StateConflict, "已删除会员不可开通升级计划。");
+                }
 
-            var now = DateTime.UtcNow;
-            var plan = MemberTargetPlan.Create(
-                member.Id, request.BrandId, request.TierId, request.PlanName,
-                request.TargetAmount, request.UpgradeLevelCode, request.Remark, op, now);
-            await db.AddMemberTargetPlanAsync(plan, token);
-            await db.SaveChangesAsync(token);
-            return plan.Id;
+                var now = DateTime.UtcNow;
+                var plan = MemberTargetPlan.Create(
+                    member.Id, request.BrandId, request.TierId, request.PlanName,
+                    request.TargetAmount, request.UpgradeLevelCode, request.Remark, op, now,
+                    initialProgress: request.InitialProgress);
+                await db.AddMemberTargetPlanAsync(plan, token);
+                await db.SaveChangesAsync(token);
+
+                var remark = string.IsNullOrWhiteSpace(request.Remark)
+                    ? (request.InitialProgress > 0m ? $"建立升级计划（初始进度 ¥{request.InitialProgress:0.00}）" : "建立会员升级计划")
+                    : request.Remark.Trim();
+                await db.AddMemberTargetProgressLogAsync(MemberTargetProgressLog.Create(
+                    plan.Id, member.Id, request.InitialProgress, plan.CurrentAmount, null, op,
+                    remark, now, MemberTargetProgressLog.ActionCreate), token);
+
+                if (plan.Status == MemberTargetPlan.StatusAchieved)
+                {
+                    await MemberTierPromotionHelper.ActivateTierIfHigherAsync(
+                        db, member.Id, plan.BrandId, plan.UpgradeLevelCode, now, token);
+                }
+
+                await db.SaveChangesAsync(token);
+                await db.CommitAsync(token);
+                return plan.Id;
+            }
+            catch
+            {
+                await db.RollbackAsync(token);
+                throw;
+            }
         }, ct);
     }
 
@@ -1146,31 +1217,25 @@ public sealed class MemberAssetBenefitService
             {
                 var plan = await db.FindMemberTargetPlanByIdAsync(request.PlanId, token)
                     ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到指定的目标升级计划。");
-                var brand = await db.FindProductBrandByIdAsync(plan.BrandId, token);
 
                 var now = DateTime.UtcNow;
                 var justAchieved = plan.AddContribution(request.DeltaAmount, now);
+                var localNow = DateTime.Now;
+                var refNo = string.IsNullOrWhiteSpace(request.RefOrderNo)
+                    ? DocumentSequence.ComposeOrderNo("MTR", localNow, await db.NextDocumentSequenceAsync("MTR", localNow.ToString("yyyyMMdd"), now, token))
+                    : request.RefOrderNo.Trim();
 
                 await db.AddMemberTargetProgressLogAsync(MemberTargetProgressLog.Create(
                     plan.Id, plan.MemberId, request.DeltaAmount, plan.CurrentAmount,
-                    request.RefOrderNo, op, request.Remark ?? "累计消费进度", now), token);
+                    refNo, op, request.Remark ?? "累计消费进度", now,
+                    MemberTargetProgressLog.ActionManualAdjust), token);
 
+                var promoted = false;
                 if (justAchieved)
                 {
-                    // 自动晋升会员品牌等级（与 MemberBrandLevel 一致，brand 列存储品牌 ID 字符串）
-                    var brandKey = plan.BrandId.ToString();
-                    var existingLevels = await db.ListMemberBrandLevelsByMemberAsync(plan.MemberId, token);
-                    var matched = existingLevels.FirstOrDefault(x =>
-                        string.Equals(x.Brand, brandKey, StringComparison.OrdinalIgnoreCase) ||
-                        (brand is not null && string.Equals(x.Brand, brand.Name, StringComparison.OrdinalIgnoreCase)));
-                    if (matched is not null)
-                    {
-                        matched.UpdateLevel(plan.UpgradeLevelCode, now);
-                    }
-                    else
-                    {
-                        await db.AddMemberBrandLevelAsync(MemberBrandLevel.Create(plan.MemberId, brandKey, plan.UpgradeLevelCode, now), token);
-                    }
+                    // 1:1 复刻等级只升不降守卫
+                    promoted = await MemberTierPromotionHelper.ActivateTierIfHigherAsync(
+                        db, plan.MemberId, plan.BrandId, plan.UpgradeLevelCode, now, token);
                 }
 
                 await db.SaveChangesAsync(token);
@@ -1178,7 +1243,7 @@ public sealed class MemberAssetBenefitService
 
                 return new TargetContributionResult(
                     plan.Id, plan.CurrentAmount, plan.TargetAmount,
-                    justAchieved, justAchieved ? plan.UpgradeLevelCode : null, plan.Status);
+                    promoted, promoted ? plan.UpgradeLevelCode : null, plan.Status);
             }
             catch
             {
@@ -1190,14 +1255,825 @@ public sealed class MemberAssetBenefitService
 
     public async Task CancelTargetPlanAsync(long planId, string? reason, CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "请填写取消原因。");
+        }
+
+        var op = ResolveOperator(null);
         await _writeCoordinator.ExecuteWriteAsync(async token =>
         {
             await using var db = await _sessionFactory.CreateSessionAsync(token);
             var plan = await db.FindMemberTargetPlanByIdAsync(planId, token)
                 ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到指定的目标升级计划。");
-            plan.Cancel(reason, DateTime.UtcNow);
+
+            // 1:1 复刻 V1.0.14 取消守卫：仅无后续销售、补差或豁免流水的进行中计划可以取消
+            var logs = await db.ListMemberTargetProgressLogsAsync(planId, token);
+            var hasSubsequentFlow = logs.Any(l =>
+                string.Equals(l.Action, MemberTargetProgressLog.ActionSaleContribution, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(l.Action, MemberTargetProgressLog.ActionSupplement, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(l.Action, MemberTargetProgressLog.ActionWaiver, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(l.Action, MemberTargetProgressLog.ActionManualAdjust, StringComparison.OrdinalIgnoreCase));
+            if (hasSubsequentFlow)
+            {
+                throw new BusinessException(BizErrorCode.StateConflict, "该升级计划已存在后续销售、补差或豁免流水，禁止取消。");
+            }
+
+            var now = DateTime.UtcNow;
+            plan.Cancel(reason, now);
+            await db.AddMemberTargetProgressLogAsync(MemberTargetProgressLog.Create(
+                plan.Id, plan.MemberId, 0m, plan.CurrentAmount, null, op,
+                reason.Trim(),
+                now, MemberTargetProgressLog.ActionCancel), token);
             await db.SaveChangesAsync(token);
         }, ct);
+    }
+
+    // ==================== 7.5 P1 一单多品数量提货预览/批量提货 & 权益包同品牌多品提货预览/批量提货 ====================
+
+    /// <summary>1:1 复刻 V1.0.14 /pos/deferred-quantity/pickup-preview：预览一单多品提货明细与提货后剩余。</summary>
+    public async Task<QuantityPickupPreviewDto> PreviewQuantityPickupAsync(
+        long memberId,
+        IReadOnlyList<QuantityPickupLineInput> lines,
+        CancellationToken ct = default)
+    {
+        if (memberId <= 0 || lines is null || lines.Count == 0)
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "请至少填写一项提货数量。");
+        }
+
+        await using var db = await _sessionFactory.CreateSessionAsync(ct);
+        var previewLines = new List<QuantityPickupPreviewLineDto>(lines.Count);
+
+        foreach (var line in lines)
+        {
+            var qty = PosMath.RoundHalfUp(line.Quantity, PosMath.QuantityScale);
+            if (qty <= 0m) continue;
+
+            var right = await db.FindMemberQuantityRightByIdAsync(line.RightId, ct)
+                ?? throw new BusinessException(BizErrorCode.ValidationFailed, $"未找到寄存权益 #{line.RightId}。");
+            if (right.MemberId != memberId)
+            {
+                throw new BusinessException(BizErrorCode.ValidationFailed, "寄存权益与当前会员不匹配。");
+            }
+            if (right.Status != MemberQuantityRight.StatusActive)
+            {
+                throw new BusinessException(BizErrorCode.StateConflict, $"寄存权益【{right.TierName}】当前状态不可提货。");
+            }
+            if (qty > right.RemainingQty)
+            {
+                throw new BusinessException(BizErrorCode.ValidationFailed, $"商品【{right.TierName}】提货数量超过剩余件数（剩余 {right.RemainingQty:0.##}）。");
+            }
+
+            var goodsId = right.GoodsId ?? 0L;
+            var goods = goodsId > 0 ? await db.FindProductByIdAsync(goodsId, ct) : null;
+            if (goods is null)
+            {
+                throw new BusinessException(BizErrorCode.ValidationFailed, $"寄存项【{right.TierName}】未关联具体商品，请使用行内「提货」指定商品。");
+            }
+            if (goods.Stock < qty)
+            {
+                throw new BusinessException(BizErrorCode.InsufficientStock, $"商品【{goods.Name}】当前实体库存不足（库存 {goods.Stock:0.##}，需提货 {qty:0.##}）。");
+            }
+
+            var picked = PosMath.RoundHalfUp(right.TotalQty - right.RemainingQty, PosMath.QuantityScale);
+            var remainingAfter = PosMath.RoundHalfUp(right.RemainingQty - qty, PosMath.QuantityScale);
+            previewLines.Add(new QuantityPickupPreviewLineDto(
+                right.Id, goods.Id, goods.Name,
+                right.TotalQty, picked, qty, remainingAfter, goods.Stock));
+        }
+
+        if (previewLines.Count == 0)
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "请至少填写一项大于 0 的提货数量。");
+        }
+
+        return new QuantityPickupPreviewDto(previewLines);
+    }
+
+    /// <summary>1:1 复刻 V1.0.14 /pos/deferred-quantity/pickup：同事务批量扣减寄存权益与实体库存，生成统一提货单号。</summary>
+    public async Task<BatchPickupQuantityResult> BatchPickupQuantityRightsAsync(
+        BatchPickupQuantityRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var validLines = (request.Lines ?? []).Where(l => l.Quantity > 0m).ToList();
+        if (request.MemberId <= 0 || validLines.Count == 0)
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "请至少填写一项提货数量。");
+        }
+
+        var op = ResolveOperator(request.OperatorName);
+
+        return await _writeCoordinator.ExecuteWriteAsync(async token =>
+        {
+            await using var db = await _sessionFactory.CreateSessionAsync(token);
+            await db.BeginTransactionAsync(token);
+            try
+            {
+                var member = await db.FindMemberByIdAsync(request.MemberId, token)
+                    ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到指定会员。");
+                var now = DateTime.UtcNow;
+                var localNow = DateTime.Now;
+                var seq = await db.NextDocumentSequenceAsync("QP", localNow.ToString("yyyyMMdd"), now, token);
+                var batchPickupNo = DocumentSequence.ComposeOrderNo("QP", localNow, seq);
+
+                var results = new List<MemberQuantityPickupDto>(validLines.Count);
+                for (var i = 0; i < validLines.Count; i++)
+                {
+                    var line = validLines[i];
+                    var qty = PosMath.RoundHalfUp(line.Quantity, PosMath.QuantityScale);
+                    var right = await db.FindMemberQuantityRightByIdAsync(line.RightId, token)
+                        ?? throw new BusinessException(BizErrorCode.ValidationFailed, $"未找到寄存权益 #{line.RightId}。");
+                    if (right.MemberId != request.MemberId)
+                    {
+                        throw new BusinessException(BizErrorCode.ValidationFailed, "寄存权益与当前会员不匹配。");
+                    }
+
+                    var goodsId = right.GoodsId ?? 0L;
+                    var goods = goodsId > 0 ? await db.FindProductByIdAsync(goodsId, token) : null;
+                    if (goods is null)
+                    {
+                        throw new BusinessException(BizErrorCode.ValidationFailed, $"寄存项【{right.TierName}】未关联具体商品。");
+                    }
+
+                    right.Pickup(qty, now);
+                    var deducted = await db.DeductStockAtomicallyAsync(goods.Id, qty, token);
+                    if (deducted == 0)
+                    {
+                        throw new BusinessException(BizErrorCode.InsufficientStock, $"商品【{goods.Name}】库存不足（当前 {goods.Stock:0.##}，需提货 {qty:0.##}）。");
+                    }
+
+                    var afterStock = PosMath.RoundHalfUp(goods.Stock - qty, PosMath.QuantityScale);
+                    var rowPickupNo = validLines.Count == 1 ? batchPickupNo : $"{batchPickupNo}-{i + 1}";
+
+                    await db.AddStockLogAsync(StockLog.Create(
+                        goods.Id, goods.Name, goods.Barcode, "MEMBER_PICKUP",
+                        -qty, afterStock, batchPickupNo,
+                        string.IsNullOrWhiteSpace(request.Remark) ? $"会员商品寄存批量提货（{member.Name}）" : request.Remark,
+                        op, goods.AvgCostPrice, PosMath.RoundHalfUp(-qty * goods.AvgCostPrice), now), token);
+
+                    var pickup = MemberQuantityPickup.Create(
+                        rowPickupNo, right.Id, member.Id, goods.Id, goods.Name, goods.Barcode,
+                        qty, op, request.Remark, now);
+                    await db.AddMemberQuantityPickupAsync(pickup, token);
+
+                    await db.AddMemberQuantityRightLogAsync(MemberQuantityRightLog.Create(
+                        right.Id, member.Id, "PICKUP", -qty, right.RemainingQty,
+                        batchPickupNo, op, $"提货 {goods.Name} ×{qty:0.##}", now), token);
+
+                    results.Add(new MemberQuantityPickupDto(
+                        pickup.Id, pickup.PickupNo, pickup.RightId, pickup.MemberId, member.Name,
+                        pickup.GoodsId, pickup.GoodsName, pickup.GoodsBarcode,
+                        pickup.Quantity, 0m, pickup.Quantity,
+                        pickup.Status, "已提货", pickup.OperatorName, pickup.Remark, pickup.CreateTime));
+                }
+
+                await db.SaveChangesAsync(token);
+                await db.CommitAsync(token);
+                return new BatchPickupQuantityResult(batchPickupNo, results);
+            }
+            catch
+            {
+                await db.RollbackAsync(token);
+                throw;
+            }
+        }, ct);
+    }
+
+    /// <summary>1:1 复刻 V1.0.14 /pos/amount-package/pickup-preview：选包 + 同品牌多品提货金额预览。</summary>
+    public async Task<AmountPickupPreviewDto> PreviewAmountPickupAsync(
+        long memberId,
+        long amountRightId,
+        IReadOnlyList<AmountPickupLineInput> lines,
+        CancellationToken ct = default)
+    {
+        await using var db = await _sessionFactory.CreateSessionAsync(ct);
+        return await BuildAmountPickupPreviewAsync(db, memberId, amountRightId, lines, ct);
+    }
+
+    /// <summary>1:1 复刻 V1.0.14 /pos/amount-package/pickup：同品牌多品原子出库 + 权益抵扣 + 补差组合支付。</summary>
+    public async Task<BatchPickupAmountResult> BatchPickupAmountRightAsync(
+        BatchPickupAmountRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var op = ResolveOperator(request.OperatorName);
+
+        return await _writeCoordinator.ExecuteWriteAsync(async token =>
+        {
+            await using var db = await _sessionFactory.CreateSessionAsync(token);
+            await db.BeginTransactionAsync(token);
+            try
+            {
+                var preview = await BuildAmountPickupPreviewAsync(db, request.MemberId, request.AmountRightId, request.Lines, token);
+                var right = await db.FindMemberAmountRightByIdAsync(request.AmountRightId, token)
+                    ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到指定的金额权益包。");
+                var member = await db.FindMemberByIdAsync(request.MemberId, token)
+                    ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到关联会员。");
+
+                var now = DateTime.UtcNow;
+                var localNow = DateTime.Now;
+                var seq = await db.NextDocumentSequenceAsync("AP", localNow.ToString("yyyyMMdd"), now, token);
+                var batchPickupNo = DocumentSequence.ComposeOrderNo("AP", localNow, seq);
+
+                string? paymentsJson = null;
+                string? primaryPayMethod = null;
+                if (preview.SupplementAmount > 0m)
+                {
+                    if (request.Payments is null || request.Payments.Count == 0)
+                    {
+                        throw new BusinessException(BizErrorCode.ValidationFailed, $"本次提货需补差 ¥{preview.SupplementAmount:0.00}，请录入支付明细。");
+                    }
+
+                    var norm = PaymentNormalizer.Normalize(
+                        request.Payments.Select(p => new PaymentNormalizer.PaymentInput
+                        {
+                            PayMethodCode = p.PayMethodCode,
+                            PayTag = p.PayTag,
+                            OriginalAmount = p.Amount
+                        }).ToList(),
+                        preview.SupplementAmount,
+                        requireMemberForAsset: true);
+
+                    primaryPayMethod = norm.Payments.FirstOrDefault()?.PayMethodCode;
+                    paymentsJson = JsonSerializer.Serialize(norm.Payments.Select(p => new StoredBenefitPayment(
+                        p.PayMethodCode, p.PayMethodName, p.PayTag, p.NetAmount)).ToList());
+
+                    var balancePaid = norm.Payments
+                        .Where(x => x.PayMethodCode == PaymentMethod.Balance)
+                        .Sum(x => x.NetAmount);
+                    if (balancePaid > 0m)
+                    {
+                        var affected = await db.AdjustMemberBalanceAtomicallyAsync(member.Id, -balancePaid, token);
+                        if (affected == 0)
+                        {
+                            throw new BusinessException(BizErrorCode.InsufficientBalance, "会员余额不足以支付补差金额。");
+                        }
+
+                        var balAfter = await db.GetMemberBalanceAsync(member.Id, token);
+                        await db.AddMemberTransactionAsync(
+                            MemberTransaction.Create(member.Id, MemberTransaction.TypeConsume, balancePaid, balAfter,
+                                batchPickupNo, "金额权益提货余额补差", now), token);
+                        await db.AddMemberLogAsync(MemberLog.Create(
+                            member.Id, member.Name, member.Phone, "BALANCE", "CONSUME",
+                            -balancePaid, balAfter, $"金额权益提货补差（{batchPickupNo}）", op, now, batchPickupNo, 0m), token);
+                    }
+                }
+
+                if (preview.RightDeductAmount > 0m)
+                {
+                    right.Consume(preview.RightDeductAmount, now);
+                }
+
+                var remainingDeductToAllocate = preview.RightDeductAmount;
+                var results = new List<MemberAmountPickupDto>(preview.Lines.Count);
+                for (var i = 0; i < preview.Lines.Count; i++)
+                {
+                    var line = preview.Lines[i];
+                    var goods = await db.FindProductByIdAsync(line.GoodsId, token)
+                        ?? throw new BusinessException(BizErrorCode.ValidationFailed, $"未找到商品 #{line.GoodsId}。");
+                    var deductedStock = await db.DeductStockAtomicallyAsync(goods.Id, line.Quantity, token);
+                    if (deductedStock == 0)
+                    {
+                        throw new BusinessException(BizErrorCode.InsufficientStock, $"商品【{goods.Name}】库存不足（当前 {goods.Stock:0.##}，需提货 {line.Quantity:0.##}）。");
+                    }
+
+                    var afterStock = PosMath.RoundHalfUp(goods.Stock - line.Quantity, PosMath.QuantityScale);
+                    await db.AddStockLogAsync(StockLog.Create(
+                        goods.Id, goods.Name, goods.Barcode, "MEMBER_PICKUP",
+                        -line.Quantity, afterStock, batchPickupNo,
+                        string.IsNullOrWhiteSpace(request.Remark) ? $"会员金额权益提货（{member.Name}）" : request.Remark,
+                        op, goods.AvgCostPrice, PosMath.RoundHalfUp(-line.Quantity * goods.AvgCostPrice), now), token);
+
+                    var lineDeduct = Math.Min(remainingDeductToAllocate, line.LineAmount);
+                    remainingDeductToAllocate = PosMath.RoundHalfUp(remainingDeductToAllocate - lineDeduct);
+                    var lineMakeup = PosMath.RoundHalfUp(line.LineAmount - lineDeduct);
+                    var rowPickupNo = preview.Lines.Count == 1 ? batchPickupNo : $"{batchPickupNo}-{i + 1}";
+
+                    var pickup = MemberAmountPickup.Create(
+                        rowPickupNo, right.Id, member.Id, goods.Id, goods.Name, goods.Barcode,
+                        line.Quantity, line.LineAmount, lineDeduct, lineMakeup,
+                        lineMakeup > 0m ? primaryPayMethod : null,
+                        op, request.Remark, now,
+                        i == 0 ? paymentsJson : null);
+                    await db.AddMemberAmountPickupAsync(pickup, token);
+
+                    results.Add(new MemberAmountPickupDto(
+                        pickup.Id, pickup.PickupNo, pickup.RightId, pickup.MemberId, member.Name,
+                        pickup.GoodsId, pickup.GoodsName, pickup.GoodsBarcode,
+                        pickup.Quantity, pickup.GoodsAmount, pickup.DeductedRightAmount,
+                        pickup.MakeupPayAmount, pickup.MakeupPayMethod,
+                        pickup.Status, "已提货", pickup.OperatorName, pickup.Remark, pickup.CreateTime));
+                }
+
+                await db.AddMemberAmountRightLogAsync(MemberAmountRightLog.Create(
+                    right.Id, member.Id, "PICKUP", -preview.RightDeductAmount, right.RemainingAmount,
+                    batchPickupNo, op,
+                    $"提货 {preview.Lines.Count} 项商品（扣权益¥{preview.RightDeductAmount:0.00}，补差¥{preview.SupplementAmount:0.00}）", now), token);
+
+                await db.SaveChangesAsync(token);
+                await db.CommitAsync(token);
+
+                return new BatchPickupAmountResult(
+                    batchPickupNo, preview.GoodsAmount, preview.RightDeductAmount,
+                    preview.SupplementAmount, right.RemainingAmount, results);
+            }
+            catch
+            {
+                await db.RollbackAsync(token);
+                throw;
+            }
+        }, ct);
+    }
+
+    private static async Task<AmountPickupPreviewDto> BuildAmountPickupPreviewAsync(
+        IPersistenceSession db,
+        long memberId,
+        long amountRightId,
+        IReadOnlyList<AmountPickupLineInput> lines,
+        CancellationToken ct)
+    {
+        if (memberId <= 0 || amountRightId <= 0 || lines is null || lines.Count == 0)
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "请选择权益包并添加至少一件同品牌商品。");
+        }
+
+        var right = await db.FindMemberAmountRightByIdAsync(amountRightId, ct)
+            ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到指定的品牌权益包。");
+        if (right.MemberId != memberId)
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "权益包与当前会员不匹配。");
+        }
+        if (right.Status != MemberAmountRight.StatusActive || right.RemainingAmount <= 0m)
+        {
+            throw new BusinessException(BizErrorCode.StateConflict, "该品牌权益包当前不可使用或余额为 0。");
+        }
+
+        // 获取会员在该品牌的等级价（如有配置则按品牌等级价，否则按零售价）
+        var memberLevels = await db.ListMemberBrandLevelsByMemberAsync(memberId, ct);
+        var brandLevelCode = memberLevels
+            .FirstOrDefault(x => string.Equals(x.Brand, right.BrandId.ToString(), StringComparison.OrdinalIgnoreCase))
+            ?.LevelCode;
+        var allSkuPrices = !string.IsNullOrWhiteSpace(brandLevelCode)
+            ? await db.ListSkuLevelPricesAsync(ct)
+            : [];
+
+        var previewLines = new List<AmountPickupPreviewLineDto>(lines.Count);
+        decimal goodsAmount = 0m;
+        foreach (var line in lines)
+        {
+            var qty = PosMath.RoundHalfUp(line.Quantity, PosMath.QuantityScale);
+            if (qty <= 0m) continue;
+
+            var goods = await db.FindProductByIdAsync(line.GoodsId, ct)
+                ?? throw new BusinessException(BizErrorCode.ValidationFailed, $"未找到商品 #{line.GoodsId}。");
+            if (right.BrandId > 0 && goods.BrandId != right.BrandId)
+            {
+                throw new BusinessException(BizErrorCode.ValidationFailed, $"商品【{goods.Name}】不属于所选权益包品牌，不可使用该权益包提货。");
+            }
+            if (goods.Stock < qty)
+            {
+                throw new BusinessException(BizErrorCode.InsufficientStock, $"商品【{goods.Name}】库存不足（当前 {goods.Stock:0.##}，需提货 {qty:0.##}）。");
+            }
+
+            var unitPrice = goods.SalePrice;
+            if (!string.IsNullOrWhiteSpace(brandLevelCode))
+            {
+                var lp = allSkuPrices.FirstOrDefault(x => x.SkuId == goods.Id &&
+                    string.Equals(x.LevelCode, brandLevelCode, StringComparison.OrdinalIgnoreCase));
+                if (lp is not null && lp.MemberPrice > 0m && lp.MemberPrice <= goods.SalePrice)
+                {
+                    unitPrice = lp.MemberPrice;
+                }
+            }
+
+            var lineAmt = PosMath.RoundHalfUp(unitPrice * qty);
+            goodsAmount = PosMath.RoundHalfUp(goodsAmount + lineAmt);
+            previewLines.Add(new AmountPickupPreviewLineDto(
+                goods.Id, goods.Name, goods.Barcode, qty, unitPrice, lineAmt, goods.Stock));
+        }
+
+        if (previewLines.Count == 0)
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "请至少添加一件大于 0 的提货商品。");
+        }
+
+        var rightDeduct = Math.Min(right.RemainingAmount, goodsAmount);
+        var supplement = PosMath.RoundHalfUp(Math.Max(0m, goodsAmount - rightDeduct));
+        var remainingAfter = PosMath.RoundHalfUp(right.RemainingAmount - rightDeduct);
+
+        return new AmountPickupPreviewDto(
+            right.Id, goodsAmount, rightDeduct, supplement, remainingAfter, previewLines);
+    }
+
+    private sealed record StoredBenefitPayment(string PayMethodCode, string PayMethodName, string? PayTag, decimal Amount);
+
+    // ==================== 8. 混合收银台升级计划选项 / 工作区总览 / 通用办理流水与单据直查（V1.0.14 P0） ====================
+
+    /// <summary>混合收银台查询会员在指定品牌下的进行中升级计划（1:1 对齐 V1.0.14 target-plan-options）。</summary>
+    public async Task<List<CheckoutTargetPlanOptionDto>> ListCheckoutTargetPlanOptionsAsync(
+        long memberId,
+        IReadOnlyCollection<long> brandIds,
+        CancellationToken ct = default)
+    {
+        if (memberId <= 0 || brandIds is null || brandIds.Count == 0)
+        {
+            return [];
+        }
+
+        await using var db = await _sessionFactory.CreateSessionAsync(ct);
+        var distinctBrands = brandIds.Where(id => id > 0).Distinct().ToList();
+        if (distinctBrands.Count == 0)
+        {
+            return [];
+        }
+
+        var plans = await db.ListActiveMemberTargetPlansByMemberAndBrandsAsync(memberId, distinctBrands, ct);
+        if (plans.Count == 0)
+        {
+            return [];
+        }
+
+        var brands = (await db.ListProductBrandsAsync(ct)).ToDictionary(x => x.Id, x => x.Name);
+        var levels = (await db.ListMemberLevelsAsync(ct))
+            .ToDictionary(x => x.LevelCode, x => x.DisplayName, StringComparer.OrdinalIgnoreCase);
+
+        return plans.Select(p =>
+        {
+            var bName = brands.TryGetValue(p.BrandId, out var bn) ? bn : $"品牌#{p.BrandId}";
+            var lName = levels.TryGetValue(p.UpgradeLevelCode, out var ln) ? ln : p.UpgradeLevelCode;
+            return new CheckoutTargetPlanOptionDto(
+                p.Id, p.BrandId, bName, p.PlanName,
+                p.CurrentAmount, p.TargetAmount, p.UpgradeLevelCode, lName);
+        }).ToList();
+    }
+
+    /// <summary>前后台统一会员权益工作区首页总览（对齐 V1.0.14 MemberBenefitWorkspace.vue）。</summary>
+    public async Task<MemberBenefitWorkspaceOverviewDto> GetMemberWorkspaceOverviewAsync(long memberId, CancellationToken ct = default)
+    {
+        await using var db = await _sessionFactory.CreateSessionAsync(ct);
+        var member = await db.FindMemberByIdAsync(memberId, ct)
+            ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到指定会员。");
+
+        var qtyRights = await ListQuantityRightsAsync(null, memberId, null, null, ct);
+        var amtRights = await ListAmountRightsAsync(null, memberId, null, null, ct);
+        var targetPlans = await ListTargetPlansAsync(null, memberId, null, null, ct);
+
+        var amountRemaining = PosMath.RoundHalfUp(amtRights.Where(x => x.Status == MemberAmountRight.StatusActive).Sum(x => x.RemainingAmount));
+
+        return new MemberBenefitWorkspaceOverviewDto(
+            member.Id, member.Name, member.Phone, member.Balance, member.Coupon,
+            qtyRights.Count, amountRemaining, targetPlans.Count,
+            qtyRights, amtRights, targetPlans);
+    }
+
+    /// <summary>三类权益通用办理流水（1:1 对齐 V1.0.14 BenefitOperationHistory.vue，支持 10/20 条切换）。</summary>
+    public async Task<List<BenefitOperationHistoryItemDto>> ListOperationHistoryAsync(
+        long memberId,
+        string benefitType,
+        int limit = 10,
+        CancellationToken ct = default)
+    {
+        if (memberId <= 0)
+        {
+            return [];
+        }
+
+        var normalizedType = (benefitType ?? string.Empty).Trim().ToUpperInvariant();
+        var take = Math.Clamp(limit, 1, 100);
+        await using var db = await _sessionFactory.CreateSessionAsync(ct);
+
+        if (normalizedType == "QUANTITY")
+        {
+            var logs = await db.ListMemberQuantityRightLogsByMemberAsync(memberId, take, ct);
+            var rights = (await db.ListMemberQuantityRightsAsync(ct))
+                .Where(x => x.MemberId == memberId)
+                .ToDictionary(x => x.Id);
+
+            return logs.Select(log =>
+            {
+                rights.TryGetValue(log.RightId, out var r);
+                var subject = r is null
+                    ? $"寄存权益#{log.RightId}"
+                    : (!string.IsNullOrWhiteSpace(r.GoodsName) ? r.GoodsName : r.TierName);
+                var actionName = log.OperateType switch
+                {
+                    "PURCHASE" => "办理寄存",
+                    "PICKUP" => "权益提货",
+                    "RETURN" => "提货退回",
+                    "CANCEL" => "作废寄存",
+                    _ => log.OperateType
+                };
+                var detailTarget = log.OperateType switch
+                {
+                    "PICKUP" or "RETURN" when !string.IsNullOrWhiteSpace(log.RefNo) => "QUANTITY_PICKUP",
+                    "PURCHASE" when !string.IsNullOrWhiteSpace(log.RefNo) && (log.RefNo.StartsWith("REQ", StringComparison.OrdinalIgnoreCase) || log.RefNo.StartsWith("QDP", StringComparison.OrdinalIgnoreCase)) => "ORDER",
+                    _ => string.Empty
+                };
+
+                return new BenefitOperationHistoryItemDto(
+                    log.CreateTime, subject, log.OperateType, actionName,
+                    log.DeltaQty, log.AfterQty, "件",
+                    log.RefNo, detailTarget, log.OperatorName, log.Remark);
+            }).ToList();
+        }
+
+        if (normalizedType == "AMOUNT")
+        {
+            var logs = await db.ListMemberAmountRightLogsByMemberAsync(memberId, take, ct);
+            var rights = (await db.ListMemberAmountRightsAsync(ct))
+                .Where(x => x.MemberId == memberId)
+                .ToDictionary(x => x.Id);
+
+            return logs.Select(log =>
+            {
+                rights.TryGetValue(log.RightId, out var r);
+                var subject = r?.PackageName ?? $"权益包#{log.RightId}";
+                var actionName = log.OperateType switch
+                {
+                    "PURCHASE" => "购买权益包",
+                    "PICKUP" => "权益提货",
+                    "REFUND" => "提货整单退回",
+                    "CANCEL" => "作废权益包",
+                    _ => log.OperateType
+                };
+                var refNo = !string.IsNullOrWhiteSpace(log.RefNo)
+                    ? log.RefNo
+                    : (log.OperateType == "PURCHASE" ? $"AR-{log.RightId}" : null);
+                var detailTarget = log.OperateType switch
+                {
+                    "PICKUP" or "REFUND" when !string.IsNullOrWhiteSpace(refNo) => "AMOUNT_PICKUP",
+                    "PURCHASE" when !string.IsNullOrWhiteSpace(refNo) => "AMOUNT_RECEIPT",
+                    _ => string.Empty
+                };
+
+                return new BenefitOperationHistoryItemDto(
+                    log.CreateTime, subject, log.OperateType, actionName,
+                    log.DeltaAmount, log.AfterAmount, "元",
+                    refNo, detailTarget, log.OperatorName, log.Remark);
+            }).ToList();
+        }
+
+        if (normalizedType == "TARGET")
+        {
+            var logs = await db.ListMemberTargetProgressLogsByMemberAsync(memberId, take, ct);
+            var plans = (await db.ListMemberTargetPlansAsync(ct))
+                .Where(x => x.MemberId == memberId)
+                .ToDictionary(x => x.Id);
+
+            return logs.Select(log =>
+            {
+                plans.TryGetValue(log.PlanId, out var p);
+                var subject = p?.PlanName ?? $"升级计划#{log.PlanId}";
+                var actionCode = string.IsNullOrWhiteSpace(log.Action)
+                    ? MemberTargetProgressLog.ActionSaleContribution
+                    : log.Action.Trim().ToUpperInvariant();
+                var actionName = actionCode switch
+                {
+                    MemberTargetProgressLog.ActionSaleContribution => "销售计入进度",
+                    MemberTargetProgressLog.ActionRefundReviewRequired => "退款待人工复核",
+                    MemberTargetProgressLog.ActionManualAdjust => "手工录入进度",
+                    MemberTargetProgressLog.ActionSupplement => "升级补差",
+                    MemberTargetProgressLog.ActionWaiver => "升级豁免",
+                    MemberTargetProgressLog.ActionCreate => "建立升级计划",
+                    MemberTargetProgressLog.ActionCancel => "取消升级计划",
+                    _ => actionCode
+                };
+                var detailTarget = string.Empty;
+                if (!string.IsNullOrWhiteSpace(log.RefOrderNo))
+                {
+                    if (actionCode is MemberTargetProgressLog.ActionSaleContribution or MemberTargetProgressLog.ActionRefundReviewRequired
+                        || log.RefOrderNo.StartsWith("REQ", StringComparison.OrdinalIgnoreCase)
+                        || log.RefOrderNo.StartsWith("QDP", StringComparison.OrdinalIgnoreCase))
+                    {
+                        detailTarget = "ORDER";
+                    }
+                    else
+                    {
+                        detailTarget = "TARGET_RECEIPT";
+                    }
+                }
+
+                return new BenefitOperationHistoryItemDto(
+                    log.CreateTime, subject, actionCode, actionName,
+                    log.DeltaAmount, log.AfterAmount, "元",
+                    log.RefOrderNo, detailTarget, log.OperatorName, log.Remark);
+            }).ToList();
+        }
+
+        return [];
+    }
+
+    /// <summary>直查数量权益提货单详情（QUANTITY_PICKUP，支持一单多品聚合展示）。</summary>
+    public async Task<BenefitPickupReceiptDto> GetQuantityPickupReceiptAsync(string pickupNo, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(pickupNo))
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "提货单号不能为空。");
+        }
+
+        var trimmed = pickupNo.Trim();
+        await using var db = await _sessionFactory.CreateSessionAsync(ct);
+        var pickups = await db.ListMemberQuantityPickupsByBatchNoAsync(trimmed, ct);
+        if (pickups.Count == 0)
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, $"未找到提货单：{pickupNo}");
+        }
+
+        var head = pickups[0];
+        var member = await db.FindMemberByIdAsync(head.MemberId, ct);
+        var lines = pickups.Select(p =>
+        {
+            var st = p.Status == MemberQuantityPickup.StatusReturned
+                ? "已全部退回"
+                : (p.ReturnedQuantity > 0m ? "部分退回" : "已提货");
+            return new BenefitPickupReceiptLineDto(p.GoodsName, p.GoodsBarcode, p.Quantity, p.ReturnedQuantity, st);
+        }).ToList();
+
+        var overallStatus = pickups.All(p => p.Status == MemberQuantityPickup.StatusReturned)
+            ? "已全部退回"
+            : (pickups.Any(p => p.ReturnedQuantity > 0m) ? "部分退回" : "已提货");
+
+        return new BenefitPickupReceiptDto(
+            "QUANTITY", trimmed, head.CreateTime,
+            member?.Name ?? $"会员#{head.MemberId}", member?.Phone ?? string.Empty,
+            head.OperatorName, overallStatus,
+            null, null, null, null, head.Remark,
+            lines);
+    }
+
+    /// <summary>直查金额权益提货单详情（AMOUNT_PICKUP，支持同品牌多品聚合与补差支付字典中文展示）。</summary>
+    public async Task<BenefitPickupReceiptDto> GetAmountPickupReceiptAsync(string pickupNo, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(pickupNo))
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "提货单号不能为空。");
+        }
+
+        var trimmed = pickupNo.Trim();
+        await using var db = await _sessionFactory.CreateSessionAsync(ct);
+        var pickups = await db.ListMemberAmountPickupsByBatchNoAsync(trimmed, ct);
+        if (pickups.Count == 0)
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, $"未找到金额权益提货单：{pickupNo}");
+        }
+
+        var head = pickups[0];
+        var member = await db.FindMemberByIdAsync(head.MemberId, ct);
+        var dictMap = await LoadPaymentDictMapAsync(db, ct);
+
+        var totalGoodsAmt = PosMath.RoundHalfUp(pickups.Sum(x => x.GoodsAmount));
+        var totalDeductAmt = PosMath.RoundHalfUp(pickups.Sum(x => x.DeductedRightAmount));
+        var totalMakeupAmt = PosMath.RoundHalfUp(pickups.Sum(x => x.MakeupPayAmount));
+
+        string? payMethodText = null;
+        var storedPayJson = pickups.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x.PaymentsJson))?.PaymentsJson;
+        if (!string.IsNullOrWhiteSpace(storedPayJson))
+        {
+            var parsed = DeserializePayments(storedPayJson, dictMap);
+            if (parsed.Count > 0)
+            {
+                payMethodText = string.Join(" + ", parsed.Select(p =>
+                    p.PayTagText is not null and not "—" ? $"{p.PayMethodName}({p.PayTagText})¥{p.Amount:0.00}" : $"{p.PayMethodName}¥{p.Amount:0.00}"));
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(head.MakeupPayMethod))
+        {
+            payMethodText = ResolvePayLabel(dictMap, head.MakeupPayMethod);
+        }
+
+        var overallStatus = pickups.All(p => p.Status == MemberAmountPickup.StatusRefunded) ? "已全额退回" : "已提货";
+        var lines = pickups.Select(p => new BenefitPickupReceiptLineDto(
+            p.GoodsName, p.GoodsBarcode, p.Quantity, 0m,
+            p.Status == MemberAmountPickup.StatusRefunded ? "已全额退回" : "已提货")).ToList();
+
+        return new BenefitPickupReceiptDto(
+            "AMOUNT", trimmed, head.CreateTime,
+            member?.Name ?? $"会员#{head.MemberId}", member?.Phone ?? string.Empty,
+            head.OperatorName, overallStatus,
+            totalGoodsAmt, totalDeductAmt, totalMakeupAmt, payMethodText, head.Remark,
+            lines);
+    }
+
+    /// <summary>直查会员权益凭证详情（AMOUNT_RECEIPT / TARGET_RECEIPT，含支付方式与支付渠道字典中文）。</summary>
+    public async Task<BenefitReceiptDetailDto> GetBenefitReceiptDetailAsync(string receiptKind, string receiptNo, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(receiptNo))
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "凭证号不能为空。");
+        }
+
+        var kind = (receiptKind ?? string.Empty).Trim().ToUpperInvariant();
+        var no = receiptNo.Trim();
+        await using var db = await _sessionFactory.CreateSessionAsync(ct);
+        var dictMap = await LoadPaymentDictMapAsync(db, ct);
+
+        if (kind == "AMOUNT")
+        {
+            var right = await db.FindMemberAmountRightByRequestNoAsync(no, ct);
+            if (right is null && no.StartsWith("AR-", StringComparison.OrdinalIgnoreCase) && long.TryParse(no[3..], out var rightId))
+            {
+                right = await db.FindMemberAmountRightByIdAsync(rightId, ct);
+            }
+            if (right is null)
+            {
+                throw new BusinessException(BizErrorCode.ValidationFailed, $"未找到金额权益凭证：{no}");
+            }
+
+            var member = await db.FindMemberByIdAsync(right.MemberId, ct);
+            var payments = !string.IsNullOrWhiteSpace(right.PaymentsJson)
+                ? DeserializePayments(right.PaymentsJson, dictMap)
+                : (right.PayAmount > 0m
+                    ? [new BenefitReceiptPaymentDto("CASH", ResolvePayLabel(dictMap, "CASH"), null, "—", right.PayAmount)]
+                    : new List<BenefitReceiptPaymentDto>());
+
+            return new BenefitReceiptDetailDto(
+                "AMOUNT", no, FormatRightStatus(right.Status),
+                "AMOUNT_PACKAGE_PURCHASE", "办理金额权益包",
+                right.CreateTime,
+                member?.Name ?? $"会员#{right.MemberId}", member?.Phone ?? string.Empty,
+                right.TotalAmount, 0m, right.PayAmount,
+                right.Remark, right.OperatorName, payments);
+        }
+
+        // TARGET_RECEIPT
+        var targetLogs = await db.ListMemberTargetProgressLogsByRefOrderNoAsync(no, ct);
+        var log = targetLogs.FirstOrDefault()
+            ?? throw new BusinessException(BizErrorCode.ValidationFailed, $"未找到升级计划凭证：{no}");
+        var targetMember = await db.FindMemberByIdAsync(log.MemberId, ct);
+        var typeCode = string.IsNullOrWhiteSpace(log.Action) ? MemberTargetProgressLog.ActionManualAdjust : log.Action;
+        var typeText = typeCode switch
+        {
+            MemberTargetProgressLog.ActionSupplement => "升级补差",
+            MemberTargetProgressLog.ActionWaiver => "升级豁免",
+            MemberTargetProgressLog.ActionManualAdjust => "手工录入进度",
+            _ => typeCode
+        };
+
+        var targetPayments = log.DeltaAmount > 0m && typeCode != MemberTargetProgressLog.ActionWaiver
+            ? new List<BenefitReceiptPaymentDto>
+            {
+                new("CASH", ResolvePayLabel(dictMap, "CASH"), null, "—", log.DeltaAmount)
+            }
+            : [];
+
+        return new BenefitReceiptDetailDto(
+            "TARGET", no, "已完成",
+            typeCode, typeText,
+            log.CreateTime,
+            targetMember?.Name ?? $"会员#{log.MemberId}", targetMember?.Phone ?? string.Empty,
+            log.DeltaAmount, 0m, typeCode == MemberTargetProgressLog.ActionWaiver ? 0m : log.DeltaAmount,
+            log.Remark, log.OperatorName, targetPayments);
+    }
+
+    private static List<BenefitReceiptPaymentDto> DeserializePayments(string json, Dictionary<string, string> dictMap)
+    {
+        try
+        {
+            var stored = JsonSerializer.Deserialize<List<StoredBenefitPayment>>(json);
+            if (stored is null || stored.Count == 0) return [];
+            return stored.Select(p => new BenefitReceiptPaymentDto(
+                p.PayMethodCode,
+                ResolvePayLabel(dictMap, p.PayMethodCode),
+                p.PayTag,
+                string.IsNullOrWhiteSpace(p.PayTag) ? "—" : ResolvePayLabel(dictMap, p.PayTag),
+                p.Amount)).ToList();
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private static async Task<Dictionary<string, string>> LoadPaymentDictMapAsync(IPersistenceSession db, CancellationToken ct)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var methods = await db.ListSysDictDetailsAsync("pos_payment_method", ct);
+        foreach (var d in methods) map[d.Value] = d.CnDesc;
+        var tags = await db.ListSysDictDetailsAsync("paySubTag", ct);
+        foreach (var d in tags) map[d.Value] = d.CnDesc;
+        return map;
+    }
+
+    private static string ResolvePayLabel(Dictionary<string, string> dictMap, string code)
+    {
+        if (dictMap.TryGetValue(code, out var desc) && !string.IsNullOrWhiteSpace(desc))
+        {
+            return desc;
+        }
+        return code.ToUpperInvariant() switch
+        {
+            "CASH" => "现金支付",
+            "BALANCE" => "会员余额",
+            "AGGREGATE" => "聚合扫码",
+            "NONGXIN" => "农信扫码",
+            "WECHAT" => "微信支付",
+            "ALIPAY" => "支付宝",
+            "ABC" => "农行扫码",
+            "WEIDIAN" => "微店支付",
+            _ => code
+        };
     }
 
     private static string FormatRechargeType(string type, decimal amount) => (type, amount < 0m) switch

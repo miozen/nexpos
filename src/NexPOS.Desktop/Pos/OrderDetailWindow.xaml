@@ -2,13 +2,15 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="销售订单详情"
+        Icon="{DynamicResource NexPosWindowIcon}"
         Width="860"
         Height="620"
         MinWidth="740"
         MinHeight="500"
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource AdminBackgroundBrush}"
-        FontFamily="{StaticResource DefaultFont}">
+        FontFamily="{StaticResource DefaultFont}"
+        PreviewKeyDown="OnPreviewKeyDown">
     <Grid Margin="18">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />

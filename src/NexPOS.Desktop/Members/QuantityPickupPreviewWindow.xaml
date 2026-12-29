@@ -1,0 +1,42 @@
+<Window x:Class="NexPOS.Desktop.Members.QuantityPickupPreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="确认会员提货"
+        Icon="{DynamicResource NexPosWindowIcon}"
+        Width="700"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{StaticResource AdminBackgroundBrush}"
+        FontFamily="{DynamicResource DefaultFont}"
+        PreviewKeyDown="OnPreviewKeyDown">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="#FFFBEB" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
+            <TextBlock Text="确认后将扣减会员寄存权益并按当前实体库存办理出库；提交时会再次校验。" FontSize="12" FontWeight="SemiBold" Foreground="#B45309" />
+        </Border>
+
+        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="0" Margin="0,0,0,12">
+            <DataGrid x:Name="PreviewGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0" MaxHeight="300">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="商品名称" Binding="{Binding GoodsName}" Width="*" MinWidth="180" />
+                    <DataGridTextColumn Header="寄存总数" Binding="{Binding GrantedQuantity, StringFormat=0.##}" Width="85" />
+                    <DataGridTextColumn Header="已提数" Binding="{Binding PickedQuantity, StringFormat=0.##}" Width="75" />
+                    <DataGridTextColumn Header="本次提货" Binding="{Binding PickupQuantity, StringFormat=0.##}" Width="85" />
+                    <DataGridTextColumn Header="提货后剩余" Binding="{Binding RemainingAfterPickup, StringFormat=0.##}" Width="95" />
+                    <DataGridTextColumn Header="当前库存" Binding="{Binding CurrentStock, StringFormat=0.##}" Width="85" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="返回修改 (Esc)" Style="{StaticResource OutlineButton}" Height="34" Padding="14,0" Margin="0,0,8,0" Click="OnCancelClick" />
+            <Button Content="确认提货" Style="{StaticResource PrimaryButton}" Height="34" Padding="18,0" Click="OnConfirmClick" />
+        </StackPanel>
+    </Grid>
+</Window>

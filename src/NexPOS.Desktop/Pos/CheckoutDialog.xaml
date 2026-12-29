@@ -74,12 +74,19 @@
     </Window.Resources>
     <Grid Margin="16">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <!-- 可选顶部业务提示条（如商品寄存不扣减实体库存提示） -->
+        <Border x:Name="TopNoticeBanner" Grid.Row="0" Background="#EEF2FF" BorderBrush="#C7D2FE" BorderThickness="1"
+                CornerRadius="6" Padding="12,8" Margin="0,0,0,10" Visibility="Collapsed">
+            <TextBlock x:Name="TopNoticeTextBlock" FontSize="12" FontWeight="SemiBold" Foreground="#4338CA" />
+        </Border>
+
         <!-- 主体双栏 -->
-        <Grid Grid.Row="0">
+        <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="310" />
                 <ColumnDefinition Width="14" />
@@ -137,34 +144,38 @@
                 </Border>
 
                 <!-- 满减券与升级计划卡 -->
-                <Border Style="{StaticResource SurfaceCard}" Padding="14,12">
+                <Border x:Name="LeftPromoCard" Style="{StaticResource SurfaceCard}" Padding="14,12">
                     <StackPanel>
-                        <DockPanel Margin="0,0,0,6" LastChildFill="False">
-                            <TextBlock DockPanel.Dock="Left" Text="满减券" FontSize="13" FontWeight="Bold" Foreground="#EA580C" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <ComboBox x:Name="VoucherCombo" DockPanel.Dock="Right" Style="{StaticResource AppComboBox}" Width="210"
-                                      DisplayMemberPath="Display" SelectionChanged="OnVoucherSelectionChanged" />
-                        </DockPanel>
-                        <DockPanel x:Name="VoucherCountPanel" Margin="0,0,0,6" LastChildFill="False" Visibility="Collapsed">
-                            <TextBlock x:Name="VoucherMaxText" DockPanel.Dock="Left" Text="最多可用 1 张" FontSize="11" FontWeight="SemiBold"
-                                       Foreground="{StaticResource SuccessBrush}" VerticalAlignment="Center" />
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="使用：" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                                <Button Content="-" Style="{StaticResource OutlineButton}" Width="24" Height="24" Padding="0" Click="OnVoucherCountMinus" />
-                                <TextBlock x:Name="VoucherUseCountText" Text="1" Width="28" TextAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" FontSize="12" />
-                                <Button Content="+" Style="{StaticResource OutlineButton}" Width="24" Height="24" Padding="0" Click="OnVoucherCountPlus" />
-                            </StackPanel>
-                        </DockPanel>
-                        <TextBlock x:Name="ParticipatingText" Text="当前符合活动金额：¥0.00" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"
-                                   HorizontalAlignment="Right" Margin="0,0,0,10" />
+                        <StackPanel x:Name="VoucherSection">
+                            <DockPanel Margin="0,0,0,6" LastChildFill="False">
+                                <TextBlock DockPanel.Dock="Left" Text="满减券" FontSize="13" FontWeight="Bold" Foreground="#EA580C" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <ComboBox x:Name="VoucherCombo" DockPanel.Dock="Right" Style="{StaticResource AppComboBox}" Width="210"
+                                          DisplayMemberPath="Display" SelectionChanged="OnVoucherSelectionChanged" />
+                            </DockPanel>
+                            <DockPanel x:Name="VoucherCountPanel" Margin="0,0,0,6" LastChildFill="False" Visibility="Collapsed">
+                                <TextBlock x:Name="VoucherMaxText" DockPanel.Dock="Left" Text="最多可用 1 张" FontSize="11" FontWeight="SemiBold"
+                                           Foreground="{StaticResource SuccessBrush}" VerticalAlignment="Center" />
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="使用：" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                    <Button Content="-" Style="{StaticResource OutlineButton}" Width="24" Height="24" Padding="0" Click="OnVoucherCountMinus" />
+                                    <TextBlock x:Name="VoucherUseCountText" Text="1" Width="28" TextAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" FontSize="12" />
+                                    <Button Content="+" Style="{StaticResource OutlineButton}" Width="24" Height="24" Padding="0" Click="OnVoucherCountPlus" />
+                                </StackPanel>
+                            </DockPanel>
+                            <TextBlock x:Name="ParticipatingText" Text="当前符合活动金额：¥0.00" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"
+                                       HorizontalAlignment="Right" Margin="0,0,0,10" />
+                        </StackPanel>
 
-                        <Separator Background="{StaticResource BorderLightBrush}" Margin="0,0,0,10" />
+                        <StackPanel x:Name="TargetPlanSection">
+                            <Separator Background="{StaticResource BorderLightBrush}" Margin="0,0,0,10" />
 
-                        <DockPanel Margin="0,0,0,4" LastChildFill="False">
-                            <TextBlock DockPanel.Dock="Left" Text="会员升级计划（默认计入，可关闭）" FontSize="12" FontWeight="Bold" Foreground="#4F46E5" VerticalAlignment="Center" />
-                            <CheckBox x:Name="IncludeTargetCheck" DockPanel.Dock="Right" IsChecked="True" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <TextBlock x:Name="TargetPlanHintText" Text="本单没有可计入的升级计划；其他品牌商品不计入计划。"
-                                   FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                            <TextBlock Text="会员升级计划（默认计入，可关闭）" FontSize="12" FontWeight="Bold" Foreground="#4F46E5" Margin="0,0,0,6" />
+                            <ScrollViewer x:Name="TargetPlansScroll" MaxHeight="104" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                                <StackPanel x:Name="TargetPlansPanel" />
+                            </ScrollViewer>
+                            <TextBlock x:Name="TargetPlanHintText" Text="本单没有可计入的升级计划；其他品牌商品不计入计划。"
+                                       FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>
@@ -233,7 +244,7 @@
                     </Border>
 
                     <!-- 整单优惠 + 免收会员券 -->
-                    <DockPanel Margin="0,2,0,8" LastChildFill="False">
+                    <DockPanel x:Name="ManualDeductRow" Margin="0,2,0,8" LastChildFill="False">
                         <TextBlock DockPanel.Dock="Left" Text="整单优惠：" FontSize="13" FontWeight="SemiBold" Foreground="#2563EB" VerticalAlignment="Center" />
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="-" Style="{StaticResource OutlineButton}" Width="30" Height="30" Padding="0" Click="OnManualMinusClick" />
@@ -244,7 +255,7 @@
                         </StackPanel>
                     </DockPanel>
 
-                    <DockPanel LastChildFill="False">
+                    <DockPanel x:Name="WaiveCouponRow" LastChildFill="False">
                         <TextBlock DockPanel.Dock="Left" Text="免收会员券：" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource SuccessBrush}" VerticalAlignment="Center" />
                         <ToggleButton x:Name="WaiveCouponCheck" DockPanel.Dock="Right" Style="{StaticResource NebulaSwitchToggle}"
                                       VerticalAlignment="Center" Checked="OnWaiveCouponChanged" Unchecked="OnWaiveCouponChanged" />
@@ -256,7 +267,7 @@
         </Grid>
 
         <!-- 底部确认栏 -->
-        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="16,12" Margin="0,12,0,0">
+        <Border Grid.Row="2" Style="{StaticResource SurfaceCard}" Padding="16,12" Margin="0,12,0,0">
             <DockPanel LastChildFill="False">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="实收总计：" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />

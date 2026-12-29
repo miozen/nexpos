@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using NexPOS.Application.Marketing;
+using NexPOS.Application.Members;
 using NexPOS.Application.Pos;
 using NexPOS.Domain.Pos;
 using NexPOS.Domain.Shared;
@@ -18,8 +19,14 @@ public sealed class CheckoutDialogResult
     public int VoucherCount { get; init; }
     public VoucherRuleRequest? VoucherRule { get; init; }
     public bool IncludeTargetPlan { get; init; } = true;
+    public IReadOnlyList<long> SelectedTargetPlanIds { get; init; } = [];
     public string? RefundReason { get; init; }
 }
+
+public sealed record CheckoutCartBrandLine(
+    long? BrandId,
+    decimal SubTotalMember,
+    decimal SubTotalCoupon);
 
 public sealed record CheckoutDialogContext(
     decimal BaseFinalPay,
@@ -33,18 +40,34 @@ public sealed record CheckoutDialogContext(
     decimal MemberCoupon,
     int MemberVoucherCount,
     IReadOnlyList<MemberAvailableCouponDto> AvailableCoupons,
-    IReadOnlyList<(string Code, string Name)> PaySubTags);
+    IReadOnlyList<(string Code, string Name)> PaySubTags,
+    IReadOnlyList<CheckoutTargetPlanOptionDto>? TargetPlanOptions = null,
+    IReadOnlyList<CheckoutCartBrandLine>? CartBrandLines = null,
+    string? WindowTitle = null,
+    string? TopNoticeText = null,
+    bool HideTargetPlanSection = false,
+    string? ConfirmButtonText = null,
+    bool HideVoucherSection = false,
+    bool HideManualDiscount = false);
 
 public partial class CheckoutDialog : Window
 {
     private sealed record VoucherOption(string Display, int MaxUsable, VoucherRuleRequest? Rule, decimal DiscountAmount);
+    private sealed class TargetPlanRowItem
+    {
+        public required CheckoutTargetPlanOptionDto Plan { get; init; }
+        public required CheckBox CheckBox { get; init; }
+        public required TextBlock ContributionText { get; init; }
+    }
 
     private readonly CheckoutDialogContext _ctx;
+    private readonly List<TargetPlanRowItem> _targetPlanRows = [];
     private decimal _currentFinalPay;
     private string _selectedPayTag = "NONGXIN";
     private int _usedVoucherCount;
     private bool _ready;
     private bool _suppressPaymentEvent;
+    private bool _suppressTargetPlanCheck;
 
     public CheckoutDialogResult? Result { get; private set; }
     public string FinalPayText => $"¥{_currentFinalPay:N2}";
@@ -64,6 +87,40 @@ public partial class CheckoutDialog : Window
         _currentFinalPay = Math.Max(0m, ctx.BaseFinalPay);
 
         InitializeComponent();
+
+        if (!string.IsNullOrWhiteSpace(ctx.WindowTitle))
+        {
+            Title = ctx.WindowTitle;
+        }
+        if (!string.IsNullOrWhiteSpace(ctx.TopNoticeText))
+        {
+            TopNoticeTextBlock.Text = ctx.TopNoticeText;
+            TopNoticeBanner.Visibility = Visibility.Visible;
+        }
+        if (!string.IsNullOrWhiteSpace(ctx.ConfirmButtonText))
+        {
+            ConfirmButton.Content = ctx.ConfirmButtonText;
+        }
+        if (ctx.HideTargetPlanSection)
+        {
+            TargetPlanSection.Visibility = Visibility.Collapsed;
+        }
+        if (ctx.HideVoucherSection)
+        {
+            VoucherSection.Visibility = Visibility.Collapsed;
+        }
+        if (ctx.HideVoucherSection && ctx.HideTargetPlanSection)
+        {
+            LeftPromoCard.Visibility = Visibility.Collapsed;
+        }
+        if (ctx.HideManualDiscount)
+        {
+            ManualDeductRow.Visibility = Visibility.Collapsed;
+            if (ctx.CouponDeduct <= 0m)
+            {
+                WaiveCouponRow.Visibility = Visibility.Collapsed;
+            }
+        }
 
         // 1. 左侧会员资产卡
         if (ctx.MemberId > 0 && !string.IsNullOrWhiteSpace(ctx.MemberName))
@@ -101,11 +158,8 @@ public partial class CheckoutDialog : Window
         VoucherCombo.SelectedIndex = 0;
         VoucherCombo.IsEnabled = voucherOptions.Count > 1;
 
-        // 3. 会员升级计划提示
-        TargetPlanHintText.Text = ctx.MemberId > 0
-            ? "若会员存在对应品牌的进行中升级计划，结账后将自动累计达标进度。"
-            : "散客消费不计入会员升级计划。";
-        IncludeTargetCheck.IsEnabled = ctx.MemberId > 0;
+        // 3. 会员升级计划列表（1:1 对齐 V1.0.14 CheckoutModal.vue：匹配同品牌进行中计划、默认勾选、可逐条关闭、按明细实时计算本单计入额）
+        BuildTargetPlanOptions(ctx.HideTargetPlanSection || ctx.MemberId <= 0 ? [] : (ctx.TargetPlanOptions ?? []));
 
         // 4. 动态聚合扫码子标签按钮（来源 sys_dict_detail paySubTag）
         var tags = ctx.PaySubTags.Count > 0
@@ -165,6 +219,143 @@ public partial class CheckoutDialog : Window
         {
             _selectedPayTag = code;
             UpdatePayTagButtonStyles();
+        }
+    }
+
+    private void BuildTargetPlanOptions(IReadOnlyList<CheckoutTargetPlanOptionDto> options)
+    {
+        TargetPlansPanel.Children.Clear();
+        _targetPlanRows.Clear();
+
+        if (options.Count == 0)
+        {
+            TargetPlansScroll.Visibility = Visibility.Collapsed;
+            TargetPlanHintText.Visibility = Visibility.Visible;
+            TargetPlanHintText.Text = _ctx.MemberId > 0
+                ? "本单没有可计入的升级计划；其他品牌商品不计入计划。"
+                : "散客消费不计入会员升级计划。";
+            return;
+        }
+
+        TargetPlansScroll.Visibility = Visibility.Visible;
+        TargetPlanHintText.Visibility = Visibility.Collapsed;
+
+        var checkedBrands = new HashSet<long>();
+        var rowBg = new SolidColorBrush(Color.FromRgb(238, 242, 255));
+        rowBg.Freeze();
+        var subFg = new SolidColorBrush(Color.FromRgb(100, 116, 139));
+        subFg.Freeze();
+
+        foreach (var plan in options)
+        {
+            // 同品牌默认只勾选第一个进行中计划，避免违反「同一品牌最多确认一个计划」后端守卫
+            var defaultChecked = checkedBrands.Add(plan.BrandId);
+            var cb = new CheckBox
+            {
+                Content = "计入",
+                IsChecked = defaultChecked,
+                FontSize = 11,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 0),
+                Tag = plan
+            };
+            cb.Checked += OnTargetPlanChecked;
+
+            var nameText = new TextBlock
+            {
+                Text = string.IsNullOrWhiteSpace(plan.TargetTierName) ? "升级计划" : plan.TargetTierName,
+                FontSize = 11,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)FindResource("TextPrimaryBrush"),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 0)
+            };
+
+            var contribText = new TextBlock
+            {
+                FontSize = 11,
+                Foreground = subFg,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(cb, 0);
+            Grid.SetColumn(nameText, 1);
+            Grid.SetColumn(contribText, 2);
+            grid.Children.Add(cb);
+            grid.Children.Add(nameText);
+            grid.Children.Add(contribText);
+
+            var border = new Border
+            {
+                Background = rowBg,
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(8, 5, 8, 5),
+                Margin = new Thickness(0, 0, 0, 5),
+                ToolTip = $"{plan.BrandName} · {plan.TargetTierName}（当前 ¥{plan.CurrentAmount:N2} / 目标 ¥{plan.TargetAmount:N2} → {plan.UpgradeLevelName}）",
+                Child = grid
+            };
+
+            TargetPlansPanel.Children.Add(border);
+            _targetPlanRows.Add(new TargetPlanRowItem
+            {
+                Plan = plan,
+                CheckBox = cb,
+                ContributionText = contribText
+            });
+        }
+
+        RefreshTargetPlanContributions();
+    }
+
+    private void OnTargetPlanChecked(object sender, RoutedEventArgs e)
+    {
+        if (_suppressTargetPlanCheck || sender is not CheckBox { Tag: CheckoutTargetPlanOptionDto checkedPlan })
+        {
+            return;
+        }
+
+        // 同品牌互斥：同一品牌只能确认一个升级计划计入本单
+        _suppressTargetPlanCheck = true;
+        try
+        {
+            foreach (var row in _targetPlanRows)
+            {
+                if (row.Plan.BrandId == checkedPlan.BrandId && row.Plan.PlanId != checkedPlan.PlanId && row.CheckBox.IsChecked == true)
+                {
+                    row.CheckBox.IsChecked = false;
+                }
+            }
+        }
+        finally
+        {
+            _suppressTargetPlanCheck = false;
+        }
+    }
+
+    private void RefreshTargetPlanContributions()
+    {
+        if (_targetPlanRows.Count == 0) return;
+        var waiveCoupon = WaiveCouponCheck.IsChecked == true;
+        var lines = _ctx.CartBrandLines ?? [];
+
+        foreach (var row in _targetPlanRows)
+        {
+            decimal brandSum = 0m;
+            foreach (var line in lines)
+            {
+                if (line.BrandId != row.Plan.BrandId) continue;
+                var coupon = waiveCoupon ? 0m : line.SubTotalCoupon;
+                var net = Math.Max(0m, PosMath.RoundHalfUp(line.SubTotalMember - coupon));
+                brandSum = PosMath.RoundHalfUp(brandSum + net);
+            }
+
+            row.ContributionText.Text = $"本单计入¥{brandSum:N2}";
         }
     }
 
@@ -309,7 +500,11 @@ public partial class CheckoutDialog : Window
 
     private void OnWaiveCouponChanged(object sender, RoutedEventArgs e)
     {
-        if (_ready) RecalculateReceivable(autoFillAggregate: false);
+        if (_ready)
+        {
+            RefreshTargetPlanContributions();
+            RecalculateReceivable(autoFillAggregate: false);
+        }
     }
 
     private void OnPaymentBoxChanged(object sender, TextChangedEventArgs e)
@@ -394,6 +589,11 @@ public partial class CheckoutDialog : Window
         var voucherOpt = VoucherCombo.SelectedItem as VoucherOption;
         var manual = Math.Clamp(ParseAmount(ManualDeductBox.Text), 0m, _ctx.BaseFinalPay);
 
+        var selectedPlanIds = _targetPlanRows
+            .Where(r => r.CheckBox.IsChecked == true)
+            .Select(r => r.Plan.PlanId)
+            .ToList();
+
         Result = new CheckoutDialogResult
         {
             Payments = payments,
@@ -401,7 +601,8 @@ public partial class CheckoutDialog : Window
             WaiveCoupon = WaiveCouponCheck.IsChecked == true,
             VoucherCount = voucherOpt is { MaxUsable: > 0 } ? _usedVoucherCount : 0,
             VoucherRule = voucherOpt?.Rule,
-            IncludeTargetPlan = IncludeTargetCheck.IsChecked == true
+            IncludeTargetPlan = selectedPlanIds.Count > 0,
+            SelectedTargetPlanIds = selectedPlanIds
         };
         DialogResult = true;
     }

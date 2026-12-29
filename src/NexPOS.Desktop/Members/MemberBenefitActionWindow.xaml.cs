@@ -28,6 +28,8 @@ public partial class MemberBenefitActionWindow : Window
     private readonly CurrentUserSession _session;
     private readonly long _targetRecordId;
     private readonly long _fixedBrandId;
+    private readonly bool _useCashierSession;
+    private readonly long? _preselectedMemberId;
 
     private List<BrandBenefitTierDto> _allTiers = [];
     private List<BrandAmountPackageDto> _allPackages = [];
@@ -45,7 +47,9 @@ public partial class MemberBenefitActionWindow : Window
         long targetRecordId = 0,
         long fixedBrandId = 0,
         string? headerTitle = null,
-        string? headerSub = null)
+        string? headerSub = null,
+        bool useCashierSession = false,
+        long? preselectedMemberId = null)
     {
         InitializeComponent();
         _kind = kind;
@@ -55,6 +59,8 @@ public partial class MemberBenefitActionWindow : Window
         _session = session;
         _targetRecordId = targetRecordId;
         _fixedBrandId = fixedBrandId;
+        _useCashierSession = useCashierSession;
+        _preselectedMemberId = preselectedMemberId;
 
         if (!string.IsNullOrWhiteSpace(headerTitle))
         {
@@ -122,14 +128,15 @@ public partial class MemberBenefitActionWindow : Window
                 break;
 
             case MemberBenefitActionKind.CreateTargetPlan:
-                Title = "开通会员目标升级计划";
+                Title = "建立会员升级计划";
                 MemberRow.Visibility = BrandRow.Visibility = TemplateRow.Visibility = NameRow.Visibility = ExtraSelectRow.Visibility = Visibility.Visible;
                 TemplateLabel.Text = "升级档位";
                 NameLabel.Text = "计划名称 *";
                 PrimaryLabel.Text = "目标金额 *";
+                SecondaryLabel.Text = "初始进度";
                 ExtraSelectLabel.Text = "达标等级 *";
                 PrimaryBox.Text = "1000.00";
-                SecondaryLabel.Visibility = SecondaryBox.Visibility = Visibility.Collapsed;
+                SecondaryBox.Text = "0.00";
                 break;
 
             case MemberBenefitActionKind.RecordTargetContribution:
@@ -142,18 +149,36 @@ public partial class MemberBenefitActionWindow : Window
         }
     }
 
+    private IDisposable? BeginScope() => _useCashierSession ? null : _session.BeginAdminScope();
+
     private async Task LoadLookupsAsync()
     {
         try
         {
-            using (_session.BeginAdminScope())
+            using (BeginScope())
             {
                 if (MemberRow.Visibility == Visibility.Visible)
                 {
                     var members = await _memberService.ListMembersAsync(new MemberQuery(null, null, null, null, 1, 200));
                     var list = members.Items.Select(m => new SelectOption(m.Id, m.Code, $"{m.Name}（{m.Phone}）")).ToList();
                     MemberCombo.ItemsSource = list;
-                    if (list.Count > 0) MemberCombo.SelectedIndex = 0;
+                    if (_preselectedMemberId.HasValue)
+                    {
+                        var matched = list.FirstOrDefault(x => x.Id == _preselectedMemberId.Value);
+                        if (matched is not null)
+                        {
+                            MemberCombo.SelectedItem = matched;
+                            MemberCombo.IsEnabled = false;
+                        }
+                        else if (list.Count > 0)
+                        {
+                            MemberCombo.SelectedIndex = 0;
+                        }
+                    }
+                    else if (list.Count > 0)
+                    {
+                        MemberCombo.SelectedIndex = 0;
+                    }
                 }
 
                 if (BrandRow.Visibility == Visibility.Visible)
@@ -279,11 +304,13 @@ public partial class MemberBenefitActionWindow : Window
     {
         ErrorText.Text = string.Empty;
         SubmitButton.IsEnabled = false;
-        var op = _session.AdminUser?.Username ?? _session.Current?.Username ?? "admin";
+        var op = _useCashierSession
+            ? (_session.CashierUser?.Username ?? _session.Current?.Username ?? "cashier")
+            : (_session.AdminUser?.Username ?? _session.Current?.Username ?? "admin");
 
         try
         {
-            using (_session.BeginAdminScope())
+            using (BeginScope())
             {
                 switch (_kind)
                 {
@@ -340,11 +367,13 @@ public partial class MemberBenefitActionWindow : Window
                         var member = RequireOption(MemberCombo, "请选择会员。");
                         if (BrandCombo.SelectedItem is not ProductBrandView brand) throw new BusinessException(BizErrorCode.ValidationFailed, "请选择所属品牌。");
                         var targetAmt = ParsePositive(PrimaryBox.Text, "目标金额");
+                        decimal.TryParse(SecondaryBox.Text.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var initProgress);
                         var level = RequireOption(ExtraSelectCombo, "请选择达标升级等级。");
                         var tpl = TemplateCombo.SelectedItem as SelectOption;
                         await _assetService.CreateTargetPlanAsync(new CreateTargetPlanRequest(
-                            member.Id, brand.Id, tpl?.Id, NameBox.Text.Trim(), targetAmt, level.Code, RemarkBox.Text.Trim(), op));
-                        ResultMessage = "已成功开通会员目标升级计划。";
+                            member.Id, brand.Id, tpl?.Id, NameBox.Text.Trim(), targetAmt, level.Code, RemarkBox.Text.Trim(), op,
+                            InitialProgress: Math.Max(0m, initProgress)));
+                        ResultMessage = "升级计划已建立。";
                         break;
                     }
                     case MemberBenefitActionKind.RecordTargetContribution:
