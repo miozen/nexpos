@@ -25,6 +25,7 @@ public sealed class BackupService : IBackupService
     private readonly IWriteCoordinator _writeCoordinator;
     private readonly ILogger<BackupService> _logger;
     private readonly Action? _beforeAssetsSwapHook;
+    private string? _customBackupDirectory;
 
     public BackupService(
         WanxiangStorageOptions storage,
@@ -44,21 +45,65 @@ public sealed class BackupService : IBackupService
         _writeCoordinator = writeCoordinator;
         _logger = logger;
         _beforeAssetsSwapHook = beforeAssetsSwapHook;
+        _customBackupDirectory = LoadCustomBackupDirectory();
     }
 
-    public string BackupDirectoryPath => _storage.BackupDirectory;
+    public string DefaultBackupDirectoryPath => _storage.BackupDirectory;
+    public string BackupDirectoryPath => string.IsNullOrWhiteSpace(_customBackupDirectory) ? _storage.BackupDirectory : _customBackupDirectory;
     public string AssetsDirectoryPath => _storage.AssetsDirectory;
+
+    public string SetBackupDirectory(string? directoryPath)
+    {
+        var prefPath = Path.Combine(_storage.DataDirectory, "backup-dir.txt");
+        if (string.IsNullOrWhiteSpace(directoryPath))
+        {
+            _customBackupDirectory = null;
+            if (File.Exists(prefPath)) File.Delete(prefPath);
+            Directory.CreateDirectory(_storage.BackupDirectory);
+            return _storage.BackupDirectory;
+        }
+
+        var full = Path.GetFullPath(directoryPath.Trim());
+        Directory.CreateDirectory(full);
+        _customBackupDirectory = full;
+        Directory.CreateDirectory(_storage.DataDirectory);
+        File.WriteAllText(prefPath, full);
+        return full;
+    }
+
+    private string? LoadCustomBackupDirectory()
+    {
+        try
+        {
+            var prefPath = Path.Combine(_storage.DataDirectory, "backup-dir.txt");
+            if (File.Exists(prefPath))
+            {
+                var raw = File.ReadAllText(prefPath).Trim();
+                if (!string.IsNullOrWhiteSpace(raw))
+                {
+                    return Path.GetFullPath(raw);
+                }
+            }
+        }
+        catch
+        {
+            // ignore corrupted preference file
+        }
+
+        return null;
+    }
 
     public IReadOnlyList<BackupArchiveSummary> ListLocalBackups()
     {
         var files = new List<FileInfo>();
-        if (Directory.Exists(_storage.BackupDirectory))
+        var currentBackupDir = BackupDirectoryPath;
+        if (Directory.Exists(currentBackupDir))
         {
-            files.AddRange(new DirectoryInfo(_storage.BackupDirectory).EnumerateFiles("*.zip", SearchOption.TopDirectoryOnly));
+            files.AddRange(new DirectoryInfo(currentBackupDir).EnumerateFiles("*.zip", SearchOption.TopDirectoryOnly));
         }
 
         if (Directory.Exists(_storage.PreRestoreDirectory) &&
-            !string.Equals(_storage.PreRestoreDirectory, _storage.BackupDirectory, StringComparison.OrdinalIgnoreCase))
+            !string.Equals(_storage.PreRestoreDirectory, currentBackupDir, StringComparison.OrdinalIgnoreCase))
         {
             files.AddRange(new DirectoryInfo(_storage.PreRestoreDirectory).EnumerateFiles("*.zip", SearchOption.TopDirectoryOnly));
         }
@@ -550,7 +595,7 @@ public sealed class BackupService : IBackupService
         var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
         var baseDir = string.Equals(kind, "PreRestore", StringComparison.OrdinalIgnoreCase)
             ? _storage.PreRestoreDirectory
-            : _storage.BackupDirectory;
+            : BackupDirectoryPath;
 
         var prefix = kind switch
         {

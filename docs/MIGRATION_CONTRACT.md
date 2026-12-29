@@ -282,3 +282,19 @@ P2.4 会员档案的逐项对比清单见 `docs/P24_MEMBER_PROFILE_MAPPING.md`�
 | 6 | 调度、恢复、退避与全量回填 | `@Scheduled(60000ms)`：仅 `enabled=true` 时运行；先恢复超时 5 分钟的 `PROCESSING` 任务为 `FAILED`；再执行 `enqueueNextChunk`（`PENDING` 仅扫未删写 `UPSERT`，`REPAIRING` 扫全量含已删写 `TOMBSTONE`，每批默认 500 上限 1000）；每次领取最多 50 条到期任务 CAS 置 `PROCESSING`；成功 CAS 置 `SENT`，失败指数退避 `min(3600, 30 * 2^min(retry-1, 6))` 秒 | 接入已有 `BackgroundSchedulerService`（60 秒 `PeriodicTimer`），完整复刻卡死恢复、分片回填/修复、CAS 领取/确认与指数退避算法；提供「立即同步」「重新同步全部会员」手动入口 | 技术栈由 Spring `@Scheduled` 适配为 `PeriodicTimer`（D-010），业务行为 1:1 |
 | 7 | 权限与密钥安全 | `omniaCloud:view` 查看状态与配置（不返回明文密钥）；`SUPER_ADMIN` + `omniaCloud:manage` + 本机 loopback 允许保存配置、按需显隐密钥（`reveal-secrets`）、测试连接、立即同步、全量重推 | 查看需后台管理员会话 + `StoreView`；保存配置、显隐密钥、测试连接、立即同步、重新同步全部会员需后台管理员会话 + `StoreEdit`（或管理员角色 `IsAdmin`）；WPF 原生单机天然本机操作；密钥默认不明文下发、不记日志，点击小眼睛按需读取 | 单机桌面适配，权限与密钥最小暴露语义一致 |
 | 8 | 页面布局与交互 | `omniaCloud/index.vue`：顶部标题+刷新状态 → 状态横幅 → 云端同步设置表单（地址、门店标识、两项密码框含小眼睛显隐、同步开关、4 个动作按钮含重推二次确认）→ 3 张概览 KPI 卡 → 同步队列描述表 → 首次同步进度描述表 | 新增 `CloudSyncPage.xaml(.cs)`，1:1 复刻全部区域、字段、按钮禁用态与 `NebulaConfirmDialog` 二次确认；按星云蓝紫统一风格实现，并接入 `IAdminPage` 未保存修改离开确认（UI-015） | 视觉按星云蓝紫统一（D-025），布局与交互路径 1:1 |
+
+
+### 9.18 R4.1 旧版真实备份兼容迁移工具（方案 A）与零误差对账对比清单（待用户确认，2026-12-29）
+
+> 唯一只读对照基线：`D:\20_Projects\nexpos\money-pos`（V1.0.14，见 D-038）；实测真实备份样本：`D:\20_Projects\nexpos\MoneyPOS_备份_1796038956129.zip`（`appVersion=1.0.14`，`backupTime=2026-11-30 19:42:32`，`money_pos.sql` 8.58MB，66 张建表 / 44 张有数据表 / 5 个 `assets/` 媒体文件，全程只读）。
+
+| # | 维度 | 旧版 V1.0.14 备份结构与行为 | 新版 NexPOS R4.1 方案 A 实现 | 差异与依据 |
+| --- | --- | --- | --- | --- |
+| 1 | 归档解压与安全防护 | 单层包裹目录 `temp_<uuid>/` 下含 `backup-manifest.json`（`appName=MoneyPOS`、`dbName=money_pos`）、`money_pos.sql`、`assets/`；依赖本机 MariaDB 影子库恢复 | 零 MariaDB 依赖：内置流式解压器，兼容根目录直放与单层包裹目录，严格拦截 Zip Slip 路径穿越与 Zip Bomb；兼容无 manifest 早期备份并标记兼容模式 | D-009 / 方案 A（去 MariaDB） |
+| 2 | SQL 解析引擎 | `mysqldump` 多行 `INSERT INTO \`tbl\` VALUES (...),(...);` 与 `CREATE TABLE` DDL | 新增流式状态机解析器 `MariaDbDumpParser`：从 `CREATE TABLE` 动态提取每表列序（兼容 `V1.0.3`~`V1.0.29`），完整解析引号转义、内嵌逗号/括号/分号与 `NULL`，严禁正则替换 | 方案 A 契约（4.1 节） |
+| 3 | 单店去租户守卫 | 业务表普遍含 `tenant_id` 与 `sys_tenant` | 导入前扫描全部含 `tenant_id` 的有数据表，校验非系统租户集合唯一；若检测到多租户混杂立即中止，严禁自动合并；通过后移除 `tenant_id` | D-013 单店去租户 |
+| 4 | 主键、精度与表映射 | 66 张旧表（44 张有数据）：雪花 ID / 自增 ID、金额 `decimal(10,2)`、库存 `decimal(10,3)`、BCrypt 密码哈希、权限码 | 完整保留全部原始 `id`（含雪花 `member_id`）与单号；金额 ×100 / 数量 ×1000 定点整数（`AwayFromZero`）；覆盖用户/角色/权限/字典/门店配置/品牌价格矩阵/商品/套餐/库存/盘点/流水/周转/会员/品牌等级/流水/充值/满减券/三类权益/销售订单/支付/退款/序列/云同步全部直接迁移表；旧版 BCrypt 哈希按 D-018 保留；排除表（`flyway_schema_history`/`sys_tenant`/`provinces`/废弃空表/遗留双轨 `gms_inventory_order*`/`oms_daily_summary` 缓存）逐项记录计数与依据 | D-013 / D-018 / D-024 |
+| 5 | 云同步禁发保护 | `cloud_member_sync_config` 可能原为 `enabled=1` | 迁移 `cloud_member_sync_outbox`（保留 `snapshot_version` 连续性）、`_bootstrap` 与 `_config`，但**强制重置 `enabled = false`**，严禁导入/切换期误发生产云同步 | 迁移契约 4.1 #4 |
+| 6 | 隔离导入与零误差对账 | 无自动对账报告 | 全程在独立临时目录 + 临时 SQLite 库执行；完成后自动生成 `LegacyMigrationReconciliationReport`：逐表核对「源行数 == 目标行数」、核心金额/库存汇总误差必须严格 `0`（会员总余额/总券额、商品总库存、订单应收/实付、明细总数量、充值总额、权益剩余额）及 `assets/` 文件数与字节数 100% 一致；任一误差非 0 立即中止并丢弃临时库 | 迁移契约 4.1 #3 |
+| 7 | 干跑试算与 PreRestore 切换 | 影子库覆盖 | 在「数据备份与恢复」页新增「旧版 MoneyPOS 备份迁移」卡片，支持：① **试跑对账（干跑）**（仅输出完整对账报告，不碰现库）；② **正式迁移并切换**（先创建 `PreRestore` 热备点，通过零误差门禁后替换数据库与 `assets/`，异常自动回退） | 迁移契约 4.1 #4 & 4.2 |
+| 8 | 自动化与真实备份专项回归 | 无 | 新增 `R41RealBackupMigrationTests.cs`：① 常规单元测试（状态机边界、多租户拦截、Zip Slip 防护、合成端到端对账，CI 必跑）；② `[Trait("Category", "RealBackup")]` 真实备份专项回归（实测 8.58MB `MoneyPOS_备份_1796038956129.zip` 全量零误差对账，CI 常规自动隔离） | 迁移契约第 6 节 |

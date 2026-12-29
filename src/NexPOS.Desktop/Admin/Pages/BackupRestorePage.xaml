@@ -4,85 +4,138 @@
              xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="165" />
+            <RowDefinition Height="185" />
         </Grid.RowDefinitions>
 
-        <!-- 顶部：一键热备 + 灾难恢复双操作卡片 -->
-        <Grid Grid.Row="0" Margin="0,0,0,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="10" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
+        <TabControl x:Name="MainTabs"
+                    Grid.Row="0"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Padding="0"
+                    Margin="0,0,0,10">
+            <!-- Tab 1：数据备份 -->
+            <TabItem Header="数据备份" Style="{StaticResource NebulaTabItem}">
+                <Grid Margin="0,10,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-            <Border Grid.Column="0" Style="{StaticResource SurfaceCard}" Padding="16,14" BorderBrush="#C7D2FE" BorderThickness="1">
-                <DockPanel LastChildFill="False">
-                    <StackPanel DockPanel.Dock="Left" MaxWidth="360">
-                        <TextBlock Text="一键全量在线热备" FontSize="15" FontWeight="Bold" Foreground="{StaticResource BrandPrimaryBrush}" />
-                        <TextBlock Text="打包当前数据库与媒体资产为标准 ZIP 归档（含 SHA-256 校验清单），前台收银不中断。"
-                                   FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <!-- 顶部热备操作卡 -->
+                    <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="16,14" Margin="0,0,0,10" BorderBrush="#C7D2FE" BorderThickness="1">
+                        <DockPanel LastChildFill="False">
+                            <StackPanel DockPanel.Dock="Left" MaxWidth="560">
+                                <TextBlock Text="在线全量热备" FontSize="15" FontWeight="Bold" Foreground="{StaticResource BrandPrimaryBrush}" />
+                                <TextBlock Text="将当前业务数据库与图片资产打包为标准 ZIP 归档（附 SHA-256 完整性校验清单），前台收银全程不中断。"
+                                           FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                            <Button x:Name="BtnCreateBackup"
+                                    DockPanel.Dock="Right"
+                                    Content="立即创建热备"
+                                    Style="{StaticResource PrimaryButton}"
+                                    VerticalAlignment="Center"
+                                    Click="OnCreateBackupClick" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- 本地备份目录 + 归档列表 -->
+                    <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="14,12">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10" LastChildFill="False">
+                                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                                    <TextBlock Text="本地备份归档" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                    <TextBlock x:Name="BackupDirHintText"
+                                               FontSize="11.5"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               Margin="0,3,0,0"
+                                               TextTrimming="CharacterEllipsis"
+                                               MaxWidth="520" />
+                                </StackPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="BtnChangeDir" Content="修改目录" Style="{StaticResource OutlineButton}" Margin="0,0,8,0" Click="OnChangeDirClick" />
+                                    <Button x:Name="BtnResetDir" Content="默认目录" Style="{StaticResource OutlineButton}" Margin="0,0,8,0" Click="OnResetDirClick" />
+                                    <Button Content="打开目录" Style="{StaticResource OutlineButton}" Margin="0,0,8,0" Click="OnOpenDirClick" />
+                                    <Button Content="刷新列表" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
+                                </StackPanel>
+                            </DockPanel>
+
+                            <DataGrid x:Name="BackupsGrid" Style="{StaticResource AppDataGrid}" BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="归档文件名" Binding="{Binding FileName}" Width="*" MinWidth="240" />
+                                    <DataGridTextColumn Header="备份类型" Binding="{Binding Kind}" Width="125" />
+                                    <DataGridTextColumn Header="文件大小" Binding="{Binding SizeText}" Width="95" />
+                                    <DataGridTextColumn Header="生成时间" Binding="{Binding TimeText}" Width="145" />
+                                    <DataGridTemplateColumn Header="操作" Width="195">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button Content="校验" Style="{StaticResource TableLinkButton}" Click="OnVerifyRowClick" Margin="0,0,10,0" />
+                                                    <Button Content="导出副本" Style="{StaticResource TableLinkButton}" Click="OnExportRowClick" Margin="0,0,10,0" />
+                                                    <Button Content="恢复此包" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnRestoreRowClick" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 2：数据恢复 -->
+            <TabItem Header="数据恢复" Style="{StaticResource NebulaTabItem}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
+                    <StackPanel>
+                        <!-- 卡片 1：标准备份恢复 -->
+                        <Border Style="{StaticResource SurfaceCard}" Padding="18,16" Margin="0,0,0,12" Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1">
+                            <DockPanel LastChildFill="False">
+                                <StackPanel DockPanel.Dock="Left" MaxWidth="560">
+                                    <TextBlock Text="标准备份恢复（高危）" FontSize="15" FontWeight="Bold" Foreground="{StaticResource DangerBrush}" />
+                                    <TextBlock Text="选择 NexPOS 标准备份归档（ZIP）覆写还原当前数据库与图片资产；执行前自动创建恢复前保护快照，异常中断可自动回滚。"
+                                               FontSize="12" Foreground="#991B1B" TextWrapping="Wrap" Margin="0,5,0,0" />
+                                </StackPanel>
+                                <Button x:Name="BtnRestoreZip"
+                                        DockPanel.Dock="Right"
+                                        Content="选择归档恢复"
+                                        Style="{StaticResource DangerButton}"
+                                        VerticalAlignment="Center"
+                                        Click="OnRestoreFromFileClick" />
+                            </DockPanel>
+                        </Border>
+
+                        <!-- 卡片 2：旧版历史数据导入 -->
+                        <Border Style="{StaticResource SurfaceCard}" Padding="18,16" BorderBrush="#C7D2FE" BorderThickness="1">
+                            <DockPanel LastChildFill="False">
+                                <StackPanel DockPanel.Dock="Left" MaxWidth="560">
+                                    <TextBlock Text="旧版历史数据导入" FontSize="15" FontWeight="Bold" Foreground="{StaticResource BrandPrimaryBrush}" />
+                                    <TextBlock Text="从旧版 MoneyPOS 备份包导入商品、会员、销售单据及图片资产。导入前自动校验数据完整性与金额零误差，并保留当前管理员登录密码与恢复前保护点。"
+                                               FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,5,0,0" />
+                                </StackPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="BtnLegacyDryRun"
+                                            Content="对账预检"
+                                            Style="{StaticResource OutlineButton}"
+                                            Margin="0,0,8,0"
+                                            Click="OnLegacyDryRunClick" />
+                                    <Button x:Name="BtnLegacyMigrate"
+                                            Content="导入并切换"
+                                            Style="{StaticResource PrimaryButton}"
+                                            Click="OnLegacyMigrateClick" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
                     </StackPanel>
-                    <Button x:Name="BtnCreateBackup" DockPanel.Dock="Right" Content="立即创建热备" Style="{StaticResource PrimaryButton}"
-                            VerticalAlignment="Center" Click="OnCreateBackupClick" />
-                </DockPanel>
-            </Border>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
 
-            <Border Grid.Column="2" Style="{StaticResource SurfaceCard}" Padding="16,14" Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1">
-                <DockPanel LastChildFill="False">
-                    <StackPanel DockPanel.Dock="Left" MaxWidth="360">
-                        <TextBlock Text="系统数据恢复（高危）" FontSize="15" FontWeight="Bold" Foreground="{StaticResource DangerBrush}" />
-                        <TextBlock Text="选择外部或历史 ZIP 归档覆盖还原；恢复前自动生成 PreRestore 回退点，支持异常中断自动回滚。"
-                                   FontSize="12" Foreground="#991B1B" TextWrapping="Wrap" Margin="0,4,0,0" />
-                    </StackPanel>
-                    <Button x:Name="BtnRestoreZip" DockPanel.Dock="Right" Content="选择归档还原" Style="{StaticResource DangerButton}"
-                            VerticalAlignment="Center" Click="OnRestoreFromFileClick" />
-                </DockPanel>
-            </Border>
-        </Grid>
-
-        <!-- 中部：本地备份归档列表 -->
-        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,0,10">
-            <DockPanel>
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" LastChildFill="False">
-                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="本地备份归档列表" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                        <TextBlock x:Name="BackupDirHintText" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                        <Button Content="打开备份目录" Style="{StaticResource OutlineButton}" Margin="0,0,8,0" Click="OnOpenDirClick" />
-                        <Button Content="刷新列表" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
-                    </StackPanel>
-                </DockPanel>
-
-                <DataGrid x:Name="BackupsGrid" Style="{StaticResource AppDataGrid}" BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="归档文件名" Binding="{Binding FileName}" Width="*" MinWidth="240" />
-                        <DataGridTextColumn Header="备份类型" Binding="{Binding Kind}" Width="125" />
-                        <DataGridTextColumn Header="文件大小" Binding="{Binding SizeText}" Width="95" />
-                        <DataGridTextColumn Header="生成时间" Binding="{Binding TimeText}" Width="145" />
-                        <DataGridTemplateColumn Header="操作" Width="195">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button Content="校验" Style="{StaticResource TableLinkButton}" Click="OnVerifyRowClick" Margin="0,0,10,0" />
-                                        <Button Content="导出副本" Style="{StaticResource TableLinkButton}" Click="OnExportRowClick" Margin="0,0,10,0" />
-                                        <Button Content="恢复此包" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnRestoreRowClick" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                    </DataGrid.Columns>
-                </DataGrid>
-            </DockPanel>
-        </Border>
-
-        <!-- 底部：底层操作日志控制台 -->
-        <Border Grid.Row="2" Background="#171C2E" CornerRadius="8" Padding="12,10">
+        <!-- 底部共用：执行日志控制台 -->
+        <Border Grid.Row="1" Background="#171C2E" CornerRadius="8" Padding="12,10">
             <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6" LastChildFill="False">
-                    <TextBlock DockPanel.Dock="Left" Text="灾备引擎执行日志控制台" FontSize="12" FontWeight="SemiBold" Foreground="#A5B4FC" VerticalAlignment="Center" />
+                    <TextBlock DockPanel.Dock="Left" Text="执行日志" FontSize="12" FontWeight="SemiBold" Foreground="#A5B4FC" VerticalAlignment="Center" />
                     <Button DockPanel.Dock="Right" Content="清空日志" Style="{StaticResource TableLinkButton}" Foreground="#94A3B8" Click="OnClearLogClick" />
                 </DockPanel>
                 <TextBox x:Name="ConsoleLogBox" IsReadOnly="True" Background="Transparent" BorderThickness="0"
@@ -91,6 +144,6 @@
             </DockPanel>
         </Border>
 
-        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="3" />
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="2" />
     </Grid>
 </UserControl>

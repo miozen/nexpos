@@ -11,6 +11,7 @@ using NexPOS.Application.Members;
 using NexPOS.Application.Pos;
 using NexPOS.Application.System;
 using NexPOS.Desktop.Admin.Pages;
+using NexPOS.Desktop.Controls;
 using NexPOS.Desktop.Inventory;
 using NexPOS.Desktop.Members;
 using NexPOS.Desktop.Pos;
@@ -209,12 +210,13 @@ public partial class AdminWorkbenchWindow : Window
         {
             if (_currentPage.HasUnsavedChanges)
             {
-                var confirm = MessageBox.Show(
+                var confirmed = NebulaConfirmDialog.Confirm(
+                    this,
+                    "离开页面确认",
                     _currentPage.UnsavedChangesMessage,
-                    "未保存修改确认",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question);
-                if (confirm != MessageBoxResult.Yes)
+                    confirmText: "确认离开",
+                    isDanger: true);
+                if (!confirmed)
                 {
                     return false;
                 }
@@ -445,12 +447,13 @@ public partial class AdminWorkbenchWindow : Window
     {
         if (_currentPage is not null && _currentPage.HasUnsavedChanges)
         {
-            var confirm = MessageBox.Show(
-                $"{_currentPage.UnsavedChangesMessage}\n\n退出后台后将立即释放当前管理员会话。",
+            var confirmed = NebulaConfirmDialog.Confirm(
+                this,
                 "退出后台确认",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
-            if (confirm != MessageBoxResult.Yes)
+                $"{_currentPage.UnsavedChangesMessage}\n\n退出后台后将立即释放当前管理员会话。",
+                confirmText: "确认退出",
+                isDanger: true);
+            if (!confirmed)
             {
                 e.Cancel = true;
             }

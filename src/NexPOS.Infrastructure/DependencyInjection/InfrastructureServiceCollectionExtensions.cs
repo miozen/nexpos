@@ -13,6 +13,7 @@ using NexPOS.Application.System;
 using NexPOS.Infrastructure.Backup;
 using NexPOS.Infrastructure.CloudSync;
 using NexPOS.Infrastructure.Logging;
+using NexPOS.Infrastructure.LegacyImport;
 using NexPOS.Infrastructure.Persistence;
 
 namespace NexPOS.Infrastructure.DependencyInjection;
@@ -51,6 +52,7 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.AddSingleton<IPersistenceSessionFactory, EfPersistenceSessionFactory>();
         services.AddSingleton<IBackupService, BackupService>();
+        services.AddSingleton<ILegacyMigrationService, LegacyMoneyPosMigrationService>();
         services.AddSingleton<IDatabaseInitializer, DatabaseInitializer>();
         services.AddSingleton<CurrentUserSession>();
         services.AddSingleton<SystemBootstrapService>();

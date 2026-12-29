@@ -10,11 +10,16 @@ namespace NexPOS.Application.System;
 public sealed class BackupOperationService
 {
     private readonly IBackupService _backupService;
+    private readonly ILegacyMigrationService? _legacyMigrationService;
     private readonly CurrentUserSession _currentUser;
 
-    public BackupOperationService(IBackupService backupService, CurrentUserSession currentUser)
+    public BackupOperationService(
+        IBackupService backupService,
+        CurrentUserSession currentUser,
+        ILegacyMigrationService? legacyMigrationService = null)
     {
         _backupService = backupService;
+        _legacyMigrationService = legacyMigrationService;
         _currentUser = currentUser;
     }
 
@@ -25,6 +30,12 @@ public sealed class BackupOperationService
             _currentUser.EnsurePermission(PermissionCatalog.BackupCreate);
             return _backupService.BackupDirectoryPath;
         }
+    }
+
+    public string SetBackupDirectory(string? directoryPath)
+    {
+        _currentUser.EnsurePermission(PermissionCatalog.BackupCreate);
+        return _backupService.SetBackupDirectory(directoryPath);
     }
 
     public IReadOnlyList<BackupArchiveSummary> ListLocalBackups()
@@ -72,5 +83,33 @@ public sealed class BackupOperationService
 
         File.Copy(sourceZipPath, destinationZipPath, overwrite: true);
         return Task.CompletedTask;
+    }
+
+    public Task<LegacyMigrationReport> DryRunLegacyMigrationAsync(
+        string legacyZipPath,
+        IProgress<string>? progress = null,
+        CancellationToken ct = default)
+    {
+        _currentUser.EnsurePermission(PermissionCatalog.BackupCreate);
+        if (_legacyMigrationService is null)
+        {
+            throw new BusinessException(BizErrorCode.UnknownError, "旧版备份迁移服务未注册。");
+        }
+
+        return _legacyMigrationService.DryRunAndReconcileAsync(legacyZipPath, progress, ct);
+    }
+
+    public Task<LegacyMigrationReport> MigrateLegacyBackupAsync(
+        string legacyZipPath,
+        IProgress<string>? progress = null,
+        CancellationToken ct = default)
+    {
+        _currentUser.EnsurePermission(PermissionCatalog.BackupCreate);
+        if (_legacyMigrationService is null)
+        {
+            throw new BusinessException(BizErrorCode.UnknownError, "旧版备份迁移服务未注册。");
+        }
+
+        return _legacyMigrationService.MigrateAndSwitchAsync(legacyZipPath, progress, ct);
     }
 }
