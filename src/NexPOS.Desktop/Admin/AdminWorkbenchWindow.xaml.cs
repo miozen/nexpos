@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using NexPOS.Application.CloudSync;
 using NexPOS.Application.Finance;
 using NexPOS.Application.Goods;
 using NexPOS.Application.Inventory;
@@ -33,6 +34,7 @@ public partial class AdminWorkbenchWindow : Window
     private readonly SystemPermissionService? _permissionService;
     private readonly PosDisplayState? _displayState;
     private readonly PosCashierService? _cashierService;
+    private readonly MemberCloudSyncService? _cloudSyncService;
     private readonly GoodsManagementService _goodsService;
     private readonly InventoryManagementService _inventoryService;
     private readonly OrderQueryService _orderQueryService;
@@ -73,7 +75,8 @@ public partial class AdminWorkbenchWindow : Window
         SystemDictService? dictService = null,
         SystemPermissionService? permissionService = null,
         PosDisplayState? displayState = null,
-        PosCashierService? cashierService = null)
+        PosCashierService? cashierService = null,
+        MemberCloudSyncService? cloudSyncService = null)
     {
         InitializeComponent();
         _authService = authService;
@@ -86,6 +89,7 @@ public partial class AdminWorkbenchWindow : Window
         _permissionService = permissionService;
         _displayState = displayState;
         _cashierService = cashierService;
+        _cloudSyncService = cloudSyncService;
         _goodsService = goodsService;
         _inventoryService = inventoryService;
         _orderQueryService = orderQueryService;
@@ -365,6 +369,9 @@ public partial class AdminWorkbenchWindow : Window
 
             AdminMenuTreeBuilder.KeySysBackup =>
                 new BackupRestorePage(_backupService, _session),
+
+            AdminMenuTreeBuilder.KeySysCloudSync when _cloudSyncService is not null =>
+                new CloudSyncPage(_cloudSyncService, _session),
 
             _ => new UnmigratedModulePage(
                 node.Key,

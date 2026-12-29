@@ -1,5 +1,6 @@
 using NexPOS.Application.Abstractions;
 using NexPOS.Application.System;
+using NexPOS.Domain.CloudSync;
 using NexPOS.Domain.Members;
 using NexPOS.Domain.Shared;
 
@@ -182,6 +183,7 @@ public sealed class MarketingCouponService
                             : $"{request.Remark.Trim()}（{rule.Name}×{request.Quantity}）",
                         op, now, batchNo, 0m), token);
 
+                    await db.MarkCloudSyncOutboxAsync(member.Id, CloudMemberSyncOutbox.OpUpsert, now, token);
                     totalIssued += request.Quantity;
                 }
 

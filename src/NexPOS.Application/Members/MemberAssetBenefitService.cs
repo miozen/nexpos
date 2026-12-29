@@ -2,6 +2,7 @@ using System.Text.Json;
 using NexPOS.Application.Abstractions;
 using NexPOS.Application.Pos;
 using NexPOS.Application.System;
+using NexPOS.Domain.CloudSync;
 using NexPOS.Domain.Inventory;
 using NexPOS.Domain.Members;
 using NexPOS.Domain.Pos;
@@ -270,6 +271,7 @@ public sealed class MemberAssetBenefitService
                     orderNo, member.Id, type, orderAmount, orderGiftCoupon, orderRealAmount,
                     request.Remark, now);
                 await db.AddRechargeOrderAsync(order, token);
+                await db.MarkCloudSyncOutboxAsync(member.Id, CloudMemberSyncOutbox.OpUpsert, now, token);
                 await db.SaveChangesAsync(token);
 
                 var finalUnusedCount = await db.CountUnusedMemberCouponsAsync(member.Id, token);
@@ -423,6 +425,7 @@ public sealed class MemberAssetBenefitService
                 }
 
                 order.MarkVoid(reason);
+                await db.MarkCloudSyncOutboxAsync(member.Id, CloudMemberSyncOutbox.OpUpsert, now, token);
                 await db.SaveChangesAsync(token);
                 await db.CommitAsync(token);
             }
@@ -675,6 +678,7 @@ public sealed class MemberAssetBenefitService
                 await db.AddMemberQuantityRightLogAsync(MemberQuantityRightLog.Create(
                     right.Id, member.Id, "PURCHASE", right.TotalQty, right.RemainingQty,
                     request.RequestNo, op, request.Remark ?? "办理数量权益", now), token);
+                await db.MarkCloudSyncOutboxAsync(member.Id, CloudMemberSyncOutbox.OpUpsert, now, token);
                 await db.SaveChangesAsync(token);
                 await db.CommitAsync(token);
                 return right.Id;
@@ -736,6 +740,7 @@ public sealed class MemberAssetBenefitService
                     right.Id, member.Id, "PICKUP", -qty, right.RemainingQty,
                     pickupNo, op, $"提货 {goods.Name} ×{qty:0.##}", now), token);
 
+                await db.MarkCloudSyncOutboxAsync(member.Id, CloudMemberSyncOutbox.OpUpsert, now, token);
                 await db.SaveChangesAsync(token);
                 await db.CommitAsync(token);
 
@@ -788,6 +793,7 @@ public sealed class MemberAssetBenefitService
                     right.Id, right.MemberId, "RETURN", retQty, right.RemainingQty,
                     pickup.PickupNo, op, request.Remark ?? $"提货退回 {goods.Name} ×{retQty:0.##}", now), token);
 
+                await db.MarkCloudSyncOutboxAsync(right.MemberId, CloudMemberSyncOutbox.OpUpsert, now, token);
                 await db.SaveChangesAsync(token);
                 await db.CommitAsync(token);
             }
@@ -811,6 +817,7 @@ public sealed class MemberAssetBenefitService
             right.Cancel(reason, now);
             await db.AddMemberQuantityRightLogAsync(MemberQuantityRightLog.Create(
                 right.Id, right.MemberId, "CANCEL", 0m, right.RemainingQty, null, op, reason ?? "作废数量权益", now), token);
+            await db.MarkCloudSyncOutboxAsync(right.MemberId, CloudMemberSyncOutbox.OpUpsert, now, token);
             await db.SaveChangesAsync(token);
         }, ct);
     }
@@ -947,6 +954,7 @@ public sealed class MemberAssetBenefitService
                 await db.AddMemberAmountRightLogAsync(MemberAmountRightLog.Create(
                     right.Id, member.Id, "PURCHASE", right.TotalAmount, right.RemainingAmount,
                     receiptNo, op, request.Remark ?? "办理金额权益包", now), token);
+                await db.MarkCloudSyncOutboxAsync(member.Id, CloudMemberSyncOutbox.OpUpsert, now, token);
                 await db.SaveChangesAsync(token);
                 await db.CommitAsync(token);
                 return right.Id;
@@ -1018,6 +1026,7 @@ public sealed class MemberAssetBenefitService
                     right.Id, member.Id, "PICKUP", -deductRight, right.RemainingAmount,
                     pickupNo, op, $"提货 {goods.Name}（扣权益¥{deductRight:0.00}，补差¥{makeupPay:0.00}）", now), token);
 
+                await db.MarkCloudSyncOutboxAsync(member.Id, CloudMemberSyncOutbox.OpUpsert, now, token);
                 await db.SaveChangesAsync(token);
                 await db.CommitAsync(token);
 
@@ -1069,6 +1078,7 @@ public sealed class MemberAssetBenefitService
                     right.Id, right.MemberId, "REFUND", pickup.DeductedRightAmount, right.RemainingAmount,
                     pickup.PickupNo, op, reason ?? $"金额权益提货整单退回（返还¥{pickup.DeductedRightAmount:0.00}）", now), token);
 
+                await db.MarkCloudSyncOutboxAsync(right.MemberId, CloudMemberSyncOutbox.OpUpsert, now, token);
                 await db.SaveChangesAsync(token);
                 await db.CommitAsync(token);
             }
@@ -1092,6 +1102,7 @@ public sealed class MemberAssetBenefitService
             right.Cancel(reason, now);
             await db.AddMemberAmountRightLogAsync(MemberAmountRightLog.Create(
                 right.Id, right.MemberId, "CANCEL", 0m, right.RemainingAmount, null, op, reason ?? "作废金额权益包", now), token);
+            await db.MarkCloudSyncOutboxAsync(right.MemberId, CloudMemberSyncOutbox.OpUpsert, now, token);
             await db.SaveChangesAsync(token);
         }, ct);
     }
@@ -1192,6 +1203,7 @@ public sealed class MemberAssetBenefitService
                         db, member.Id, plan.BrandId, plan.UpgradeLevelCode, now, token);
                 }
 
+                await db.MarkCloudSyncOutboxAsync(member.Id, CloudMemberSyncOutbox.OpUpsert, now, token);
                 await db.SaveChangesAsync(token);
                 await db.CommitAsync(token);
                 return plan.Id;
@@ -1238,6 +1250,7 @@ public sealed class MemberAssetBenefitService
                         db, plan.MemberId, plan.BrandId, plan.UpgradeLevelCode, now, token);
                 }
 
+                await db.MarkCloudSyncOutboxAsync(plan.MemberId, CloudMemberSyncOutbox.OpUpsert, now, token);
                 await db.SaveChangesAsync(token);
                 await db.CommitAsync(token);
 
@@ -1285,6 +1298,7 @@ public sealed class MemberAssetBenefitService
                 plan.Id, plan.MemberId, 0m, plan.CurrentAmount, null, op,
                 reason.Trim(),
                 now, MemberTargetProgressLog.ActionCancel), token);
+            await db.MarkCloudSyncOutboxAsync(plan.MemberId, CloudMemberSyncOutbox.OpUpsert, now, token);
             await db.SaveChangesAsync(token);
         }, ct);
     }
@@ -1429,6 +1443,7 @@ public sealed class MemberAssetBenefitService
                         pickup.Status, "已提货", pickup.OperatorName, pickup.Remark, pickup.CreateTime));
                 }
 
+                await db.MarkCloudSyncOutboxAsync(member.Id, CloudMemberSyncOutbox.OpUpsert, now, token);
                 await db.SaveChangesAsync(token);
                 await db.CommitAsync(token);
                 return new BatchPickupQuantityResult(batchPickupNo, results);
@@ -1572,6 +1587,7 @@ public sealed class MemberAssetBenefitService
                     batchPickupNo, op,
                     $"提货 {preview.Lines.Count} 项商品（扣权益¥{preview.RightDeductAmount:0.00}，补差¥{preview.SupplementAmount:0.00}）", now), token);
 
+                await db.MarkCloudSyncOutboxAsync(member.Id, CloudMemberSyncOutbox.OpUpsert, now, token);
                 await db.SaveChangesAsync(token);
                 await db.CommitAsync(token);
 

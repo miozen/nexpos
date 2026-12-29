@@ -286,6 +286,21 @@ public sealed class P3PosUiTests
 
             var historyCtrl = new BenefitOperationHistoryControl();
             Assert.NotNull(historyCtrl);
+
+            var app = System.Windows.Application.Current ?? new System.Windows.Application();
+            app.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/NexPOS;component/Themes/Colors.xaml", UriKind.Absolute)
+            });
+            app.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/NexPOS;component/Themes/Controls.xaml", UriKind.Absolute)
+            });
+
+            var cloudPage = new NexPOS.Desktop.Admin.Pages.CloudSyncPage(
+                null!,
+                new NexPOS.Application.System.CurrentUserSession());
+            Assert.Equal(NexPOS.Desktop.Admin.AdminMenuTreeBuilder.KeySysCloudSync, cloudPage.PageKey);
         });
     }
 

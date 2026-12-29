@@ -462,7 +462,8 @@ public partial class App : System.Windows.Application
             dictService: _serviceProvider.GetRequiredService<SystemDictService>(),
             permissionService: _serviceProvider.GetRequiredService<SystemPermissionService>(),
             displayState: _serviceProvider.GetRequiredService<PosDisplayState>(),
-            cashierService: _serviceProvider.GetRequiredService<NexPOS.Application.Pos.PosCashierService>());
+            cashierService: _serviceProvider.GetRequiredService<NexPOS.Application.Pos.PosCashierService>(),
+            cloudSyncService: _serviceProvider.GetRequiredService<NexPOS.Application.CloudSync.MemberCloudSyncService>());
         _adminWindow.Show();
     }
 
@@ -559,7 +560,8 @@ public partial class App : System.Windows.Application
             dictService: _serviceProvider.GetRequiredService<SystemDictService>(),
             permissionService: _serviceProvider.GetRequiredService<SystemPermissionService>(),
             displayState: _serviceProvider.GetRequiredService<PosDisplayState>(),
-            cashierService: _serviceProvider.GetRequiredService<NexPOS.Application.Pos.PosCashierService>());
+            cashierService: _serviceProvider.GetRequiredService<NexPOS.Application.Pos.PosCashierService>(),
+            cloudSyncService: _serviceProvider.GetRequiredService<NexPOS.Application.CloudSync.MemberCloudSyncService>());
         _adminWindow.Show();
         await WaitForUiIdleAsync(450);
         CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "03-admin-member-profile.png"));

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using NexPOS.Application.Abstractions;
 using NexPOS.Application.Members;
 using NexPOS.Application.System;
+using NexPOS.Domain.CloudSync;
 using NexPOS.Domain.Goods;
 using NexPOS.Domain.Inventory;
 using NexPOS.Domain.Members;
@@ -279,6 +280,11 @@ public sealed class PosCashierService
                 {
                     await ApplySelectedTargetPlansAsync(
                         session, memberId, orderNo, persistedItems, request.SelectedTargetPlanIds, operatorName, nowUtc, token);
+                }
+
+                if (hasMember)
+                {
+                    await session.MarkCloudSyncOutboxAsync(memberId, CloudMemberSyncOutbox.OpUpsert, nowUtc, token);
                 }
 
                 await session.SaveChangesAsync(token);

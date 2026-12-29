@@ -2,14 +2,14 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2026-12-29（V1.0.14 会员权益与混合收银台升级计划全部 6 项 P0+P1 1:1 补齐及统一收银/预览提货契约收口已人工验收通过并提交推送 `origin/dev`；Release 0 警告 0 错误，全量 199/199 测试通过）
-**当前阶段**：`R3_5_BENEFIT_P0_P1_ACCEPTED` — R0~R3.9 全部验收并同步 `origin/dev`，下一候选阶段为 **R3.10（云端只读同步）**
+**快照时间**：2026-12-29（**R3.10「NexPos云同步」** 已完成线上实测与人工验收并提交推送 `origin/dev`：D-039 全面统一 `NexPos云同步` 与 `X-NexPOS-*` 协议、增量迁移 `20261229100000_R310CloudMemberSync`、全量会员写事务 Outbox 自动标记、60 秒后台周期调度与指数退避恢复、双 Tab「同步设置 + 后端分页同步日志」统一星云蓝紫 UI；Release 0 警告 0 错误，全量 201/201 测试通过）
+**当前阶段**：`R3_ALL_MODULES_ACCEPTED` — **R0 ~ R3.10 全部模块已完成验收并同步 `origin/dev`**，下一阶段为 **R4（旧版真实备份兼容迁移工具、实机外设联调与整体验收）**
 **当前分支与提交**：
 - 分支：`dev`（本轮提交已推送 `origin/dev`，SHA 见最新 `git log -1`）。
 **权威旧版只读参考仓（D-038 强制锁定）**：
 - **唯一只读对照基线：`D:\20_Projects\nexpos\money-pos`（万象收银 V1.0.14 完整源码，严格只读）**。
 - **严禁再将 `D:\20_Projects\money-pos`（及历史路径 `D:\20_Projects\wanxiang-pos\money-pos`）作为任何 1:1 迁移对照参考**（已写入 `AGENTS.md` 与 `docs/DECISIONS.md` D-038）。
-**代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **199/199 通过**（Domain 72 / Desktop 60 / Integration 67，`Category!=RealBackup`）；最新迁移 `20261228110000_R35BenefitP1PaymentsJson`；全局契约已更新至 `D-038`；统一发布程序 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-publish\NexPOS.exe`，持久复用 UAT 数据目录 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-uat`（账号 `admin`/`123`）。
+**代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **201/201 通过**（Domain 72 / Desktop 60 / Integration 69，`Category!=RealBackup`）；最新迁移 `20261229100000_R310CloudMemberSync`；全局契约已更新至 `D-039`；统一发布程序 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-publish\NexPOS.exe`，持久复用 UAT 数据目录 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-uat`（账号 `admin`/`123`）。
 
 ### V1.0.14 1:1 缺口清单状态（全部 6 项已完成编码、测试与人工验收）
 

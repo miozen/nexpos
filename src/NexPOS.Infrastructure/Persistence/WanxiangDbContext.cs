@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using NexPOS.Domain.CloudSync;
 using NexPOS.Domain.Goods;
 using NexPOS.Domain.Inventory;
 using NexPOS.Domain.Members;
@@ -71,6 +72,11 @@ public sealed class WanxiangDbContext : DbContext
     public DbSet<MemberAmountRightLog> MemberAmountRightLogs => Set<MemberAmountRightLog>();
     public DbSet<MemberAmountPickup> MemberAmountPickups => Set<MemberAmountPickup>();
     public DbSet<MemberTargetProgressLog> MemberTargetProgressLogs => Set<MemberTargetProgressLog>();
+
+    // R3.10 NexPos云同步
+    public DbSet<CloudMemberSyncOutbox> CloudMemberSyncOutboxes => Set<CloudMemberSyncOutbox>();
+    public DbSet<CloudMemberSyncBootstrap> CloudMemberSyncBootstraps => Set<CloudMemberSyncBootstrap>();
+    public DbSet<CloudMemberSyncConfig> CloudMemberSyncConfigs => Set<CloudMemberSyncConfig>();
 
     public WanxiangDbContext(DbContextOptions<WanxiangDbContext> options)
         : base(options)
@@ -1179,6 +1185,55 @@ public sealed class WanxiangDbContext : DbContext
             entity.Property(x => x.OperatorName).HasColumnName("operator_name").HasMaxLength(64).IsRequired();
             entity.Property(x => x.Remark).HasColumnName("remark").HasMaxLength(255);
             entity.Property(x => x.CreateTime).HasColumnName("create_time").HasColumnType("TEXT").IsRequired();
+        });
+
+        modelBuilder.Entity<CloudMemberSyncOutbox>(entity =>
+        {
+            entity.ToTable("cloud_member_sync_outbox");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(x => x.MemberId).HasColumnName("member_id").IsRequired();
+            entity.HasIndex(x => x.MemberId).IsUnique().HasDatabaseName("uk_cloud_member_sync_outbox_member");
+            entity.Property(x => x.Operation).HasColumnName("operation").HasMaxLength(16).IsRequired();
+            entity.Property(x => x.SnapshotVersion).HasColumnName("snapshot_version").HasDefaultValue(1L).IsRequired();
+            entity.Property(x => x.Status).HasColumnName("status").HasMaxLength(16).HasDefaultValue(CloudMemberSyncOutbox.StatusPending).IsRequired();
+            entity.Property(x => x.RetryCount).HasColumnName("retry_count").HasDefaultValue(0).IsRequired();
+            entity.Property(x => x.NextRetryAt).HasColumnName("next_retry_at").HasColumnType("TEXT").IsRequired();
+            entity.Property(x => x.ProcessingAt).HasColumnName("processing_at").HasColumnType("TEXT");
+            entity.Property(x => x.LastError).HasColumnName("last_error").HasMaxLength(500);
+            entity.Property(x => x.SentAt).HasColumnName("sent_at").HasColumnType("TEXT");
+            entity.Property(x => x.CreateTime).HasColumnName("create_time").HasColumnType("TEXT").IsRequired();
+            entity.Property(x => x.UpdateTime).HasColumnName("update_time").HasColumnType("TEXT").IsRequired();
+            entity.HasIndex(x => new { x.Status, x.NextRetryAt, x.Id }).HasDatabaseName("idx_cloud_member_sync_outbox_dispatch");
+            entity.HasIndex(x => new { x.Status, x.ProcessingAt }).HasDatabaseName("idx_cloud_member_sync_outbox_processing");
+        });
+
+        modelBuilder.Entity<CloudMemberSyncBootstrap>(entity =>
+        {
+            entity.ToTable("cloud_member_sync_bootstrap");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            entity.Property(x => x.Status).HasColumnName("status").HasMaxLength(16).HasDefaultValue(CloudMemberSyncBootstrap.StatusPending).IsRequired();
+            entity.HasIndex(x => x.Status).HasDatabaseName("idx_cloud_member_sync_bootstrap_status");
+            entity.Property(x => x.CursorMemberId).HasColumnName("cursor_member_id").HasDefaultValue(0L).IsRequired();
+            entity.Property(x => x.TotalEnqueued).HasColumnName("total_enqueued").HasDefaultValue(0L).IsRequired();
+            entity.Property(x => x.StartedAt).HasColumnName("started_at").HasColumnType("TEXT").IsRequired();
+            entity.Property(x => x.CompletedAt).HasColumnName("completed_at").HasColumnType("TEXT");
+            entity.Property(x => x.UpdateTime).HasColumnName("update_time").HasColumnType("TEXT").IsRequired();
+        });
+
+        modelBuilder.Entity<CloudMemberSyncConfig>(entity =>
+        {
+            entity.ToTable("cloud_member_sync_config");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            entity.Property(x => x.Enabled).HasColumnName("enabled").HasDefaultValue(false).IsRequired();
+            entity.Property(x => x.Endpoint).HasColumnName("endpoint").HasMaxLength(255);
+            entity.Property(x => x.StoreId).HasColumnName("store_id").HasMaxLength(64).HasDefaultValue(CloudMemberSyncConfig.DefaultStoreId).IsRequired();
+            entity.Property(x => x.SigningSecretBase64).HasColumnName("signing_secret_base64").HasMaxLength(512);
+            entity.Property(x => x.SearchHmacSecretBase64).HasColumnName("search_hmac_secret_base64").HasMaxLength(512);
+            entity.Property(x => x.InitialBackfillBatchSize).HasColumnName("initial_backfill_batch_size").HasDefaultValue(CloudMemberSyncConfig.DefaultBackfillBatchSize).IsRequired();
+            entity.Property(x => x.UpdateTime).HasColumnName("update_time").HasColumnType("TEXT").IsRequired();
         });
     }
 }

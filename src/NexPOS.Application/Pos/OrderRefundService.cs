@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using NexPOS.Application.Abstractions;
 using NexPOS.Application.System;
+using NexPOS.Domain.CloudSync;
 using NexPOS.Domain.Inventory;
 using NexPOS.Domain.Members;
 using NexPOS.Domain.Pos;
@@ -86,6 +87,11 @@ public sealed class OrderRefundService
                     reason = request.RefundReason
                 });
                 await session.AddOrderLogAsync(OrderLog.Create(order.Id, logJson, operatorName, nowUtc), token);
+
+                if (order.MemberId > 0)
+                {
+                    await session.MarkCloudSyncOutboxAsync(order.MemberId, CloudMemberSyncOutbox.OpUpsert, nowUtc, token);
+                }
 
                 await session.SaveChangesAsync(token);
                 await session.CommitAsync(token);

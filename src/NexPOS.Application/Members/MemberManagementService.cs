@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using NexPOS.Application.Abstractions;
 using NexPOS.Application.System;
+using NexPOS.Domain.CloudSync;
 using NexPOS.Domain.Goods;
 using NexPOS.Domain.Members;
 using NexPOS.Domain.Shared;
@@ -258,6 +259,7 @@ public sealed class MemberManagementService
 
                 await session.SaveChangesAsync(token);
                 await SaveBrandLevelsAsync(session, member.Id, request.BrandLevels, token);
+                await session.MarkCloudSyncOutboxAsync(member.Id, CloudMemberSyncOutbox.OpUpsert, DateTime.UtcNow, token);
                 await session.SaveChangesAsync(token);
                 await session.CommitAsync(token);
                 return member.Id;
@@ -320,6 +322,7 @@ public sealed class MemberManagementService
                 foreach (var member in members)
                 {
                     member.MarkDeleted(operatorName, DateTime.Now);
+                    await session.MarkCloudSyncOutboxAsync(member.Id, CloudMemberSyncOutbox.OpTombstone, DateTime.UtcNow, token);
                 }
 
                 await session.SaveChangesAsync(token);
@@ -456,6 +459,8 @@ public sealed class MemberManagementService
                             "VOUCHER", "IMPORT", row.VoucherCount, row.VoucherCount, "导入初始满减券",
                             "SYS_IMPORT", now, "SYS_IMPORT", 0m), token);
                     }
+
+                    await session.MarkCloudSyncOutboxAsync(targetId, CloudMemberSyncOutbox.OpUpsert, DateTime.UtcNow, token);
                 }
 
                 await session.SaveChangesAsync(token);
@@ -623,6 +628,8 @@ public sealed class MemberManagementService
                 }
 
                 audit.Complete(now);
+                await session.MarkCloudSyncOutboxAsync(source.Id, CloudMemberSyncOutbox.OpTombstone, DateTime.UtcNow, token);
+                await session.MarkCloudSyncOutboxAsync(target.Id, CloudMemberSyncOutbox.OpUpsert, DateTime.UtcNow, token);
                 await session.SaveChangesAsync(token);
                 await session.CommitAsync(token);
             }

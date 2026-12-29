@@ -324,3 +324,14 @@
   2. 明确禁止再将 `D:\20_Projects\money-pos`（及历史路径 `D:\20_Projects\wanxiang-pos\money-pos`）作为任何 1:1 迁移对照参考。
   3. 同步更新 `AGENTS.md` 与 `docs/HANDOFF.md` 保持全局一致。
 - 状态：已确认并生效（2026-12-28）。
+
+---
+
+## D-039 — R3.10 云端只读同步定名为「NexPos云同步」并两端统一为 `X-NexPOS-*` 协议（2026-12-29）
+
+- 决定：
+  1. **产品与代码全面更名**：原 V1.0.14 中的「Omnia Cloud 会员同步 / Omnia Cloud 配置」在 NexPOS 界面、左侧后台菜单（`sys-cloud`）、权限种子、服务日志与提示语中统一更名为 **`NexPos云同步`**，不留 `Omnia` 遗留。
+  2. **两端同步切换 `X-NexPOS-*` 签名头**：经用户确认 Cloudflare Worker 同步更新部署，HTTP 签名头一次性统一改为 `X-NexPOS-Timestamp`、`X-NexPOS-Nonce`、`X-NexPOS-Body-SHA256`、`X-NexPOS-Signature`；端点路径（`/internal/v1/member-snapshots:batch`、`/internal/v1/member-snapshots:test`）、JSON 字段契约与脱敏/HMAC 检索口径（`phoneHmac`、`phoneLast4Hmac`、`phoneMasked`、`nameNormalized`、十进制字符串 `memberId`/`version`）保持不变以兼容现有 D1 数据与查询端。
+  3. **单店去租户持久化适配**：参照 D-013，三张云同步表（`cloud_member_sync_outbox`、`cloud_member_sync_bootstrap`、`cloud_member_sync_config`）移除 `tenant_id` 列；保留 `store_id`（默认 `store-01`）用于云端 D1 单店分区。
+- 依据：用户 2026-12-29 指令与确认。
+- 状态：已确认并生效（2026-12-29）。

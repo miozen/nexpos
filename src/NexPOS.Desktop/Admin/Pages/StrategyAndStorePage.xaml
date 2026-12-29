@@ -148,7 +148,7 @@
                             </StackPanel>
                             <StackPanel Grid.Column="4" VerticalAlignment="Bottom" Margin="0,0,0,4">
                                 <CheckBox x:Name="LowStockAlertCheck" Content="启用低库存自动预警" Margin="0,0,0,6" Checked="OnOptionChanged" Unchecked="OnOptionChanged" />
-                                <CheckBox x:Name="CloudSyncCheck" Content="启用云端只读同步（R3.10）" Checked="OnOptionChanged" Unchecked="OnOptionChanged" />
+                                <CheckBox x:Name="CloudSyncCheck" Content="启用NexPos云同步" Checked="OnOptionChanged" Unchecked="OnOptionChanged" />
                             </StackPanel>
                         </Grid>
                     </StackPanel>

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NexPOS.Application.Abstractions;
+using NexPOS.Application.CloudSync;
 using NexPOS.Application.Finance;
 using NexPOS.Application.Goods;
 using NexPOS.Application.Inventory;
@@ -10,6 +11,7 @@ using NexPOS.Application.Members;
 using NexPOS.Application.Pos;
 using NexPOS.Application.System;
 using NexPOS.Infrastructure.Backup;
+using NexPOS.Infrastructure.CloudSync;
 using NexPOS.Infrastructure.Logging;
 using NexPOS.Infrastructure.Persistence;
 
@@ -69,6 +71,10 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<PosCashierService>();
         services.AddSingleton<OrderRefundService>();
         services.AddSingleton<OrderQueryService>();
+        services.AddSingleton<MemberCloudSnapshotAssembler>();
+        services.AddSingleton<MemberCloudSyncRequestFactory>();
+        services.AddSingleton<ICloudMemberSyncPublisher, HttpsMemberCloudSyncPublisher>();
+        services.AddSingleton<MemberCloudSyncService>();
         services.AddSingleton<StartupRuntimeService>();
 
         return services;

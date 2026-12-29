@@ -1,3 +1,4 @@
+using NexPOS.Domain.CloudSync;
 using NexPOS.Domain.Goods;
 using NexPOS.Domain.Inventory;
 using NexPOS.Domain.Members;
@@ -243,6 +244,23 @@ public interface IPersistenceSession : IAsyncDisposable
     Task<SysPermission?> FindSysPermissionByIdAsync(long id, CancellationToken ct = default);
     Task AddSysPermissionAsync(SysPermission permission, CancellationToken ct = default);
     Task RemoveSysPermissionsAsync(IReadOnlyCollection<SysPermission> permissions, CancellationToken ct = default);
+
+    // R3.10 NexPos云同步
+    Task<CloudMemberSyncConfig?> FindCloudSyncConfigAsync(CancellationToken ct = default);
+    Task AddCloudSyncConfigAsync(CloudMemberSyncConfig config, CancellationToken ct = default);
+    Task<CloudMemberSyncBootstrap?> FindCloudSyncBootstrapAsync(CancellationToken ct = default);
+    Task AddCloudSyncBootstrapAsync(CloudMemberSyncBootstrap bootstrap, CancellationToken ct = default);
+    Task<CloudMemberSyncOutbox?> FindCloudSyncOutboxByMemberIdAsync(long memberId, CancellationToken ct = default);
+    Task<CloudMemberSyncOutbox?> FindCloudSyncOutboxByIdAsync(long id, CancellationToken ct = default);
+    Task AddCloudSyncOutboxAsync(CloudMemberSyncOutbox outbox, CancellationToken ct = default);
+    Task<List<CloudMemberSyncOutbox>> ListDueCloudSyncOutboxesAsync(DateTime utcNow, int limit, CancellationToken ct = default);
+    Task<List<CloudMemberSyncOutbox>> ListExpiredProcessingCloudSyncOutboxesAsync(DateTime expiredBeforeUtc, CancellationToken ct = default);
+    Task<List<CloudMemberSyncOutbox>> ListRecentCloudSyncOutboxesAsync(string? statusFilter, int limit, CancellationToken ct = default);
+    Task<(List<CloudMemberSyncOutbox> Items, int TotalCount)> QueryCloudSyncOutboxesPageAsync(string? statusFilter, string? keyword, int page, int pageSize, CancellationToken ct = default);
+    Task<long> CountCloudSyncOutboxByStatusAsync(string status, CancellationToken ct = default);
+    Task<DateTime?> FindLastCloudSyncSentAtAsync(CancellationToken ct = default);
+    Task<List<MemberProfile>> ListMembersForCloudSyncChunkAsync(long cursorMemberId, bool includeDeleted, int limit, CancellationToken ct = default);
+    Task MarkCloudSyncOutboxAsync(long memberId, string operation, DateTime utcNow, CancellationToken ct = default);
 }
 
 /// <summary>

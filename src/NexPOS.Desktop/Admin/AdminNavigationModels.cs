@@ -463,7 +463,7 @@ public static class AdminMenuTreeBuilder
         system.Children.Add(Leaf(KeySysPrintConfig, "小票打印配置", "首页 / 系统管理 / 小票打印配置", "R3.9", true, storePerms));
         system.Children.Add(Leaf(KeySysStrategy, "经营策略与门店", "首页 / 系统管理 / 经营策略与门店", "R3.9", true, storePerms));
         system.Children.Add(Leaf(KeySysBackup, "数据备份与恢复", "首页 / 系统管理 / 数据备份与恢复", "R3.9", true, backupPerms));
-        system.Children.Add(Leaf(KeySysCloudSync, "云端同步配置", "首页 / 系统管理 / 云端同步配置", "R3.10", false, storePerms));
+        system.Children.Add(Leaf(KeySysCloudSync, "NexPos云同步", "首页 / 系统管理 / NexPos云同步", "R3.10", true, storePerms));
 
         return
         [

@@ -406,7 +406,7 @@ public sealed class SystemPermissionService
             new("sys-print", "小票打印配置", PermissionCatalog.StoreView, "PrintConfig", "system/print/index", 76),
             new("sys-strategy", "经营策略与门店", PermissionCatalog.StoreView, "Strategy", "system/strategy/index", 77),
             new("sys-backup", "数据备份与恢复", PermissionCatalog.BackupCreate, "Backup", "system/backup/index", 78),
-            new("sys-cloud", "云端同步配置", PermissionCatalog.StoreView, "CloudSync", "system/cloud/index", 79)
+            new("sys-cloud", "NexPos云同步", PermissionCatalog.StoreView, "CloudSync", "system/cloud/index", 79)
         ])
     ];
 }

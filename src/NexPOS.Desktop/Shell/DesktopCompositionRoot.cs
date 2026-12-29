@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NexPOS.Application.Abstractions;
+using NexPOS.Application.CloudSync;
 using NexPOS.Desktop.Pos;
 using NexPOS.Desktop.Scheduling;
 using NexPOS.Infrastructure.DependencyInjection;
@@ -105,14 +106,26 @@ public static class DesktopCompositionRoot
         services.AddSingleton(sp =>
         {
             var state = sp.GetRequiredService<PosDisplayState>();
+            var cloudSync = sp.GetRequiredService<MemberCloudSyncService>();
             var logger = sp.GetRequiredService<ILogger<BackgroundSchedulerService>>();
             return new BackgroundSchedulerService(
                 TimeSpan.FromSeconds(options.HeartbeatIntervalSeconds),
-                _ =>
+                async ct =>
                 {
                     state.SchedulerTickCount++;
                     state.LastHeartbeatText = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-                    return Task.CompletedTask;
+                    try
+                    {
+                        await cloudSync.DispatchBackgroundAsync(ct).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        // 正常退出
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogWarning(ex, "NexPos云同步后台周期调度执行失败，将在下个周期自动重试。");
+                    }
                 },
                 logger);
         });
