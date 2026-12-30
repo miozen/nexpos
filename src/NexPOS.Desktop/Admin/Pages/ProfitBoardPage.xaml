@@ -11,9 +11,10 @@
         <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
             <DockPanel LastChildFill="False">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="近7天" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="On7DaysClick" />
-                    <Button Content="近30天" Style="{StaticResource SoftPrimaryButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="On30DaysClick" />
-                    <Button Content="近90天" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,12,0" Click="On90DaysClick" />
+                    <Button x:Name="Btn7Days" Content="近7天" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="On7DaysClick" />
+                    <Button x:Name="Btn30Days" Content="近30天" Style="{StaticResource SoftPrimaryButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="On30DaysClick" />
+                    <Button x:Name="Btn90Days" Content="近90天" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="On90DaysClick" />
+                    <Button x:Name="BtnAll" Content="全部" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,12,0" Click="OnAllClick" />
                     <DatePicker x:Name="StartDatePicker" Style="{StaticResource AppDatePicker}" Width="130" Margin="0,0,6,0" />
                     <TextBlock Text="至" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0" />
                     <DatePicker x:Name="EndDatePicker" Style="{StaticResource AppDatePicker}" Width="130" Margin="0,0,8,0" />
@@ -31,7 +32,7 @@
 
             <Border Grid.Column="0" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,10,0">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="毛利贡献 Top 15 可视化排行" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,10" />
+                    <TextBlock x:Name="BarsHeaderText" DockPanel.Dock="Top" Text="毛利贡献 Top 50 可视化排行" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,10" />
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <ItemsControl x:Name="TopBarsList">
                             <ItemsControl.ItemTemplate>
@@ -53,7 +54,7 @@
 
             <Border Grid.Column="1" Style="{StaticResource SurfaceCard}" Padding="14,12">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="商品毛利贡献明细表（Top 50）" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                    <TextBlock x:Name="TableHeaderText" DockPanel.Dock="Top" Text="商品毛利贡献明细表（Top 50）" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
                     <DataGrid x:Name="RankingGrid" Style="{StaticResource AppDataGrid}" BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="排名" Binding="{Binding Rank}" Width="55" />

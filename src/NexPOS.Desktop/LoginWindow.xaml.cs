@@ -1,5 +1,6 @@
 using System.Windows;
 using NexPOS.Application.System;
+using NexPOS.Desktop.Shell;
 using NexPOS.Domain.Shared;
 
 namespace NexPOS.Desktop;
@@ -9,17 +10,20 @@ public partial class LoginWindow : Window
     private readonly AuthenticationService _authenticationService;
     private readonly CurrentUserSession _currentUser;
     private readonly Action _onAuthenticated;
+    private readonly string? _dataDirectory;
     private bool _isSubmitting;
 
     public LoginWindow(
         AuthenticationService authenticationService,
         CurrentUserSession currentUser,
-        Action onAuthenticated)
+        Action onAuthenticated,
+        string? dataDirectory = null)
     {
         InitializeComponent();
         _authenticationService = authenticationService;
         _currentUser = currentUser;
         _onAuthenticated = onAuthenticated;
+        _dataDirectory = dataDirectory;
         Loaded += OnLoaded;
     }
 
@@ -30,9 +34,23 @@ public partial class LoginWindow : Window
             var accounts = await _authenticationService.ListLoginAccountsAsync();
             var usernames = accounts.Select(x => x.Username).ToList();
             UsernameBox.ItemsSource = usernames;
-            if (usernames.Count > 0 && string.IsNullOrWhiteSpace(UsernameBox.Text))
+
+            var saved = SavedLoginCredentialStore.Load(_dataDirectory);
+            if (saved is not null)
             {
-                UsernameBox.Text = usernames[0];
+                UsernameBox.Text = saved.Value.Username;
+                PasswordBox.Password = saved.Value.Password;
+                RememberPasswordCheckBox.IsChecked = true;
+                LoginButton.Focus();
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(UsernameBox.Text))
+            {
+                var defaultAccount = usernames.FirstOrDefault(x => string.Equals(x, "admin", StringComparison.OrdinalIgnoreCase))
+                    ?? usernames.FirstOrDefault()
+                    ?? "admin";
+                UsernameBox.Text = defaultAccount;
                 PasswordBox.Focus();
             }
             else
@@ -61,7 +79,9 @@ public partial class LoginWindow : Window
 
         try
         {
-            var user = await _authenticationService.LoginAsync(UsernameBox.Text, PasswordBox.Password);
+            var username = UsernameBox.Text.Trim();
+            var password = PasswordBox.Password;
+            var user = await _authenticationService.LoginAsync(username, password);
             if (user.MustChangePassword)
             {
                 var changeWindow = new ChangePasswordWindow(_authenticationService, user.Id, forced: true)
@@ -77,6 +97,17 @@ public partial class LoginWindow : Window
                     PasswordBox.Focus();
                     return;
                 }
+
+                // 强制改密后不再保留旧初始密码
+                SavedLoginCredentialStore.Clear(_dataDirectory);
+            }
+            else if (RememberPasswordCheckBox.IsChecked == true)
+            {
+                SavedLoginCredentialStore.Save(_dataDirectory, username, password);
+            }
+            else
+            {
+                SavedLoginCredentialStore.Clear(_dataDirectory);
             }
 
             _onAuthenticated();

@@ -513,6 +513,66 @@ public sealed class P3PosCheckoutTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Checkout_PersistsPurchaseAndSalePriceSnapshot_AndOrderDetailReturnsFullAudit()
+    {
+        var storage = CreateStorage();
+        await using var sp = BuildProvider(storage);
+        await sp.GetRequiredService<StartupRuntimeService>().InitializeRuntimeAsync();
+        await LoginAdminAsync(sp);
+
+        var goodsSvc = sp.GetRequiredService<GoodsManagementService>();
+        var invSvc = sp.GetRequiredService<InventoryManagementService>();
+        var pos = sp.GetRequiredService<PosCashierService>();
+        var query = sp.GetRequiredService<OrderQueryService>();
+        var dictSvc = sp.GetRequiredService<SystemDictService>();
+
+        // 创建 paySubTag 字典项验证扫码子标签中文翻译
+        await dictSvc.UpsertDetailAsync(new UpsertSysDictDetailRequest(null, "paySubTag", "NONGXIN", "农信扫码", null, 1, false));
+
+        // 建品（进价 3.20，吊牌价 9.50）并采购入库使移动加权平均成本 = 3.59
+        var productId = await AddProductAsync(goodsSvc, "6955470960313", "日用卫生巾", 3.20m, 9.50m);
+        await invSvc.InboundAsync(new CreateInboundRequest(
+            [new InventoryLineInput(productId, 10, 3.59m)],
+            "入库测试"));
+
+        var checkout = await pos.CheckoutAsync(new CheckoutRequest(
+            "REQ-AUDIT-COST-01",
+            new TrialRequest(
+                [Cart(productId, "日用卫生巾", 2m, memberPrice: 6.30m)],
+                MemberId: null,
+                VoucherCount: 0,
+                VoucherRule: null,
+                ManualDeduct: 0m,
+                WaiveCoupon: false,
+                Payments: [new PaymentRequest(PaymentMethod.Aggregate, "NONGXIN", 19.00m)]),
+            Remark: "审计详情测试单",
+            MemberName: null));
+
+        var detail = await query.GetDetailAsync(checkout.OrderNo);
+        Assert.NotNull(detail);
+        Assert.Equal("审计详情测试单", detail!.Header.Remark);
+        Assert.Equal(19.00m, detail.Header.ScanAmount);
+        Assert.Equal(0m, detail.Header.BalanceAmount);
+        Assert.Equal(0m, detail.Header.CashAmount);
+        Assert.Equal(7.18m, detail.Header.CostAmount); // 2 * 3.59
+
+        var line = Assert.Single(detail.Lines);
+        Assert.Equal(9.50m, line.SalePrice);
+        Assert.Equal(3.59m, line.PurchasePrice);
+        Assert.Equal(2m, line.Quantity);
+
+        Assert.NotNull(detail.ScanTagLabels);
+        Assert.Contains("农信扫码", detail.ScanTagLabels!);
+        var pay = Assert.Single(detail.Payments);
+        Assert.Equal("农信扫码", pay.PayTagLabel);
+
+        Assert.NotNull(detail.Logs);
+        var log = Assert.Single(detail.Logs!);
+        Assert.Contains("收银结算成功", log.FormattedDescription);
+        Assert.Contains("扫码(农信扫码)", log.FormattedDescription);
+    }
+
     // ---------- helpers ----------
 
     private static long QueryScalarLong(SqliteConnection conn, string sql, params object[] values)

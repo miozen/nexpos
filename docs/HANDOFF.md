@@ -2,14 +2,14 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2026-12-29（**R4.1「旧版真实备份兼容迁移工具（方案 A）与零误差对账」** 已通过人工验收并提交推送 `origin/dev`：内置流式状态机 `MariaDbDumpParser`、`LegacyMoneyPosMigrationService`、写锁防死锁与实时日志、双 Tab 备份/恢复与自定义备份目录、`NebulaConfirmDialog` 统一离开确认；Release 0 警告 0 错误，常规测试 204/204 通过，`Category=RealBackup` 实测 8.58MB 真实 V1.0.14 备份 41 表 42,235 行与 10 项核心指标 100% 零误差）
-**当前阶段**：`R4_1_LEGACY_MIGRATION_ACCEPTED` — 即将实施 R4.2 前后台交互与 UI 体验精修（6 项）
+**快照时间**：2026-12-30（R4.1 已推送 `origin/dev` @ `3ce5239`；R4.2 前后台 UI/交互精修 6 项 + 二次收口 5 项 + 新单进价快照修复 + 全局统一「销售订单详情」1:1 对齐 V1.0.14 `OrderDetailModal.vue` 全部完成：修复 `PosCashierService` 结算落库 `SalesOrderItem` 传入真实 `PurchasePrice`（移动加权平均成本）/ `SalePrice`（吊牌价）及 `OrderLog` 携带 `AGGREGATE:PayTag`；升级 `OrderQueryService` + `OrderDetailWindow` 补齐会员多品牌身份徽章、10 项资金瀑布流、字典中文扫码子标签、商品物理快照全字段及防篡改操作审计日志时间线；同时修复 `R310CloudSyncTests` 跨日时钟漂移；Release 0 警告 0 错误，205/205 通过，已发布 UAT 程序待验收；财务「区间利润统计」页面按用户指令暂缓实施）
+**当前阶段**：`R4_2_UX_POLISH_AND_ORDER_AUDIT_READY_FOR_UAT` — R4.1 已推送 `origin/dev`；R4.2 全部优化、新单成本快照修复与全局统一订单详情已在本地完成测试并发布 UAT，待人工验收后提交推送
 **当前分支与提交**：
-- 分支：`dev`（R4.1 已提交并推送 `origin/dev`）。
+- 分支：`dev`（基于 `3ce5239`，R4.2 改动在本地工作区，待验收通过后提交推送）。
 **权威旧版只读参考仓（D-038 强制锁定）**：
 - **唯一只读对照基线：`D:\20_Projects\nexpos\money-pos`（万象收银 V1.0.14 完整源码，严格只读）**。
 - **严禁再将 `D:\20_Projects\money-pos`（及历史路径 `D:\20_Projects\wanxiang-pos\money-pos`）作为任何 1:1 迁移对照参考**（已写入 `AGENTS.md` 与 `docs/DECISIONS.md` D-038）。
-**代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **201/201 通过**（Domain 72 / Desktop 60 / Integration 69，`Category!=RealBackup`）；最新迁移 `20261229100000_R310CloudMemberSync`；全局契约已更新至 `D-039`；统一发布程序 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-publish\NexPOS.exe`，持久复用 UAT 数据目录 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-uat`（账号 `admin`/`123`）。
+**代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **205/205 通过**（Domain 72 / Desktop 60 / Integration 73，`Category!=RealBackup`）；最新迁移 `20261229100000_R310CloudMemberSync`；全局契约已更新至 `D-040`；统一发布程序 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-publish\NexPOS.exe`，持久复用 UAT 数据目录 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-uat`（账号 `admin`/`123`）。
 
 ### V1.0.14 1:1 缺口清单状态（全部 6 项已完成编码、测试与人工验收）
 

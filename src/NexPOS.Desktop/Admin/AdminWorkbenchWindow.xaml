@@ -95,9 +95,15 @@
                           SelectedItemChanged="OnNavSelectedItemChanged"
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
 
-                <!-- 底部版本与会话提示 -->
-                <Border x:Name="SidebarFooter" Grid.Row="2" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,1,0,0" Padding="12,8">
-                    <TextBlock Text="独立管理员会话 · 退出即释放" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                <!-- 底部返回收银台按钮 -->
+                <Border x:Name="SidebarFooter" Grid.Row="2" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,1,0,0" Padding="10,10">
+                    <Button x:Name="SidebarReturnPosButton"
+                            Content="返回收银台"
+                            Style="{StaticResource SoftPrimaryButton}"
+                            Height="34"
+                            HorizontalAlignment="Stretch"
+                            ToolTip="返回收银台并退出后台管理"
+                            Click="OnExitAdminClick" />
                 </Border>
             </Grid>
         </Border>
@@ -129,7 +135,7 @@
 
                     <TextBlock x:Name="BreadcrumbText"
                                Grid.Column="1"
-                               Text="首页 / 会员管理 / 会员档案"
+                               Text="首页 / 仪表盘"
                                FontSize="14"
                                FontWeight="SemiBold"
                                Foreground="{StaticResource TextPrimaryBrush}"
@@ -137,20 +143,51 @@
                                Margin="14,0,0,0" />
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border Background="#EEF0FD" BorderBrush="#D5D9FA" BorderThickness="1" CornerRadius="14" Padding="10,4" Margin="0,0,8,0">
-                            <TextBlock x:Name="AdminUserBadgeText" Text="管理员：—" FontSize="12" FontWeight="SemiBold" Foreground="#4338CA" />
-                        </Border>
-                        <Button x:Name="ChangeAdminPasswordButton"
-                                Content="修改密码"
-                                Style="{StaticResource OutlineButton}"
-                                Height="32"
-                                Margin="0,0,8,0"
-                                Click="OnChangeAdminPasswordClick" />
-                        <Button x:Name="ExitAdminButton"
-                                Content="退出后台并返回收银台"
-                                Style="{StaticResource PrimaryButton}"
-                                Height="32"
-                                Click="OnExitAdminClick" />
+                        <Button x:Name="AdminAccountButton"
+                                Height="34"
+                                Padding="12,0"
+                                Background="#EEF0FD"
+                                BorderBrush="#D5D9FA"
+                                BorderThickness="1"
+                                Cursor="Hand"
+                                VerticalAlignment="Center"
+                                ToolTip="点击修改密码或返回收银台"
+                                Click="OnAdminAccountButtonClick">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd"
+                                            Background="{TemplateBinding Background}"
+                                            BorderBrush="{TemplateBinding BorderBrush}"
+                                            BorderThickness="{TemplateBinding BorderThickness}"
+                                            CornerRadius="6"
+                                            Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#E0E4FC" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="👤" FontSize="13" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBlock x:Name="AdminUserBadgeText"
+                                           Text="—"
+                                           FontSize="12.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="#4338CA"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Text="▾" FontSize="11" Foreground="#6366F1" VerticalAlignment="Center" Margin="6,0,0,0" />
+                            </StackPanel>
+                            <Button.ContextMenu>
+                                <ContextMenu x:Name="AdminAccountMenu" Style="{StaticResource AppContextMenu}">
+                                    <MenuItem Header="修改密码" Style="{StaticResource AppMenuItem}" Click="OnChangeAdminPasswordClick" />
+                                    <Separator />
+                                    <MenuItem Header="返回收银台" Style="{StaticResource AppMenuItem}" Click="OnExitAdminClick" />
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
                     </StackPanel>
                 </Grid>
             </Border>

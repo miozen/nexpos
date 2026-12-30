@@ -335,3 +335,13 @@
   3. **单店去租户持久化适配**：参照 D-013，三张云同步表（`cloud_member_sync_outbox`、`cloud_member_sync_bootstrap`、`cloud_member_sync_config`）移除 `tenant_id` 列；保留 `store_id`（默认 `store-01`）用于云端 D1 单店分区。
 - 依据：用户 2026-12-29 指令与确认。
 - 状态：已确认并生效（2026-12-29）。
+
+---
+
+## D-040 — 本地备份归档文件名与清单应用标识升级为 `NexPOS` 并向后兼容历史 `WanxiangPOS` 备份（2026-12-29）
+
+- 决定：
+  1. 新生成的本地热备、恢复前快照与迁移前快照归档前缀统一由 `WanxiangPOS_*` 升级为 `NexPOS_Backup_`、`NexPOS_PreRestore_`、`NexPOS_PreMigration_`，`manifest.json` 内 `AppName` 写入 `"NexPOS"`。
+  2. `BackupService` 在校验与恢复阶段同时兼容 `"NexPOS"` 与历史 `"WanxiangPOS"` 两种 `AppName`，保障此前生成的历史备份包可无缝校验与恢复。
+- 依据：用户 2026-12-29 明确要求将备份文件名统一为 `NexPOS`。
+- 状态：已确认并生效（2026-12-29）。

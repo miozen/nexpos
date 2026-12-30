@@ -59,7 +59,8 @@ public sealed record PaymentView(
     string? PayTag,
     decimal OriginalAmount,
     decimal NetAmount,
-    decimal ChangeAllocated);
+    decimal ChangeAllocated,
+    string? PayTagLabel = null);
 
 public sealed record LineView(
     long GoodsId,
@@ -69,7 +70,8 @@ public sealed record LineView(
     decimal MemberPrice,
     decimal CouponAmount,
     decimal SubTotal,
-    long? BrandId = null);
+    long? BrandId = null,
+    decimal CostPrice = 0m);
 
 /// <summary>正式结算请求。</summary>
 public sealed record CheckoutRequest(
@@ -125,7 +127,11 @@ public sealed record OrderHeaderView(
     decimal ManualDiscountAmount = 0m,
     decimal RefundAmount = 0m,
     string? MemberPhone = null,
-    long MemberId = 0L);
+    long MemberId = 0L,
+    string? Remark = null,
+    decimal BalanceAmount = 0m,
+    decimal ScanAmount = 0m,
+    decimal CashAmount = 0m);
 
 /// <summary>订单明细查询视图。</summary>
 public sealed record OrderDetailLineView(
@@ -135,12 +141,28 @@ public sealed record OrderDetailLineView(
     decimal GoodsPrice,
     decimal Quantity,
     decimal ReturnQuantity,
-    decimal Coupon);
+    decimal Coupon,
+    decimal SalePrice = 0m,
+    decimal PurchasePrice = 0m);
+
+/// <summary>订单关联会员品牌等级标签。</summary>
+public sealed record OrderBrandLevelBadgeView(string BrandName, string LevelName);
+
+/// <summary>订单防篡改操作审计日志视图。</summary>
+public sealed record OrderAuditLogView(
+    long Id,
+    string Description,
+    string FormattedDescription,
+    string? CreateBy,
+    DateTime CreateTime);
 
 public sealed record OrderDetailView(
     OrderHeaderView Header,
     IReadOnlyList<OrderDetailLineView> Lines,
-    IReadOnlyList<PaymentView> Payments);
+    IReadOnlyList<PaymentView> Payments,
+    IReadOnlyList<OrderBrandLevelBadgeView>? MemberBrandLevels = null,
+    IReadOnlyList<string>? ScanTagLabels = null,
+    IReadOnlyList<OrderAuditLogView>? Logs = null);
 
 /// <summary>小票明细行（Application 汇总，Desktop 编码为 ESC/POS）。</summary>
 public sealed record ReceiptLineDto(string Name, decimal Quantity, decimal Price, decimal SubTotal);

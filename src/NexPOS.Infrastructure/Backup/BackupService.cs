@@ -17,7 +17,8 @@ namespace NexPOS.Infrastructure.Backup;
 public sealed class BackupService : IBackupService
 {
     private const int CurrentFormatVersion = 1;
-    private const string ExpectedAppName = "WanxiangPOS";
+    private const string ExpectedAppName = "NexPOS";
+    private const string LegacyAppName = "WanxiangPOS";
     private const long MaxExtractedTotalBytes = 2L * 1024 * 1024 * 1024;
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
@@ -526,8 +527,9 @@ public sealed class BackupService : IBackupService
                 return (null, "manifest.json 反序列化为空。");
             }
 
-            if (!string.Equals(manifest.AppName, ExpectedAppName, StringComparison.Ordinal) ||
-                manifest.FormatVersion != CurrentFormatVersion)
+            var isAcceptedApp = string.Equals(manifest.AppName, ExpectedAppName, StringComparison.Ordinal) ||
+                                string.Equals(manifest.AppName, LegacyAppName, StringComparison.Ordinal);
+            if (!isAcceptedApp || manifest.FormatVersion != CurrentFormatVersion)
             {
                 return (null, $"备份清单标识不匹配：AppName={manifest.AppName}, FormatVersion={manifest.FormatVersion}");
             }
@@ -599,9 +601,9 @@ public sealed class BackupService : IBackupService
 
         var prefix = kind switch
         {
-            "PreRestore" => "WanxiangPOS_PreRestore_",
-            "PreMigration" => "WanxiangPOS_PreMigration_",
-            _ => "WanxiangPOS_Backup_"
+            "PreRestore" => "NexPOS_PreRestore_",
+            "PreMigration" => "NexPOS_PreMigration_",
+            _ => "NexPOS_Backup_"
         };
 
         var candidate = Path.Combine(baseDir, $"{prefix}{stamp}.zip");

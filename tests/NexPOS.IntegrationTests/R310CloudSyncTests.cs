@@ -84,7 +84,7 @@ public sealed class R310CloudSyncTests : IDisposable
     public async Task Outbox_CoalescesMutations_MarksTombstoneOnDeleteAndMerge_AndDispatchesWithBackoff()
     {
         var fakePublisher = new FakeCloudPublisher();
-        var clockNow = new DateTime(2026, 12, 29, 10, 0, 0, DateTimeKind.Utc);
+        var clockNow = DateTime.UtcNow.AddMinutes(5);
         await using var sp = await InitAsync(fakePublisher, () => clockNow);
 
         var memberSvc = sp.GetRequiredService<MemberManagementService>();

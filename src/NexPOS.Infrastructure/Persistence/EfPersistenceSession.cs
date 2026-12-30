@@ -450,6 +450,13 @@ internal sealed class EfPersistenceSession : IPersistenceSession
     public async Task AddOrderLogAsync(OrderLog log, CancellationToken ct = default)
         => await _dbContext.OrderLogs.AddAsync(log, ct);
 
+    public Task<List<OrderLog>> ListOrderLogsByOrderIdAsync(long orderId, CancellationToken ct = default)
+        => _dbContext.OrderLogs.AsNoTracking()
+            .Where(x => x.OrderId == orderId)
+            .OrderBy(x => x.CreateTime)
+            .ThenBy(x => x.Id)
+            .ToListAsync(ct);
+
     public async Task<int> NextDocumentSequenceAsync(string prefix, string businessDate, DateTime utcNow, CancellationToken ct = default)
     {
         // 先尝试原子递增已有序列（CAS：受影响行数 > 0 即成功）

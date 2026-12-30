@@ -476,15 +476,6 @@ public static class AdminMenuTreeBuilder
                 PlannedStage = "R3.8",
                 IsImplemented = true
             },
-            new AdminMenuNode
-            {
-                Key = KeyPosReturn,
-                Title = "返回收银台",
-                IconGlyph = "🖥",
-                BreadcrumbPath = "收银台",
-                PlannedStage = "R3.0",
-                IsImplemented = true
-            },
             members,
             goods,
             marketing,

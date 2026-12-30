@@ -40,9 +40,12 @@ public partial class ProfitBoardPage : UserControl, IAdminPage
             }
 
             RankingGrid.ItemsSource = list;
+            BarsHeaderText.Text = $"毛利贡献 Top 50 可视化排行（共 {list.Count} 款）";
+            TableHeaderText.Text = $"商品毛利贡献明细表（Top 50 · 当前共 {list.Count} 款）";
+
             var maxProfit = list.Select(x => x.TotalProfit).DefaultIfEmpty(0m).Max();
             if (maxProfit <= 0m) maxProfit = 1m;
-            TopBarsList.ItemsSource = list.Take(15).Select(x => new ProfitBarRow
+            TopBarsList.ItemsSource = list.Select(x => new ProfitBarRow
             {
                 Name = $"{x.Rank}. {x.GoodsName}",
                 ProfitText = $"¥{x.TotalProfit:N2}",
@@ -55,10 +58,21 @@ public partial class ProfitBoardPage : UserControl, IAdminPage
         }
     }
 
-    private void On7DaysClick(object sender, RoutedEventArgs e) { StartDatePicker.SelectedDate = DateTime.Today.AddDays(-6); EndDatePicker.SelectedDate = DateTime.Today; _ = LoadAsync(); }
-    private void On30DaysClick(object sender, RoutedEventArgs e) { StartDatePicker.SelectedDate = DateTime.Today.AddDays(-29); EndDatePicker.SelectedDate = DateTime.Today; _ = LoadAsync(); }
-    private void On90DaysClick(object sender, RoutedEventArgs e) { StartDatePicker.SelectedDate = DateTime.Today.AddDays(-89); EndDatePicker.SelectedDate = DateTime.Today; _ = LoadAsync(); }
-    private void OnRefreshClick(object sender, RoutedEventArgs e) => _ = LoadAsync();
+    private void SetQuickButtonActive(Button? active)
+    {
+        var soft = (Style)FindResource("SoftPrimaryButton");
+        var outline = (Style)FindResource("OutlineButton");
+        Btn7Days.Style = ReferenceEquals(active, Btn7Days) ? soft : outline;
+        Btn30Days.Style = ReferenceEquals(active, Btn30Days) ? soft : outline;
+        Btn90Days.Style = ReferenceEquals(active, Btn90Days) ? soft : outline;
+        BtnAll.Style = ReferenceEquals(active, BtnAll) ? soft : outline;
+    }
+
+    private void On7DaysClick(object sender, RoutedEventArgs e) { SetQuickButtonActive(Btn7Days); StartDatePicker.SelectedDate = DateTime.Today.AddDays(-6); EndDatePicker.SelectedDate = DateTime.Today; _ = LoadAsync(); }
+    private void On30DaysClick(object sender, RoutedEventArgs e) { SetQuickButtonActive(Btn30Days); StartDatePicker.SelectedDate = DateTime.Today.AddDays(-29); EndDatePicker.SelectedDate = DateTime.Today; _ = LoadAsync(); }
+    private void On90DaysClick(object sender, RoutedEventArgs e) { SetQuickButtonActive(Btn90Days); StartDatePicker.SelectedDate = DateTime.Today.AddDays(-89); EndDatePicker.SelectedDate = DateTime.Today; _ = LoadAsync(); }
+    private void OnAllClick(object sender, RoutedEventArgs e) { SetQuickButtonActive(BtnAll); StartDatePicker.SelectedDate = new DateTime(2000, 1, 1); EndDatePicker.SelectedDate = DateTime.Today; _ = LoadAsync(); }
+    private void OnRefreshClick(object sender, RoutedEventArgs e) { SetQuickButtonActive(null); _ = LoadAsync(); }
 
     private sealed class ProfitBarRow
     {

@@ -11,18 +11,23 @@ public partial class AdminAuthDialog : Window
 {
     private readonly AuthenticationService _authService;
     private readonly CurrentUserSession _session;
+    private readonly string? _dataDirectory;
     private bool _isSubmitting;
 
-    public AdminAuthDialog(AuthenticationService authService, CurrentUserSession session)
+    public AdminAuthDialog(
+        AuthenticationService authService,
+        CurrentUserSession session,
+        string? dataDirectory = null)
     {
         InitializeComponent();
         _authService = authService;
         _session = session;
+        _dataDirectory = dataDirectory;
 
         var cashier = _session.CashierUser;
         CashierContextText.Text = cashier is null
             ? "当前收银员：未登录"
-            : $"当前收银员：{cashier.DisplayName}（{cashier.Username}）— 收银会话保持不变";
+            : $"当前收银员：{cashier.DisplayName}（{cashier.Username}）";
 
         Loaded += OnLoaded;
     }
@@ -34,20 +39,22 @@ public partial class AdminAuthDialog : Window
             var accounts = await _authService.ListLoginAccountsAsync();
             var usernames = accounts.Select(x => x.Username).ToList();
             UsernameBox.ItemsSource = usernames;
-            if (usernames.Contains("admin", StringComparer.OrdinalIgnoreCase))
+
+            var saved = SavedLoginCredentialStore.Load(_dataDirectory, "admin");
+            if (saved is not null)
             {
-                UsernameBox.Text = usernames.First(x => string.Equals(x, "admin", StringComparison.OrdinalIgnoreCase));
-                PasswordBox.Focus();
+                UsernameBox.Text = saved.Value.Username;
+                PasswordBox.Password = saved.Value.Password;
+                RememberPasswordCheckBox.IsChecked = true;
+                ConfirmButton.Focus();
+                return;
             }
-            else if (usernames.Count > 0)
-            {
-                UsernameBox.Text = usernames[0];
-                PasswordBox.Focus();
-            }
-            else
-            {
-                UsernameBox.Focus();
-            }
+
+            var defaultAccount = usernames.FirstOrDefault(x => string.Equals(x, "admin", StringComparison.OrdinalIgnoreCase))
+                ?? usernames.FirstOrDefault()
+                ?? "admin";
+            UsernameBox.Text = defaultAccount;
+            PasswordBox.Focus();
         }
         catch
         {
@@ -70,7 +77,9 @@ public partial class AdminAuthDialog : Window
 
         try
         {
-            var adminUser = await _authService.AuthenticateAdminAsync(UsernameBox.Text, PasswordBox.Password);
+            var username = UsernameBox.Text.Trim();
+            var password = PasswordBox.Password;
+            var adminUser = await _authService.AuthenticateAdminAsync(username, password);
             if (adminUser.MustChangePassword)
             {
                 using (_session.BeginAdminScope())
@@ -89,6 +98,16 @@ public partial class AdminAuthDialog : Window
                         return;
                     }
                 }
+
+                SavedLoginCredentialStore.Clear(_dataDirectory, "admin");
+            }
+            else if (RememberPasswordCheckBox.IsChecked == true)
+            {
+                SavedLoginCredentialStore.Save(_dataDirectory, username, password, "admin");
+            }
+            else
+            {
+                SavedLoginCredentialStore.Clear(_dataDirectory, "admin");
             }
 
             DialogResult = true;
@@ -110,7 +129,7 @@ public partial class AdminAuthDialog : Window
         {
             _isSubmitting = false;
             ConfirmButton.IsEnabled = true;
-            ConfirmButton.Content = "验证并进入后台";
+            ConfirmButton.Content = "登录后台";
             LoadingBar.Visibility = Visibility.Collapsed;
         }
     }

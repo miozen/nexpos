@@ -51,8 +51,8 @@ public sealed class BackupAndRestoreTests : IDisposable
         var created = await backupService.CreateBackupAsync();
 
         Assert.True(File.Exists(created.ArchivePath));
-        Assert.Contains("WanxiangPOS_Backup_", Path.GetFileName(created.ArchivePath));
-        Assert.Equal("WanxiangPOS", created.Manifest.AppName);
+        Assert.Contains("NexPOS_Backup_", Path.GetFileName(created.ArchivePath));
+        Assert.Equal("NexPOS", created.Manifest.AppName);
         Assert.Equal("20261229100000_R310CloudMemberSync", created.Manifest.DbMigrationVersion);
         Assert.Contains(created.Manifest.Files, f => f.RelativePath == "wanxiang.db");
         Assert.Contains(created.Manifest.Files, f => f.RelativePath == "assets/logo.png");

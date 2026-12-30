@@ -73,7 +73,7 @@ public sealed class R39SystemAndBackupTests : IDisposable
 
         var created = await backupOp.CreateManualBackupAsync();
         Assert.True(File.Exists(created.ArchivePath));
-        Assert.Equal("WanxiangPOS", created.Manifest.AppName);
+        Assert.Equal("NexPOS", created.Manifest.AppName);
 
         var list = backupOp.ListLocalBackups();
         Assert.Contains(list, x => string.Equals(x.FullPath, created.ArchivePath, StringComparison.OrdinalIgnoreCase));

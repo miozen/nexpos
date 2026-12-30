@@ -25,22 +25,46 @@ public partial class App : System.Windows.Application
 
     private SingleInstanceGuard? _singleInstanceGuard;
     private ServiceProvider? _serviceProvider;
+    private DesktopLaunchOptions? _launchOptions;
     private BackgroundSchedulerService? _scheduler;
     private MainWindow? _mainWindow;
     private PosCheckoutWindow? _posWindow;
     private AdminWorkbenchWindow? _adminWindow;
+    private Dispatcher? _adminDispatcher;
     private LoginWindow? _loginWindow;
     private CustomerDisplayWindow? _customerWindow;
+
+    internal static T? TryGetService<T>() where T : class
+        => (Current as App)?._serviceProvider?.GetService<T>();
+
+    private static void FreezeResources(ResourceDictionary? dict)
+    {
+        if (dict is null) return;
+        foreach (var key in dict.Keys)
+        {
+            if (dict[key] is Freezable f && f.CanFreeze && !f.IsFrozen)
+            {
+                f.Freeze();
+            }
+        }
+
+        foreach (var merged in dict.MergedDictionaries)
+        {
+            FreezeResources(merged);
+        }
+    }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
         var startupWatch = Stopwatch.StartNew();
         base.OnStartup(e);
+        FreezeResources(Resources);
 
         DesktopLaunchOptions launchOptions;
         try
         {
             launchOptions = DesktopCompositionRoot.BuildLaunchOptions(e.Args);
+            _launchOptions = launchOptions;
         }
         catch (Exception ex)
         {
@@ -185,10 +209,7 @@ public partial class App : System.Windows.Application
                 _scheduler.StopAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
             }
 
-            if (_adminWindow is not null && _adminWindow.IsLoaded)
-            {
-                _adminWindow.Close();
-            }
+            CloseAdminWindowSafely();
 
             if (_customerWindow is not null && _customerWindow.IsLoaded)
             {
@@ -349,21 +370,20 @@ public partial class App : System.Windows.Application
 
         var previousMainWindow = _mainWindow;
         var previousPosWindow = _posWindow;
-        var previousAdminWindow = _adminWindow;
 
         _serviceProvider.GetRequiredService<AuthenticationService>().Logout();
 
         _loginWindow = new LoginWindow(
             _serviceProvider.GetRequiredService<AuthenticationService>(),
             _serviceProvider.GetRequiredService<CurrentUserSession>(),
-            ShowPosCheckoutWindow);
+            ShowPosCheckoutWindow,
+            _launchOptions?.Storage.DataDirectory);
         MainWindow = _loginWindow;
         _loginWindow.Show();
 
-        previousAdminWindow?.Close();
+        CloseAdminWindowSafely();
         previousPosWindow?.Close();
         previousMainWindow?.Close();
-        if (ReferenceEquals(_adminWindow, previousAdminWindow)) _adminWindow = null;
         if (ReferenceEquals(_posWindow, previousPosWindow)) _posWindow = null;
         if (ReferenceEquals(_mainWindow, previousMainWindow)) _mainWindow = null;
     }
@@ -407,7 +427,7 @@ public partial class App : System.Windows.Application
         }
     }
 
-    /// <summary>UI-003 / UI-014：从收银台进入后台必须进行独立管理员二次认证，退出后台立即释放管理员会话。</summary>
+    /// <summary>UI-003 / UI-014：从收银台进入后台必须进行独立管理员二次认证；后台运行在独立 STA UI 线程，前后台弹窗互不阻塞。</summary>
     private void OpenAdminWorkbenchWithAuth()
     {
         if (_serviceProvider is null || _posWindow is null)
@@ -415,16 +435,27 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        if (_adminWindow is not null && _adminWindow.IsLoaded)
+        var existingAdmin = _adminWindow;
+        var existingDispatcher = _adminDispatcher;
+        if (existingAdmin is not null && existingDispatcher is not null && !existingDispatcher.HasShutdownStarted)
         {
-            _adminWindow.Activate();
+            existingDispatcher.BeginInvoke(() =>
+            {
+                if (existingAdmin.WindowState == WindowState.Minimized)
+                {
+                    existingAdmin.WindowState = WindowState.Normal;
+                }
+
+                existingAdmin.Activate();
+            });
             return;
         }
 
         var authService = _serviceProvider.GetRequiredService<AuthenticationService>();
         var session = _serviceProvider.GetRequiredService<CurrentUserSession>();
+        var storage = _serviceProvider.GetRequiredService<WanxiangStorageOptions>();
 
-        var authDialog = new AdminAuthDialog(authService, session)
+        var authDialog = new AdminAuthDialog(authService, session, storage.DataDirectory)
         {
             Owner = _posWindow
         };
@@ -434,37 +465,81 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        _adminWindow = new AdminWorkbenchWindow(
-            authService,
-            session,
-            _serviceProvider.GetRequiredService<MemberManagementService>(),
-            _serviceProvider.GetRequiredService<NexPOS.Application.Goods.GoodsManagementService>(),
-            _serviceProvider.GetRequiredService<NexPOS.Application.Inventory.InventoryManagementService>(),
-            _serviceProvider.GetRequiredService<NexPOS.Application.Pos.OrderQueryService>(),
-            _serviceProvider.GetRequiredService<NexPOS.Application.Pos.OrderRefundService>(),
-            _serviceProvider.GetRequiredService<ReceiptPrintCoordinator>(),
-            _serviceProvider.GetRequiredService<UserManagementService>(),
-            _serviceProvider.GetRequiredService<RoleManagementService>(),
-            _serviceProvider.GetRequiredService<StoreConfigService>(),
-            _serviceProvider.GetRequiredService<CustomerDisplayConfigService>(),
-            _serviceProvider.GetRequiredService<BackupOperationService>(),
-            onExited: () =>
-            {
-                _adminWindow = null;
-                if (_posWindow is not null && _posWindow.IsLoaded)
+        var sp = _serviceProvider;
+        var mainDispatcher = Dispatcher;
+
+        var adminThread = new Thread(() =>
+        {
+            var adminDispatcher = Dispatcher.CurrentDispatcher;
+            _adminDispatcher = adminDispatcher;
+
+            var win = new AdminWorkbenchWindow(
+                authService,
+                session,
+                sp.GetRequiredService<MemberManagementService>(),
+                sp.GetRequiredService<NexPOS.Application.Goods.GoodsManagementService>(),
+                sp.GetRequiredService<NexPOS.Application.Inventory.InventoryManagementService>(),
+                sp.GetRequiredService<NexPOS.Application.Pos.OrderQueryService>(),
+                sp.GetRequiredService<NexPOS.Application.Pos.OrderRefundService>(),
+                sp.GetRequiredService<ReceiptPrintCoordinator>(),
+                sp.GetRequiredService<UserManagementService>(),
+                sp.GetRequiredService<RoleManagementService>(),
+                sp.GetRequiredService<StoreConfigService>(),
+                sp.GetRequiredService<CustomerDisplayConfigService>(),
+                sp.GetRequiredService<BackupOperationService>(),
+                onExited: () =>
                 {
-                    _ = _posWindow.OnReturnedFromAdminAsync();
-                }
-            },
-            assetService: _serviceProvider.GetRequiredService<MemberAssetBenefitService>(),
-            marketingService: _serviceProvider.GetRequiredService<NexPOS.Application.Marketing.MarketingCouponService>(),
-            financeService: _serviceProvider.GetRequiredService<NexPOS.Application.Finance.FinanceAnalyticsService>(),
-            dictService: _serviceProvider.GetRequiredService<SystemDictService>(),
-            permissionService: _serviceProvider.GetRequiredService<SystemPermissionService>(),
-            displayState: _serviceProvider.GetRequiredService<PosDisplayState>(),
-            cashierService: _serviceProvider.GetRequiredService<NexPOS.Application.Pos.PosCashierService>(),
-            cloudSyncService: _serviceProvider.GetRequiredService<NexPOS.Application.CloudSync.MemberCloudSyncService>());
-        _adminWindow.Show();
+                    _adminWindow = null;
+                    _adminDispatcher = null;
+                    mainDispatcher.BeginInvoke(() =>
+                    {
+                        if (_posWindow is not null && _posWindow.IsLoaded)
+                        {
+                            _ = _posWindow.OnReturnedFromAdminAsync();
+                        }
+                    });
+                },
+                assetService: sp.GetRequiredService<MemberAssetBenefitService>(),
+                marketingService: sp.GetRequiredService<NexPOS.Application.Marketing.MarketingCouponService>(),
+                financeService: sp.GetRequiredService<NexPOS.Application.Finance.FinanceAnalyticsService>(),
+                dictService: sp.GetRequiredService<SystemDictService>(),
+                permissionService: sp.GetRequiredService<SystemPermissionService>(),
+                displayState: sp.GetRequiredService<PosDisplayState>(),
+                cashierService: sp.GetRequiredService<NexPOS.Application.Pos.PosCashierService>(),
+                cloudSyncService: sp.GetRequiredService<NexPOS.Application.CloudSync.MemberCloudSyncService>());
+
+            win.Closed += (_, _) => adminDispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
+            _adminWindow = win;
+            win.Show();
+            Dispatcher.Run();
+        })
+        {
+            Name = "NexPOS.AdminUI",
+            IsBackground = true
+        };
+        adminThread.SetApartmentState(ApartmentState.STA);
+        adminThread.Start();
+    }
+
+    private void CloseAdminWindowSafely()
+    {
+        var win = _adminWindow;
+        var dispatcher = _adminDispatcher;
+        _adminWindow = null;
+        _adminDispatcher = null;
+        if (win is null) return;
+
+        if (dispatcher is not null && !dispatcher.HasShutdownStarted)
+        {
+            dispatcher.BeginInvoke(() =>
+            {
+                if (win.IsLoaded) win.Close();
+            });
+        }
+        else if (win.Dispatcher.CheckAccess() && win.IsLoaded)
+        {
+            win.Close();
+        }
     }
 
     private void ShowFatalErrorAndExit(string title, string message, string? smokeReportPath, int exitCode)

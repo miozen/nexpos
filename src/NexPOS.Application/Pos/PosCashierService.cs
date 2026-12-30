@@ -138,14 +138,14 @@ public sealed class PosCashierService
                 await session.AddSalesOrderAsync(order, token);
                 await session.SaveChangesAsync(token); // 取得 order.Id
 
-                // 明细
+                // 明细（写入吊牌单价 SalePrice、实际成交单价 GoodsPrice 与锁定成本 PurchasePrice）
                 var persistedItems = new List<SalesOrderItem>(trial.Lines.Count);
                 foreach (var line in trial.Lines)
                 {
                     var cart = request.Trial.Items.First(x => x.GoodsId == line.GoodsId);
                     var item = SalesOrderItem.Create(
                         orderNo, line.GoodsId, line.BrandId ?? cart.BrandId, cart.Barcode, line.GoodsName,
-                        line.MemberPrice, line.MemberPrice, 0m, cart.MemberPrice ?? 0m,
+                        line.MemberPrice, line.RetailPrice, line.CostPrice, cart.MemberPrice ?? line.MemberPrice,
                         PosMath.RoundHalfUp(line.CouponAmount * line.Quantity), line.Quantity, cart.CategoryId, cart.CategoryName);
                     await session.AddSalesOrderItemAsync(item, token);
                     persistedItems.Add(item);
@@ -262,8 +262,10 @@ public sealed class PosCashierService
                     }
                 }
 
-                // 审计日志 SETTLE_SUCCESS（含 payMethods/finalPay/totalPaid/change）
-                var payMethods = string.Join(",", trial.Payments.Select(x => x.PayMethodCode).Distinct(StringComparer.OrdinalIgnoreCase));
+                // 审计日志 SETTLE_SUCCESS（含 payMethods/finalPay/totalPaid/change，聚合扫码携带 :PayTag 对齐原版）
+                var payMethods = string.Join(",", trial.Payments
+                    .Select(x => string.IsNullOrWhiteSpace(x.PayTag) ? x.PayMethodCode : $"{x.PayMethodCode}:{x.PayTag}")
+                    .Distinct(StringComparer.OrdinalIgnoreCase));
                 var logJson = global::System.Text.Json.JsonSerializer.Serialize(new
                 {
                     action = deferredQuantity ? "DEFERRED_QUANTITY_SETTLE" : "SETTLE_SUCCESS",
@@ -413,7 +415,8 @@ public sealed class PosCashierService
             normalized.Payments.Select(ToPaymentView).ToList(),
             priced.Items.Select(x => new LineView(
                 x.GoodsId, x.GoodsName, x.Quantity, x.RetailPrice, x.MemberPrice, x.CouponAmount, x.SubTotalMember,
-                engineItems.FirstOrDefault(e => e.GoodsId == x.GoodsId)?.BrandId)).ToList());
+                engineItems.FirstOrDefault(e => e.GoodsId == x.GoodsId)?.BrandId,
+                x.CostPrice)).ToList());
     }
 
     /// <summary>试算无支付信息时的零支付结果：仅展示商品金额与优惠，支付/找零留待结算弹窗。</summary>

@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json;
 using NexPOS.Application.Abstractions;
 using NexPOS.Application.System;
 using NexPOS.Domain.Pos;
@@ -36,7 +38,7 @@ public sealed class OrderQueryService
         }, ct);
     }
 
-    /// <summary>订单详情（头 + 明细 + 支付）。允许订单查询权限或前台收银员权限直查关联单据。</summary>
+    /// <summary>订单全局审计详情（头 + 会员多品牌身份 + 资金瀑布流 + 商品物理快照 + 支付构成 + 防篡改操作审计日志）。</summary>
     public Task<OrderDetailView?> GetDetailAsync(string orderNo, CancellationToken ct = default)
     {
         var allowed = _currentUser.HasPermission(PermissionCatalog.OrderList) ||
@@ -56,19 +58,161 @@ public sealed class OrderQueryService
 
             var lines = await session.ListSalesOrderItemsByNoAsync(orderNo, ct);
             var pays = await session.ListSalesOrderPaysByNoAsync(orderNo, ct);
+            var logs = await session.ListOrderLogsByOrderIdAsync(order.Id, ct);
+            var paySubTagDetails = await session.ListSysDictDetailsAsync("paySubTag", ct);
+            var payTagMap = paySubTagDetails
+                .Where(x => !string.IsNullOrWhiteSpace(x.Value))
+                .GroupBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(
+                    g => g.Key,
+                    g => string.IsNullOrWhiteSpace(g.First().CnDesc) ? g.Key : g.First().CnDesc,
+                    StringComparer.OrdinalIgnoreCase);
+
             var member = order.MemberId > 0 ? await session.FindMemberByIdAsync(order.MemberId, ct) : null;
+            var brandLevelBadges = new List<OrderBrandLevelBadgeView>();
+            if (order.MemberId > 0)
+            {
+                var memberBrandLevels = await session.ListMemberBrandLevelsByMemberAsync(order.MemberId, ct);
+                if (memberBrandLevels.Count > 0)
+                {
+                    var brands = (await session.ListProductBrandsAsync(ct))
+                        .ToDictionary(x => x.Id.ToString(), x => x.Name, StringComparer.OrdinalIgnoreCase);
+                    var levels = (await session.ListMemberLevelsAsync(ct))
+                        .GroupBy(x => x.LevelCode, StringComparer.OrdinalIgnoreCase)
+                        .ToDictionary(g => g.Key, g => g.First().DisplayName, StringComparer.OrdinalIgnoreCase);
+
+                    foreach (var bl in memberBrandLevels)
+                    {
+                        var brandName = brands.TryGetValue(bl.Brand, out var bn) ? bn : bl.Brand;
+                        var levelName = levels.TryGetValue(bl.LevelCode, out var ln) ? ln : bl.LevelCode;
+                        brandLevelBadges.Add(new OrderBrandLevelBadgeView(brandName, levelName));
+                    }
+                }
+            }
+
+            var balanceAmount = PosMath.RoundHalfUp(pays
+                .Where(x => string.Equals(x.PayMethodCode, PaymentMethod.Balance, StringComparison.OrdinalIgnoreCase))
+                .Sum(x => x.NetAmount));
+            var scanAmount = PosMath.RoundHalfUp(pays
+                .Where(x => string.Equals(x.PayMethodCode, PaymentMethod.Aggregate, StringComparison.OrdinalIgnoreCase))
+                .Sum(x => x.NetAmount));
+            var cashAmount = PosMath.RoundHalfUp(pays
+                .Where(x => string.Equals(x.PayMethodCode, PaymentMethod.Cash, StringComparison.OrdinalIgnoreCase))
+                .Sum(x => x.NetAmount));
+
+            var scanTagLabels = pays
+                .Where(x => string.Equals(x.PayMethodCode, PaymentMethod.Aggregate, StringComparison.OrdinalIgnoreCase) && x.NetAmount > 0m)
+                .Select(x => ResolvePayTagLabel(x.PayTag, payTagMap, fallbackEmpty: "其他扫码"))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
             var refundAmount = PosMath.RoundHalfUp(Math.Max(0m, order.PayAmount - order.FinalSalesAmount));
+            var displayTotalAmount = order.TotalAmount > 0m ? order.TotalAmount : order.RetailAmount;
+
             return new OrderDetailView(
                 new OrderHeaderView(
-                    order.Id, order.OrderNo, order.MemberName, order.Status, order.FinalSalesAmount,
+                    order.Id, order.OrderNo, member?.Name ?? order.MemberName, order.Status, order.FinalSalesAmount,
                     order.PayAmount, order.PaymentTime, order.RefundReason, order.CostAmount,
-                    order.CreateBy, order.TotalAmount, order.ActualCouponDeduct, order.WaivedCouponAmount,
-                    order.UseVoucherAmount, order.ManualDiscountAmount, refundAmount, member?.Phone, order.MemberId),
+                    order.CreateBy, displayTotalAmount, order.ActualCouponDeduct, order.WaivedCouponAmount,
+                    order.UseVoucherAmount, order.ManualDiscountAmount, refundAmount, member?.Phone, order.MemberId,
+                    order.Remark, balanceAmount, scanAmount, cashAmount),
                 lines.Select(x => new OrderDetailLineView(
-                    x.Id, x.GoodsName, x.GoodsBarcode, x.GoodsPrice, x.Quantity, x.ReturnQuantity, x.Coupon)).ToList(),
+                    x.Id, x.GoodsName, x.GoodsBarcode, x.GoodsPrice, x.Quantity, x.ReturnQuantity, x.Coupon,
+                    x.SalePrice, x.PurchasePrice)).ToList(),
                 pays.Select(x => new PaymentView(
-                    x.PayMethodCode, x.PayMethodName, x.PayTag, x.OriginalAmount, x.NetAmount, x.ChangeAllocated)).ToList());
+                    x.PayMethodCode, x.PayMethodName, x.PayTag, x.OriginalAmount, x.NetAmount, x.ChangeAllocated,
+                    ResolvePayTagLabel(x.PayTag, payTagMap, fallbackEmpty: "—"))).ToList(),
+                brandLevelBadges,
+                scanTagLabels,
+                logs.Select(x => new OrderAuditLogView(
+                    x.Id, x.Description, FormatOrderLogDescription(x.Description, payTagMap), x.CreateBy, x.CreateTime)).ToList());
         }, ct);
+    }
+
+    private static string ResolvePayTagLabel(string? tagCode, IReadOnlyDictionary<string, string> payTagMap, string fallbackEmpty)
+    {
+        if (string.IsNullOrWhiteSpace(tagCode))
+        {
+            return fallbackEmpty;
+        }
+
+        var trimmed = tagCode.Trim();
+        return payTagMap.TryGetValue(trimmed, out var label) ? label : trimmed;
+    }
+
+    private static string FormatOrderLogDescription(string? description, IReadOnlyDictionary<string, string> payTagMap)
+    {
+        if (string.IsNullOrWhiteSpace(description))
+        {
+            return "—";
+        }
+
+        var trimmed = description.Trim();
+        if (!trimmed.StartsWith('{') || !trimmed.EndsWith('}'))
+        {
+            return trimmed;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(trimmed);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return trimmed;
+            }
+
+            var sb = new StringBuilder();
+            if (root.TryGetProperty("action", out var actionProp) &&
+                string.Equals(actionProp.GetString(), "SETTLE_SUCCESS", StringComparison.OrdinalIgnoreCase))
+            {
+                sb.AppendLine("收银结算成功");
+            }
+
+            if (root.TryGetProperty("payMethods", out var payMethodsProp) && payMethodsProp.ValueKind == JsonValueKind.String)
+            {
+                var rawMethods = payMethodsProp.GetString();
+                if (!string.IsNullOrWhiteSpace(rawMethods))
+                {
+                    var translated = string.Join(" + ", rawMethods.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                        .Select(m =>
+                        {
+                            if (string.Equals(m, "CASH", StringComparison.OrdinalIgnoreCase)) return "现金";
+                            if (string.Equals(m, "BALANCE", StringComparison.OrdinalIgnoreCase)) return "会员余额";
+                            if (m.StartsWith("AGGREGATE:", StringComparison.OrdinalIgnoreCase))
+                            {
+                                var tag = m["AGGREGATE:".Length..];
+                                return $"扫码({ResolvePayTagLabel(tag, payTagMap, "其他扫码")})";
+                            }
+                            if (string.Equals(m, "AGGREGATE", StringComparison.OrdinalIgnoreCase)) return "聚合扫码";
+                            return m;
+                        }));
+                    sb.AppendLine($"[支付组合]：{translated}");
+                }
+            }
+
+            if (root.TryGetProperty("totalPaid", out var totalPaidProp))
+            {
+                sb.AppendLine($"[应付金额]：¥{totalPaidProp}");
+            }
+
+            if (root.TryGetProperty("finalPay", out var finalPayProp))
+            {
+                sb.AppendLine($"[实付金额]：¥{finalPayProp}");
+            }
+
+            if (root.TryGetProperty("change", out var changeProp))
+            {
+                sb.AppendLine($"[找零金额]：¥{changeProp}");
+            }
+
+            var formatted = sb.ToString().TrimEnd();
+            return string.IsNullOrWhiteSpace(formatted) ? trimmed : formatted;
+        }
+        catch
+        {
+            return trimmed;
+        }
     }
 
     /// <summary>

@@ -105,8 +105,8 @@ public partial class AdminWorkbenchWindow : Window
 
         var admin = _session.AdminUser;
         AdminUserBadgeText.Text = admin is null
-            ? "管理员：未认证"
-            : $"管理员：{admin.DisplayName}（{admin.Username}）";
+            ? "未认证"
+            : $"{admin.DisplayName}（{admin.Username}）";
 
         _menuTree = AdminMenuTreeBuilder.Build(_session);
         NavTree.ItemsSource = _menuTree;
@@ -121,7 +121,7 @@ public partial class AdminWorkbenchWindow : Window
     private async void OnWorkbenchLoaded(object sender, RoutedEventArgs e)
     {
         await ReloadMenuTreeAsync(preserveSelection: false);
-        var defaultNode = AdminMenuTreeBuilder.FindByKey(_menuTree, AdminMenuTreeBuilder.KeyMemberProfile)
+        var defaultNode = AdminMenuTreeBuilder.FindByKey(_menuTree, AdminMenuTreeBuilder.KeyDashboard)
                           ?? FindFirstLeaf(_menuTree);
         if (defaultNode is not null)
         {
@@ -415,6 +415,16 @@ public partial class AdminWorkbenchWindow : Window
         SidebarColumn.Width = new GridLength(_isSidebarCollapsed ? 54 : 220);
         BrandTextPanel.Visibility = _isSidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
         SidebarFooter.Visibility = _isSidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void OnAdminAccountButtonClick(object sender, RoutedEventArgs e)
+    {
+        if (AdminAccountButton.ContextMenu is not null)
+        {
+            AdminAccountButton.ContextMenu.PlacementTarget = AdminAccountButton;
+            AdminAccountButton.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+            AdminAccountButton.ContextMenu.IsOpen = true;
+        }
     }
 
     private void OnChangeAdminPasswordClick(object sender, RoutedEventArgs e)
