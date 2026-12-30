@@ -1,0 +1,101 @@
+<UserControl x:Class="NexPOS.Desktop.Admin.Pages.OperatingLedgerPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:NexPOS.Desktop.Controls">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- 顶部筛选与操作栏 -->
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="BtnMonth" Content="本月" Style="{StaticResource SoftPrimaryButton}" Height="32" Padding="9,0" Margin="0,0,5,0" Click="OnMonthClick" />
+                    <Button x:Name="BtnPrevMonth" Content="上月" Style="{StaticResource OutlineButton}" Height="32" Padding="9,0" Margin="0,0,5,0" Click="OnPrevMonthClick" />
+                    <Button x:Name="BtnYear" Content="本年" Style="{StaticResource OutlineButton}" Height="32" Padding="9,0" Margin="0,0,8,0" Click="OnYearClick" />
+                    <DatePicker x:Name="StartDatePicker" Style="{StaticResource AppDatePicker}" Width="120" Margin="0,0,5,0" />
+                    <TextBlock Text="至" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,5,0" />
+                    <DatePicker x:Name="EndDatePicker" Style="{StaticResource AppDatePicker}" Width="120" Margin="0,0,8,0" />
+                    <ComboBox x:Name="DirectionFilterCombo" Style="{StaticResource AppComboBox}" Width="105" Margin="0,0,8,0" SelectionChanged="OnFilterChanged">
+                        <ComboBoxItem Content="全部收支" Tag="" IsSelected="True" />
+                        <ComboBoxItem Content="经营收入" Tag="INCOME" />
+                        <ComboBoxItem Content="经营费用" Tag="EXPENSE" />
+                    </ComboBox>
+                    <Button Content="查询" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Click="OnRefreshClick" />
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="复制上月固定费用" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,6,0" ToolTip="一键复制上月房租、工资、水电等固定费用到当前月份" Click="OnCopyPrevFixedClick" />
+                    <Button Content="管理分类" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="OnManageCategoriesClick" />
+                    <Button Content="导出 Excel" Style="{StaticResource SoftSuccessButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="OnExportClick" />
+                    <Button Content="+ 新增收支" Style="{StaticResource PrimaryButton}" Height="32" Padding="12,0" Margin="0,0,8,0" Click="OnAddClick" />
+                    <controls:FormulaHelpButton VerticalAlignment="Center"
+                                                Title="经营收支登记范围"
+                                                HelpText="• 仅登记房租物业、人工工资、水电通信、物流、手续费、补贴等非销售类经营收支&#x0a;• 商品采购、会员充值、店主注资等资金往来不得计入本表&#x0a;• 已计入商品采购成本的运费，切勿重复登记为经营费用" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- 三大汇总 KPI 卡 -->
+        <UniformGrid Grid.Row="1" Columns="3" Margin="0,0,0,10">
+            <Border Style="{StaticResource SurfaceCard}" Padding="14,10" Margin="0,0,8,0">
+                <StackPanel>
+                    <TextBlock Text="其他经营收入" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="KpiIncomeText" Text="¥0.00" FontSize="20" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource SurfaceCard}" Padding="14,10" Margin="0,0,8,0">
+                <StackPanel>
+                    <TextBlock Text="经营费用" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="KpiExpenseText" Text="¥0.00" FontSize="20" FontWeight="Bold" Foreground="{StaticResource DangerBrush}" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource SurfaceCard}" Padding="14,10">
+                <StackPanel>
+                    <TextBlock Text="其他经营收支净额" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="KpiNetText" Text="¥0.00" FontSize="20" FontWeight="Bold" Foreground="{StaticResource BrandPrimaryBrush}" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+
+        <!-- 经营收支流水列表 -->
+        <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6">
+            <Grid>
+                <DataGrid x:Name="EntriesGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="业务日期" Binding="{Binding DateText}" Width="105" />
+                        <DataGridTextColumn Header="类型" Binding="{Binding DirectionLabel}" Width="78" />
+                        <DataGridTextColumn Header="收支分类" Binding="{Binding CategoryName}" Width="105" />
+                        <DataGridTextColumn Header="摘要" Binding="{Binding Summary}" Width="*" MinWidth="150" />
+                        <DataGridTemplateColumn Header="金额" Width="110">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding AmountText}" Foreground="{Binding AmountBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="支付方式" Binding="{Binding PayMethod}" Width="88" />
+                        <DataGridTextColumn Header="操作人" Binding="{Binding OperatorName}" Width="80" />
+                        <DataGridTextColumn Header="备注" Binding="{Binding Remark}" Width="130" />
+                        <DataGridTemplateColumn Header="操作" Width="116">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="编辑" Style="{StaticResource TableLinkButton}" Margin="0,0,10,0" Click="OnEditRowClick" />
+                                        <Button Content="删除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnDeleteRowClick" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <controls:StateOverlay x:Name="GridStateOverlay" />
+            </Grid>
+        </Border>
+
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="3" />
+    </Grid>
+</UserControl>

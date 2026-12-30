@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using NexPOS.Domain.CloudSync;
+using NexPOS.Domain.Finance;
 using NexPOS.Domain.Goods;
 using NexPOS.Domain.Inventory;
 using NexPOS.Domain.Members;
@@ -77,6 +78,10 @@ public sealed class WanxiangDbContext : DbContext
     public DbSet<CloudMemberSyncOutbox> CloudMemberSyncOutboxes => Set<CloudMemberSyncOutbox>();
     public DbSet<CloudMemberSyncBootstrap> CloudMemberSyncBootstraps => Set<CloudMemberSyncBootstrap>();
     public DbSet<CloudMemberSyncConfig> CloudMemberSyncConfigs => Set<CloudMemberSyncConfig>();
+
+    // FM-06 轻量化经营收支管理
+    public DbSet<OperatingCategory> OperatingCategories => Set<OperatingCategory>();
+    public DbSet<OperatingEntry> OperatingEntries => Set<OperatingEntry>();
 
     public WanxiangDbContext(DbContextOptions<WanxiangDbContext> options)
         : base(options)
@@ -1234,6 +1239,45 @@ public sealed class WanxiangDbContext : DbContext
             entity.Property(x => x.SearchHmacSecretBase64).HasColumnName("search_hmac_secret_base64").HasMaxLength(512);
             entity.Property(x => x.InitialBackfillBatchSize).HasColumnName("initial_backfill_batch_size").HasDefaultValue(CloudMemberSyncConfig.DefaultBackfillBatchSize).IsRequired();
             entity.Property(x => x.UpdateTime).HasColumnName("update_time").HasColumnType("TEXT").IsRequired();
+        });
+
+        modelBuilder.Entity<OperatingCategory>(entity =>
+        {
+            entity.ToTable("operating_category");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(x => x.Name).HasColumnName("name").HasMaxLength(64).IsRequired();
+            entity.Property(x => x.Direction).HasColumnName("direction").HasMaxLength(16).IsRequired();
+            entity.Property(x => x.IsSystem).HasColumnName("is_system").HasDefaultValue(false).IsRequired();
+            entity.Property(x => x.IsFixedMonthly).HasColumnName("is_fixed_monthly").HasDefaultValue(false).IsRequired();
+            entity.Property(x => x.Sort).HasColumnName("sort").HasDefaultValue(0).IsRequired();
+            entity.Property(x => x.Enabled).HasColumnName("enabled").HasDefaultValue(true).IsRequired();
+            entity.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc").HasColumnType("TEXT").IsRequired();
+            entity.Property(x => x.UpdatedAtUtc).HasColumnName("updated_at_utc").HasColumnType("TEXT").IsRequired();
+            entity.HasIndex(x => new { x.Direction, x.Name }).IsUnique().HasDatabaseName("uk_operating_category_dir_name");
+        });
+
+        modelBuilder.Entity<OperatingEntry>(entity =>
+        {
+            entity.ToTable("operating_entry", table =>
+            {
+                table.HasCheckConstraint("ck_operating_entry_amount_pos", "amount > 0");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(x => x.BusinessDate).HasColumnName("business_date").HasColumnType("TEXT").IsRequired();
+            entity.Property(x => x.Direction).HasColumnName("direction").HasMaxLength(16).IsRequired();
+            entity.Property(x => x.CategoryId).HasColumnName("category_id").IsRequired();
+            entity.Property(x => x.CategoryName).HasColumnName("category_name").HasMaxLength(64).IsRequired();
+            entity.Property(x => x.Amount).HasColumnName("amount").HasColumnType("INTEGER").HasConversion(moneyConverter).IsRequired();
+            entity.Property(x => x.PayMethod).HasColumnName("pay_method").HasMaxLength(32).IsRequired();
+            entity.Property(x => x.Summary).HasColumnName("summary").HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Remark).HasColumnName("remark").HasMaxLength(500);
+            entity.Property(x => x.OperatorName).HasColumnName("operator_name").HasMaxLength(64).IsRequired();
+            entity.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc").HasColumnType("TEXT").IsRequired();
+            entity.Property(x => x.UpdatedAtUtc).HasColumnName("updated_at_utc").HasColumnType("TEXT").IsRequired();
+            entity.HasIndex(x => new { x.BusinessDate, x.Direction }).HasDatabaseName("idx_operating_entry_date_dir");
+            entity.HasIndex(x => x.CategoryId).HasDatabaseName("idx_operating_entry_category");
         });
     }
 }

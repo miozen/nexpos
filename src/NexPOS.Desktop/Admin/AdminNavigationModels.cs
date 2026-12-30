@@ -200,6 +200,9 @@ public static class AdminMenuTreeBuilder
     public const string KeyGrossMarginAudit = "fin-audit";
     public const string KeyPayChannelAnalysis = "fin-channel";
     public const string KeyRiskRadar = "fin-risk";
+    public const string KeyOperatingLedger = "fin-operating-ledger";
+    public const string KeyOperatingProfit = "fin-operating-profit";
+    public const string KeyFinanceAudit = "fin-finance-audit";
     public const string KeyStockInbound = "inv-inbound";
     public const string KeyStockCheck = "inv-check";
     public const string KeyStockOutbound = "inv-outbound";
@@ -283,6 +286,11 @@ public static class AdminMenuTreeBuilder
             {
                 return null;
             }
+        }
+        else if (string.Equals(source.Key, KeyPosReturn, StringComparison.Ordinal))
+        {
+            // 返回收银台默认隐藏（保留在权限管理中，管理员设为显示后即可出现在导航树）
+            return null;
         }
 
         var displayTitle = ov is not null && !string.IsNullOrWhiteSpace(ov.PermissionName)
@@ -380,11 +388,11 @@ public static class AdminMenuTreeBuilder
         };
         members.Children.Add(Leaf(KeyMemberProfile, "会员档案", "首页 / 会员管理 / 会员档案", "R3.3", true, memberPerms));
         members.Children.Add(Leaf(KeyMemberRank, "会员排行", "首页 / 会员管理 / 会员排行", "R3.3", true, memberPerms));
-        members.Children.Add(Leaf(KeyMemberLog, "资金流水", "首页 / 会员管理 / 资金流水", "R3.3", true, memberPerms));
+        members.Children.Add(Leaf(KeyMemberLog, "会员流水", "首页 / 会员管理 / 会员流水", "R3.3", true, memberPerms));
         members.Children.Add(Leaf(KeyMemberStatus, "会员状态", "首页 / 会员管理 / 会员状态", "R3.3", true, memberPerms));
         members.Children.Add(Leaf(KeyMemberBenefits, "会员权益", "首页 / 会员管理 / 会员权益", "R3.6", true, memberPerms));
-        members.Children.Add(Leaf(KeyBenefitTiers, "权益档位管理", "首页 / 会员管理 / 权益档位管理", "R3.6", true, memberPerms));
-        members.Children.Add(Leaf(KeyAmountPackages, "金额权益包管理", "首页 / 会员管理 / 金额权益包管理", "R3.6", true, memberPerms));
+        members.Children.Add(Leaf(KeyBenefitTiers, "权益档位", "首页 / 会员管理 / 权益档位", "R3.6", true, memberPerms));
+        members.Children.Add(Leaf(KeyAmountPackages, "金额权益", "首页 / 会员管理 / 金额权益", "R3.6", true, memberPerms));
 
         var goods = new AdminMenuNode
         {
@@ -393,8 +401,8 @@ public static class AdminMenuTreeBuilder
             IconGlyph = "📦",
             BreadcrumbPath = "首页 / 商品管理"
         };
-        goods.Children.Add(Leaf(KeyGoodsList, "商品", "首页 / 商品管理 / 商品", "R3.2", true, goodsPerms));
-        goods.Children.Add(Leaf(KeyGoodsBrand, "品牌", "首页 / 商品管理 / 品牌", "R3.2", true, goodsPerms));
+        goods.Children.Add(Leaf(KeyGoodsList, "商品档案", "首页 / 商品管理 / 商品档案", "R3.2", true, goodsPerms));
+        goods.Children.Add(Leaf(KeyGoodsBrand, "品牌管理", "首页 / 商品管理 / 品牌管理", "R3.2", true, goodsPerms));
         goods.Children.Add(Leaf(KeyGoodsCombo, "套餐管理", "首页 / 商品管理 / 套餐管理", "R3.2", true, goodsPerms));
 
         var marketing = new AdminMenuNode
@@ -406,20 +414,19 @@ public static class AdminMenuTreeBuilder
         };
         marketing.Children.Add(Leaf(KeySalesOrders, "销售单据", "首页 / 营销管理 / 销售单据", "R3.5", true, orderPerms));
         marketing.Children.Add(Leaf(KeySalesOverview, "销售大盘", "首页 / 营销管理 / 销售大盘", "R3.8", true, orderPerms));
-        marketing.Children.Add(Leaf(KeyPerformanceReport, "经营业绩汇总报表", "首页 / 营销管理 / 经营业绩汇总报表", "R3.8", true, orderPerms));
-        marketing.Children.Add(Leaf(KeyMarketingBoard, "营销作战看板", "首页 / 营销管理 / 营销作战看板", "R3.7", true, orderPerms));
-        marketing.Children.Add(Leaf(KeyCouponRules, "满减券规则", "首页 / 营销管理 / 满减券规则", "R3.7", true, orderPerms));
+        marketing.Children.Add(Leaf(KeyMarketingBoard, "营销看板", "首页 / 营销管理 / 营销看板", "R3.7", true, orderPerms));
+        marketing.Children.Add(Leaf(KeyCouponRules, "满减规则", "首页 / 营销管理 / 满减规则", "R3.7", true, orderPerms));
 
         var decision = new AdminMenuNode
         {
-            Key = "grp-decision",
+            Key = "grp-dec",
             Title = "决策看板",
             IconGlyph = "📊",
             BreadcrumbPath = "首页 / 决策看板"
         };
-        decision.Children.Add(Leaf(KeyTrafficAnalysis, "客流时段分析", "首页 / 决策看板 / 客流时段分析", "R3.8", true, orderPerms));
-        decision.Children.Add(Leaf(KeyTideAnalysis, "潮汐趋势分析", "首页 / 决策看板 / 潮汐趋势分析", "R3.8", true, orderPerms));
-        decision.Children.Add(Leaf(KeyTurnoverWarning, "周转预警中心", "首页 / 决策看板 / 周转预警中心", "R3.4", true, goodsPerms));
+        decision.Children.Add(Leaf(KeyTrafficAnalysis, "客流分析", "首页 / 决策看板 / 客流分析", "R3.8", true, orderPerms));
+        decision.Children.Add(Leaf(KeyTideAnalysis, "潮汐趋势", "首页 / 决策看板 / 潮汐趋势", "R3.8", true, orderPerms));
+        decision.Children.Add(Leaf(KeyTurnoverWarning, "周转预警", "首页 / 决策看板 / 周转预警", "R3.4", true, goodsPerms));
 
         var finance = new AdminMenuNode
         {
@@ -428,12 +435,14 @@ public static class AdminMenuTreeBuilder
             IconGlyph = "💰",
             BreadcrumbPath = "首页 / 财务管理"
         };
-        finance.Children.Add(Leaf(KeyFinanceToday, "今日财务大屏", "首页 / 财务管理 / 今日财务大屏", "R3.8", true, orderPerms));
-        finance.Children.Add(Leaf(KeyShiftHandover, "交接班对账单", "首页 / 财务管理 / 交接班对账单", "R3.8", true, orderPerms));
-        finance.Children.Add(Leaf(KeyProfitBoard, "商品毛利排行", "首页 / 财务管理 / 商品毛利排行", "R3.8", true, orderPerms));
-        finance.Children.Add(Leaf(KeyGrossMarginAudit, "毛利快照审计", "首页 / 财务管理 / 毛利快照审计", "R3.8", true, orderPerms));
-        finance.Children.Add(Leaf(KeyPayChannelAnalysis, "支付渠道占比分析", "首页 / 财务管理 / 支付渠道占比分析", "R3.8", true, orderPerms));
-        finance.Children.Add(Leaf(KeyRiskRadar, "收银风控雷达", "首页 / 财务管理 / 收银风控雷达", "R3.8", true, orderPerms));
+        finance.Children.Add(Leaf(KeyFinanceToday, "财务总览", "首页 / 财务管理 / 财务总览", "FM-03", true, orderPerms));
+        finance.Children.Add(Leaf(KeyShiftHandover, "交班对账", "首页 / 财务管理 / 交班对账", "FM-03", true, orderPerms));
+        finance.Children.Add(Leaf(KeyPayChannelAnalysis, "资金流水", "首页 / 财务管理 / 资金流水", "FM-03", true, orderPerms));
+        finance.Children.Add(Leaf(KeyPerformanceReport, "销售利润", "首页 / 财务管理 / 销售利润", "FM-04", true, orderPerms));
+        finance.Children.Add(Leaf(KeyProfitBoard, "商品利润", "首页 / 财务管理 / 商品利润", "FM-05", true, orderPerms));
+        finance.Children.Add(Leaf(KeyOperatingLedger, "经营收支", "首页 / 财务管理 / 经营收支", "FM-06", true, orderPerms));
+        finance.Children.Add(Leaf(KeyOperatingProfit, "经营利润", "首页 / 财务管理 / 经营利润", "FM-07", true, orderPerms));
+        finance.Children.Add(Leaf(KeyFinanceAudit, "财务审计", "首页 / 财务管理 / 财务审计", "FM-08", true, orderPerms));
 
         var inventory = new AdminMenuNode
         {
@@ -446,7 +455,7 @@ public static class AdminMenuTreeBuilder
         inventory.Children.Add(Leaf(KeyStockCheck, "库存盘点", "首页 / 库存管理 / 库存盘点", "R3.4", true, goodsPerms));
         inventory.Children.Add(Leaf(KeyStockOutbound, "报损出库", "首页 / 库存管理 / 报损出库", "R3.4", true, goodsPerms));
         inventory.Children.Add(Leaf(KeyStockLog, "库存流水", "首页 / 库存管理 / 库存流水", "R3.4", true, goodsPerms));
-        inventory.Children.Add(Leaf(KeyStockAnalysis, "进销存分析报表", "首页 / 库存管理 / 进销存分析报表", "R3.4", true, goodsPerms));
+        inventory.Children.Add(Leaf(KeyStockAnalysis, "进销报表", "首页 / 库存管理 / 进销报表", "R3.4", true, goodsPerms));
 
         var system = new AdminMenuNode
         {
@@ -459,11 +468,11 @@ public static class AdminMenuTreeBuilder
         system.Children.Add(Leaf(KeySysRoles, "角色管理", "首页 / 系统管理 / 角色管理", "R3.1", true, rolePerms));
         system.Children.Add(Leaf(KeySysPermissions, "权限管理", "首页 / 系统管理 / 权限管理", "R3.9", true, rolePerms));
         system.Children.Add(Leaf(KeySysDict, "字典管理", "首页 / 系统管理 / 字典管理", "R3.9", true, storePerms));
-        system.Children.Add(Leaf(KeySysCustomerDisplay, "客显副屏配置", "首页 / 系统管理 / 客显副屏配置", "R3.9", true, storePerms));
-        system.Children.Add(Leaf(KeySysPrintConfig, "小票打印配置", "首页 / 系统管理 / 小票打印配置", "R3.9", true, storePerms));
-        system.Children.Add(Leaf(KeySysStrategy, "经营策略与门店", "首页 / 系统管理 / 经营策略与门店", "R3.9", true, storePerms));
-        system.Children.Add(Leaf(KeySysBackup, "数据备份与恢复", "首页 / 系统管理 / 数据备份与恢复", "R3.9", true, backupPerms));
-        system.Children.Add(Leaf(KeySysCloudSync, "NexPos云同步", "首页 / 系统管理 / NexPos云同步", "R3.10", true, storePerms));
+        system.Children.Add(Leaf(KeySysCustomerDisplay, "客显配置", "首页 / 系统管理 / 客显配置", "R3.9", true, storePerms));
+        system.Children.Add(Leaf(KeySysPrintConfig, "打印配置", "首页 / 系统管理 / 打印配置", "R3.9", true, storePerms));
+        system.Children.Add(Leaf(KeySysStrategy, "门店策略", "首页 / 系统管理 / 门店策略", "R3.9", true, storePerms));
+        system.Children.Add(Leaf(KeySysBackup, "备份恢复", "首页 / 系统管理 / 备份恢复", "R3.9", true, backupPerms));
+        system.Children.Add(Leaf(KeySysCloudSync, "云端同步", "首页 / 系统管理 / 云端同步", "R3.10", true, storePerms));
 
         return
         [
@@ -474,6 +483,15 @@ public static class AdminMenuTreeBuilder
                 IconGlyph = "🏠",
                 BreadcrumbPath = "首页 / 仪表盘",
                 PlannedStage = "R3.8",
+                IsImplemented = true
+            },
+            new AdminMenuNode
+            {
+                Key = KeyPosReturn,
+                Title = "返回收银台",
+                IconGlyph = "↩",
+                BreadcrumbPath = "返回收银台",
+                PlannedStage = "R3.5",
                 IsImplemented = true
             },
             members,

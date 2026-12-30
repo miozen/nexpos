@@ -1,4 +1,5 @@
 using NexPOS.Domain.CloudSync;
+using NexPOS.Domain.Finance;
 using NexPOS.Domain.Goods;
 using NexPOS.Domain.Inventory;
 using NexPOS.Domain.Members;
@@ -262,6 +263,16 @@ public interface IPersistenceSession : IAsyncDisposable
     Task<DateTime?> FindLastCloudSyncSentAtAsync(CancellationToken ct = default);
     Task<List<MemberProfile>> ListMembersForCloudSyncChunkAsync(long cursorMemberId, bool includeDeleted, int limit, CancellationToken ct = default);
     Task MarkCloudSyncOutboxAsync(long memberId, string operation, DateTime utcNow, CancellationToken ct = default);
+
+    // FM-06 轻量化经营收支管理
+    Task<List<OperatingCategory>> ListOperatingCategoriesAsync(CancellationToken ct = default);
+    Task<OperatingCategory?> FindOperatingCategoryByIdAsync(long id, CancellationToken ct = default);
+    Task AddOperatingCategoryAsync(OperatingCategory category, CancellationToken ct = default);
+    Task RemoveOperatingCategoryAsync(OperatingCategory category, CancellationToken ct = default);
+    Task<List<OperatingEntry>> ListOperatingEntriesAsync(DateTime? startDate = null, DateTime? endDate = null, string? direction = null, long? categoryId = null, CancellationToken ct = default);
+    Task<OperatingEntry?> FindOperatingEntryByIdAsync(long id, CancellationToken ct = default);
+    Task AddOperatingEntryAsync(OperatingEntry entry, CancellationToken ct = default);
+    Task RemoveOperatingEntryAsync(OperatingEntry entry, CancellationToken ct = default);
 }
 
 /// <summary>

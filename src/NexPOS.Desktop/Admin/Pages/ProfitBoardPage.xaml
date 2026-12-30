@@ -5,70 +5,178 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <!-- 顶部日期与操作栏 -->
         <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
             <DockPanel LastChildFill="False">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="Btn7Days" Content="近7天" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="On7DaysClick" />
-                    <Button x:Name="Btn30Days" Content="近30天" Style="{StaticResource SoftPrimaryButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="On30DaysClick" />
-                    <Button x:Name="Btn90Days" Content="近90天" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,6,0" Click="On90DaysClick" />
-                    <Button x:Name="BtnAll" Content="全部" Style="{StaticResource OutlineButton}" Height="32" Padding="10,0" Margin="0,0,12,0" Click="OnAllClick" />
-                    <DatePicker x:Name="StartDatePicker" Style="{StaticResource AppDatePicker}" Width="130" Margin="0,0,6,0" />
-                    <TextBlock Text="至" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0" />
-                    <DatePicker x:Name="EndDatePicker" Style="{StaticResource AppDatePicker}" Width="130" Margin="0,0,8,0" />
-                    <Button Content="刷新排行" Style="{StaticResource PrimaryButton}" Click="OnRefreshClick" />
+                    <Button x:Name="Btn7Days" Content="近7天" Style="{StaticResource OutlineButton}" Height="32" Padding="9,0" Margin="0,0,5,0" Click="On7DaysClick" />
+                    <Button x:Name="Btn30Days" Content="近30天" Style="{StaticResource SoftPrimaryButton}" Height="32" Padding="9,0" Margin="0,0,5,0" Click="On30DaysClick" />
+                    <Button x:Name="Btn90Days" Content="近90天" Style="{StaticResource OutlineButton}" Height="32" Padding="9,0" Margin="0,0,5,0" Click="On90DaysClick" />
+                    <Button x:Name="BtnAll" Content="全部" Style="{StaticResource OutlineButton}" Height="32" Padding="9,0" Margin="0,0,10,0" Click="OnAllClick" />
+                    <DatePicker x:Name="StartDatePicker" Style="{StaticResource AppDatePicker}" Width="125" Margin="0,0,5,0" />
+                    <TextBlock Text="至" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,5,0" />
+                    <DatePicker x:Name="EndDatePicker" Style="{StaticResource AppDatePicker}" Width="125" Margin="0,0,8,0" />
+                    <Button Content="核算利润" Style="{StaticResource PrimaryButton}" Click="OnRefreshClick" />
                 </StackPanel>
-                <TextBlock DockPanel.Dock="Right" Text="按单品净毛利额降序排列（Top 50）" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="导出 Excel" Style="{StaticResource SoftSuccessButton}" Height="32" Margin="0,0,8,0" Click="OnExportClick" />
+                    <controls:FormulaHelpButton VerticalAlignment="Center"
+                                                Title="商品利润口径说明"
+                                                HelpText="• 商品净收入按实际成交单价扣除单品券，并按比例分摊整单满减与手工优惠&#x0a;• 全部商品净收入之和 === 订单销售净收入之和，商品毛利之和 === 订单销售毛利&#x0a;• 利润贡献占比 = 该商品(或分类/品牌)毛利 / 区间总毛利 × 100%" />
+                </StackPanel>
             </DockPanel>
         </Border>
 
-        <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="4*" />
-                <ColumnDefinition Width="7*" />
-            </Grid.ColumnDefinitions>
+        <!-- 摘要与缺失成本提醒 -->
+        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Padding="14,8" Margin="0,0,0,10">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="SummaryText" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                </StackPanel>
+                <TextBlock x:Name="WarningSummaryText" DockPanel.Dock="Right" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
 
-            <Border Grid.Column="0" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,10,0">
-                <DockPanel>
-                    <TextBlock x:Name="BarsHeaderText" DockPanel.Dock="Top" Text="毛利贡献 Top 50 可视化排行" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,10" />
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ItemsControl x:Name="TopBarsList">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Margin="0,0,0,8">
-                                        <DockPanel Margin="0,0,0,3" LastChildFill="False">
-                                            <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" MaxWidth="180" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding ProfitText}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" />
-                                        </DockPanel>
-                                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent, Mode=OneWay}" Height="8"
-                                                     BorderThickness="0" Background="{StaticResource AdminBackgroundBrush}" Foreground="{StaticResource BrandPrimaryBrush}" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </DockPanel>
-            </Border>
+        <!-- 三页签：商品利润明细 / 分类与品牌利润汇总 / 利润贡献排行（Top 50） -->
+        <TabControl Grid.Row="2" Background="Transparent" BorderThickness="0" Padding="0"
+                    ItemContainerStyle="{StaticResource NebulaTabItem}">
+            <!-- Tab 1: 全部商品利润明细 -->
+            <TabItem Header="商品利润明细">
+                <Grid Margin="0,10,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
 
-            <Border Grid.Column="1" Style="{StaticResource SurfaceCard}" Padding="14,12">
-                <DockPanel>
-                    <TextBlock x:Name="TableHeaderText" DockPanel.Dock="Top" Text="商品毛利贡献明细表（Top 50）" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                    <DataGrid x:Name="RankingGrid" Style="{StaticResource AppDataGrid}" BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="排名" Binding="{Binding Rank}" Width="55" />
-                            <DataGridTextColumn Header="商品名称" Binding="{Binding GoodsName}" Width="*" MinWidth="150" />
-                            <DataGridTextColumn Header="净售件数" Binding="{Binding TotalQuantity, StringFormat=0.##}" Width="80" />
-                            <DataGridTextColumn Header="销售额" Binding="{Binding TotalSales, StringFormat=¥{0:N2}}" Width="100" />
-                            <DataGridTextColumn Header="毛利润" Binding="{Binding TotalProfit, StringFormat=¥{0:N2}}" Width="100" />
-                            <DataGridTextColumn Header="毛利率" Binding="{Binding ProfitMarginPercent, StringFormat={}{0:0.#}%}" Width="80" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </DockPanel>
-            </Border>
-        </Grid>
+                    <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="10,8" Margin="0,0,0,8">
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <controls:UnifiedSearchBox x:Name="KeywordBox" Width="210" Margin="0,0,8,0" Placeholder="搜索商品名称 / 条码..." />
+                            <ComboBox x:Name="CategoryFilterCombo" Style="{StaticResource AppComboBox}" Width="125" Margin="0,0,8,0" DisplayMemberPath="Name" SelectionChanged="OnDetailFilterChanged" />
+                            <ComboBox x:Name="BrandFilterCombo" Style="{StaticResource AppComboBox}" Width="125" Margin="0,0,8,0" DisplayMemberPath="Name" SelectionChanged="OnDetailFilterChanged" />
+                            <ComboBox x:Name="ProfitFilterCombo" Style="{StaticResource AppComboBox}" Width="130" Margin="0,0,8,0" SelectionChanged="OnDetailFilterChanged">
+                                <ComboBoxItem Content="全部商品状态" Tag="ALL" IsSelected="True" />
+                                <ComboBoxItem Content="仅看负毛利商品" Tag="NEGATIVE" />
+                                <ComboBoxItem Content="仅看低毛利(&lt;15%)" Tag="LOW_MARGIN" />
+                                <ComboBoxItem Content="仅看缺失成本" Tag="MISSING_COST" />
+                            </ComboBox>
+                            <ComboBox x:Name="SortCombo" Style="{StaticResource AppComboBox}" Width="130" Margin="0,0,8,0" SelectionChanged="OnDetailFilterChanged">
+                                <ComboBoxItem Content="按毛利润降序" Tag="PROFIT_DESC" IsSelected="True" />
+                                <ComboBoxItem Content="按毛利润升序" Tag="PROFIT_ASC" />
+                                <ComboBoxItem Content="按毛利率降序" Tag="MARGIN_DESC" />
+                                <ComboBoxItem Content="按毛利率升序" Tag="MARGIN_ASC" />
+                                <ComboBoxItem Content="按净收入降序" Tag="SALES_DESC" />
+                            </ComboBox>
+                            <Button Content="筛选" Style="{StaticResource OutlineButton}" Height="32" Padding="12,0" Click="OnDetailSearchClick" />
+                        </WrapPanel>
+                    </Border>
 
-        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="2" />
+                    <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6">
+                        <DataGrid x:Name="AllProductsGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="商品名称" Binding="{Binding GoodsName}" Width="*" MinWidth="150" />
+                                <DataGridTextColumn Header="分类" Binding="{Binding CategoryName}" Width="90" />
+                                <DataGridTextColumn Header="品牌" Binding="{Binding BrandName}" Width="88" />
+                                <DataGridTextColumn Header="净销量" Binding="{Binding NetQuantity, StringFormat=0.##}" Width="68" />
+                                <DataGridTextColumn Header="净收入" Binding="{Binding NetSales, StringFormat=¥{0:N2}}" Width="92" />
+                                <DataGridTextColumn Header="销售成本" Binding="{Binding Cost, StringFormat=¥{0:N2}}" Width="90" />
+                                <DataGridTextColumn Header="毛利润" Binding="{Binding Profit, StringFormat=¥{0:N2}}" Width="92" />
+                                <DataGridTextColumn Header="毛利率" Binding="{Binding MarginPercent, StringFormat={}{0:0.##}%}" Width="76" />
+                                <DataGridTextColumn Header="利润占比" Binding="{Binding ContributionPercent, StringFormat={}{0:0.##}%}" Width="78" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+
+                    <controls:PaginationBar x:Name="Pager" Grid.Row="2" Margin="0,8,0,0" />
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 2: 分类 / 品牌利润汇总 -->
+            <TabItem Header="分类 / 品牌利润汇总">
+                <Grid Margin="0,10,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="10,8" Margin="0,0,0,8">
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="BtnGroupCategory" Content="按商品分类汇总" Style="{StaticResource SoftPrimaryButton}" Height="30" Padding="12,0" Margin="0,0,8,0" Click="OnGroupByCategoryClick" />
+                            <Button x:Name="BtnGroupBrand" Content="按商品品牌汇总" Style="{StaticResource OutlineButton}" Height="30" Padding="12,0" Click="OnGroupByBrandClick" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6">
+                        <DataGrid x:Name="GroupSummaryGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="分组名称" Binding="{Binding GroupName}" Width="*" MinWidth="150" />
+                                <DataGridTextColumn Header="动销SKU数" Binding="{Binding SkuCount}" Width="88" />
+                                <DataGridTextColumn Header="净销量" Binding="{Binding NetQuantity, StringFormat=0.##}" Width="82" />
+                                <DataGridTextColumn Header="净收入" Binding="{Binding NetSales, StringFormat=¥{0:N2}}" Width="110" />
+                                <DataGridTextColumn Header="销售成本" Binding="{Binding Cost, StringFormat=¥{0:N2}}" Width="110" />
+                                <DataGridTextColumn Header="毛利润" Binding="{Binding Profit, StringFormat=¥{0:N2}}" Width="110" />
+                                <DataGridTextColumn Header="毛利率" Binding="{Binding MarginPercent, StringFormat={}{0:0.##}%}" Width="85" />
+                                <DataGridTextColumn Header="利润贡献占比" Binding="{Binding ContributionPercent, StringFormat={}{0:0.##}%}" Width="98" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 3: 利润贡献排行（Top 50） -->
+            <TabItem Header="利润贡献排行（Top 50）">
+                <Grid Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="4*" />
+                        <ColumnDefinition Width="7*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource SurfaceCard}" Padding="14,12" Margin="0,0,10,0">
+                        <DockPanel>
+                            <TextBlock x:Name="BarsHeaderText" DockPanel.Dock="Top" Text="毛利贡献 Top 50 可视化排行" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,10" />
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="TopBarsList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,0,0,8">
+                                                <DockPanel Margin="0,0,0,3" LastChildFill="False">
+                                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" MaxWidth="180" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding ProfitText}" FontSize="12" FontWeight="Bold" Foreground="{Binding ProfitBrush}" />
+                                                </DockPanel>
+                                                <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent, Mode=OneWay}" Height="8"
+                                                             BorderThickness="0" Background="{StaticResource AdminBackgroundBrush}" Foreground="{StaticResource BrandPrimaryBrush}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+
+                    <Border Grid.Column="1" Style="{StaticResource SurfaceCard}" Padding="14,12">
+                        <DockPanel>
+                            <TextBlock x:Name="TableHeaderText" DockPanel.Dock="Top" Text="商品毛利贡献明细表（Top 50）" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                            <DataGrid x:Name="RankingGrid" Style="{StaticResource AppDataGrid}" BorderThickness="1" BorderBrush="{StaticResource BorderLightBrush}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="排名" Binding="{Binding Rank}" Width="52" />
+                                    <DataGridTextColumn Header="商品名称" Binding="{Binding GoodsName}" Width="*" MinWidth="140" />
+                                    <DataGridTextColumn Header="净售件数" Binding="{Binding NetQuantity, StringFormat=0.##}" Width="74" />
+                                    <DataGridTextColumn Header="净收入" Binding="{Binding NetSales, StringFormat=¥{0:N2}}" Width="94" />
+                                    <DataGridTextColumn Header="毛利润" Binding="{Binding Profit, StringFormat=¥{0:N2}}" Width="94" />
+                                    <DataGridTextColumn Header="毛利率" Binding="{Binding MarginPercent, StringFormat={}{0:0.##}%}" Width="72" />
+                                    <DataGridTextColumn Header="贡献占比" Binding="{Binding ContributionPercent, StringFormat={}{0:0.##}%}" Width="74" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+
+        <controls:FeedbackBanner x:Name="FeedbackBar" Grid.Row="0" Grid.RowSpan="3" />
     </Grid>
 </UserControl>

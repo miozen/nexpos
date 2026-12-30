@@ -31,6 +31,7 @@ public partial class AdminWorkbenchWindow : Window
     private readonly MemberAssetBenefitService? _assetService;
     private readonly MarketingCouponService? _marketingService;
     private readonly FinanceAnalyticsService? _financeService;
+    private readonly OperatingLedgerService? _operatingLedgerService;
     private readonly SystemDictService? _dictService;
     private readonly SystemPermissionService? _permissionService;
     private readonly PosDisplayState? _displayState;
@@ -77,7 +78,8 @@ public partial class AdminWorkbenchWindow : Window
         SystemPermissionService? permissionService = null,
         PosDisplayState? displayState = null,
         PosCashierService? cashierService = null,
-        MemberCloudSyncService? cloudSyncService = null)
+        MemberCloudSyncService? cloudSyncService = null,
+        OperatingLedgerService? operatingLedgerService = null)
     {
         InitializeComponent();
         _authService = authService;
@@ -86,6 +88,7 @@ public partial class AdminWorkbenchWindow : Window
         _assetService = assetService;
         _marketingService = marketingService;
         _financeService = financeService;
+        _operatingLedgerService = operatingLedgerService;
         _dictService = dictService;
         _permissionService = permissionService;
         _displayState = displayState;
@@ -283,13 +286,13 @@ public partial class AdminWorkbenchWindow : Window
                 new DashboardPage(_financeService, _session),
 
             AdminMenuTreeBuilder.KeyFinanceToday when _financeService is not null =>
-                new FinanceTodayPage(_financeService, _session),
+                new FinanceTodayPage(_financeService, _session, key => NavigateToKey(key)),
 
             AdminMenuTreeBuilder.KeyShiftHandover when _financeService is not null =>
                 new ShiftHandoverPage(_financeService, _session, _receiptPrint),
 
             AdminMenuTreeBuilder.KeyProfitBoard when _financeService is not null =>
-                new ProfitBoardPage(_financeService, _session),
+                new ProfitBoardPage(_financeService, _session, _goodsService),
 
             AdminMenuTreeBuilder.KeyGrossMarginAudit when _financeService is not null =>
                 new GrossMarginAuditPage(_financeService, _orderQueryService, _orderRefundService, _receiptPrint, _session),
@@ -300,11 +303,20 @@ public partial class AdminWorkbenchWindow : Window
             AdminMenuTreeBuilder.KeyRiskRadar when _financeService is not null =>
                 new RiskRadarPage(_financeService, _orderQueryService, _orderRefundService, _receiptPrint, _session),
 
+            AdminMenuTreeBuilder.KeyOperatingLedger when _operatingLedgerService is not null =>
+                new OperatingLedgerPage(_operatingLedgerService, _session),
+
+            AdminMenuTreeBuilder.KeyOperatingProfit when _financeService is not null =>
+                new OperatingProfitPage(_financeService, _session, key => NavigateToKey(key)),
+
+            AdminMenuTreeBuilder.KeyFinanceAudit when _financeService is not null =>
+                new FinanceAuditPage(_financeService, _orderQueryService, _orderRefundService, _receiptPrint, _session),
+
             AdminMenuTreeBuilder.KeySalesOverview when _financeService is not null =>
                 new SalesOverviewPage(_financeService, _session),
 
             AdminMenuTreeBuilder.KeyPerformanceReport when _financeService is not null =>
-                new PerformanceReportPage(_financeService, _session),
+                new PerformanceReportPage(_financeService, _session, _orderQueryService),
 
             AdminMenuTreeBuilder.KeyTrafficAnalysis when _financeService is not null =>
                 new TrafficAnalysisPage(_financeService, _session),

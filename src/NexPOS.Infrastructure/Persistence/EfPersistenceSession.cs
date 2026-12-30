@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using NexPOS.Application.Abstractions;
 using NexPOS.Domain.CloudSync;
+using NexPOS.Domain.Finance;
 using NexPOS.Domain.Goods;
 using NexPOS.Domain.Inventory;
 using NexPOS.Domain.Members;
@@ -993,6 +994,69 @@ internal sealed class EfPersistenceSession : IPersistenceSession
         {
             existing.MarkLatest(operation, utcNow);
         }
+    }
+
+    // ==================== FM-06 轻量化经营收支管理 ====================
+
+    public Task<List<OperatingCategory>> ListOperatingCategoriesAsync(CancellationToken ct = default)
+        => _dbContext.OperatingCategories.AsNoTracking()
+            .OrderBy(x => x.Direction)
+            .ThenBy(x => x.Sort)
+            .ThenBy(x => x.Id)
+            .ToListAsync(ct);
+
+    public Task<OperatingCategory?> FindOperatingCategoryByIdAsync(long id, CancellationToken ct = default)
+        => _dbContext.OperatingCategories.FirstOrDefaultAsync(x => x.Id == id, ct);
+
+    public async Task AddOperatingCategoryAsync(OperatingCategory category, CancellationToken ct = default)
+        => await _dbContext.OperatingCategories.AddAsync(category, ct);
+
+    public Task RemoveOperatingCategoryAsync(OperatingCategory category, CancellationToken ct = default)
+    {
+        _dbContext.OperatingCategories.Remove(category);
+        return Task.CompletedTask;
+    }
+
+    public Task<List<OperatingEntry>> ListOperatingEntriesAsync(
+        DateTime? startDate = null,
+        DateTime? endDate = null,
+        string? direction = null,
+        long? categoryId = null,
+        CancellationToken ct = default)
+    {
+        var query = _dbContext.OperatingEntries.AsNoTracking().AsQueryable();
+        if (startDate.HasValue)
+        {
+            var s = startDate.Value.Date;
+            query = query.Where(x => x.BusinessDate >= s);
+        }
+        if (endDate.HasValue)
+        {
+            var e = endDate.Value.Date;
+            query = query.Where(x => x.BusinessDate <= e);
+        }
+        if (!string.IsNullOrWhiteSpace(direction))
+        {
+            var d = direction.Trim().ToUpperInvariant();
+            query = query.Where(x => x.Direction == d);
+        }
+        if (categoryId.HasValue && categoryId.Value > 0)
+        {
+            query = query.Where(x => x.CategoryId == categoryId.Value);
+        }
+        return query.OrderByDescending(x => x.BusinessDate).ThenByDescending(x => x.Id).ToListAsync(ct);
+    }
+
+    public Task<OperatingEntry?> FindOperatingEntryByIdAsync(long id, CancellationToken ct = default)
+        => _dbContext.OperatingEntries.FirstOrDefaultAsync(x => x.Id == id, ct);
+
+    public async Task AddOperatingEntryAsync(OperatingEntry entry, CancellationToken ct = default)
+        => await _dbContext.OperatingEntries.AddAsync(entry, ct);
+
+    public Task RemoveOperatingEntryAsync(OperatingEntry entry, CancellationToken ct = default)
+    {
+        _dbContext.OperatingEntries.Remove(entry);
+        return Task.CompletedTask;
     }
 
     public async ValueTask DisposeAsync()

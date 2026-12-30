@@ -89,7 +89,12 @@ public sealed record ShiftHandoverDto(
     int VoucherCount,
     decimal VoucherDiscount,
     decimal WaivedCouponAmount,
-    decimal ManualDiscount);
+    decimal ManualDiscount,
+    decimal RechargeCashAmount = 0m,
+    decimal RechargeScanAmount = 0m,
+    decimal RechargeTotalAmount = 0m,
+    decimal CashRefundAmount = 0m,
+    decimal ExpectedCashDrawerAmount = 0m);
 
 public sealed record ProfitRankingItemDto(
     int Rank,
@@ -184,7 +189,14 @@ public sealed record PerformanceReportRowDto(
     decimal NetSalesAmount,
     decimal CostAmount,
     decimal GrossProfit,
-    decimal ProfitMarginPercent);
+    decimal ProfitMarginPercent,
+    decimal ActualCouponDeduct = 0m,
+    decimal WaivedCouponAmount = 0m,
+    decimal VoucherAmount = 0m,
+    decimal ManualDiscountAmount = 0m,
+    decimal RefundAmount = 0m,
+    DateTime PeriodStartDate = default,
+    DateTime PeriodEndDate = default);
 
 public sealed record PerformanceReportDto(
     string Dimension,
@@ -196,7 +208,165 @@ public sealed record PerformanceReportDto(
     decimal TotalNetSales,
     decimal TotalCost,
     decimal TotalGrossProfit,
-    decimal OverallMarginPercent);
+    decimal OverallMarginPercent,
+    decimal TotalActualCouponDeduct = 0m,
+    decimal TotalWaivedCouponAmount = 0m,
+    decimal TotalVoucherAmount = 0m,
+    decimal TotalManualDiscountAmount = 0m,
+    decimal TotalRefundAmount = 0m,
+    int MissingCostItemCount = 0);
+
+// ==================== FM-03 ~ FM-07 新增财务核算 DTO ====================
+
+public sealed record FinanceOverviewDto(
+    DateTime StartDate,
+    DateTime EndDate,
+    // 销售与利润
+    decimal SalesNetRevenue,
+    decimal SalesCost,
+    decimal SalesGrossProfit,
+    decimal SalesGrossMarginPercent,
+    decimal OtherOperatingIncome,
+    decimal OperatingExpense,
+    decimal InventoryNetLoss,
+    decimal OperatingProfit,
+    bool HasOperatingExpenseRecorded,
+    int MissingCostItemCount,
+    // 资金与会员资产
+    decimal ExternalInflow,
+    decimal ExternalRefund,
+    decimal ExternalNetInflow,
+    decimal EndingMemberBalance,
+    bool IsEndingBalanceHistorical,
+    decimal RechargeAmount,
+    decimal BalanceConsumeAmount,
+    decimal EquityPackageAmount,
+    // 销售收入核算等式
+    decimal TotalAmount,
+    decimal ActualCouponDeduct,
+    decimal WaivedCouponAmount,
+    decimal VoucherAmount,
+    decimal ManualDiscountAmount,
+    decimal PayAmount,
+    decimal RefundAmount,
+    // 趋势与渠道
+    IReadOnlyList<DailyFinancePointDto> TrendSeries,
+    IReadOnlyList<PayChannelItemDto> PayBreakdown);
+
+public sealed record ExternalFundFlowRowDto(
+    string SourceCode,
+    string SourceName,
+    string BizType,
+    decimal InflowAmount,
+    decimal OutflowAmount,
+    decimal NetAmount,
+    int Count);
+
+public sealed record FundFlowAnalysisDto(
+    DateTime StartDate,
+    DateTime EndDate,
+    decimal TotalInflow,
+    decimal TotalOutflow,
+    decimal NetInflow,
+    IReadOnlyList<ExternalFundFlowRowDto> ExternalFlows,
+    decimal SalesPaymentTotal,
+    IReadOnlyList<PayChannelItemDto> SalesPaymentChannels,
+    decimal MemberCouponDeduct,
+    decimal WaivedCouponAmount,
+    decimal VoucherDeduct,
+    decimal ManualDiscount,
+    IReadOnlyList<DailyFinancePointDto> DailyTrend);
+
+public sealed record ProductProfitItemDto(
+    int Rank,
+    long GoodsId,
+    string GoodsName,
+    string GoodsBarcode,
+    long? CategoryId,
+    string CategoryName,
+    long? BrandId,
+    string BrandName,
+    decimal NetQuantity,
+    decimal NetSales,
+    decimal Cost,
+    decimal Profit,
+    decimal MarginPercent,
+    decimal ContributionPercent,
+    bool HasMissingCost);
+
+public sealed record ProductProfitGroupSummaryDto(
+    long? GroupId,
+    string GroupName,
+    int SkuCount,
+    decimal NetQuantity,
+    decimal NetSales,
+    decimal Cost,
+    decimal Profit,
+    decimal MarginPercent,
+    decimal ContributionPercent);
+
+public sealed record ProductProfitReportDto(
+    DateTime StartDate,
+    DateTime EndDate,
+    int TotalSkuCount,
+    int FilteredSkuCount,
+    int MissingCostSkuCount,
+    int NegativeProfitSkuCount,
+    decimal TotalNetSales,
+    decimal TotalCost,
+    decimal TotalProfit,
+    decimal OverallMarginPercent,
+    IReadOnlyList<ProductProfitItemDto> PagedItems,
+    IReadOnlyList<ProductProfitGroupSummaryDto> CategorySummaries,
+    IReadOnlyList<ProductProfitGroupSummaryDto> BrandSummaries,
+    IReadOnlyList<ProductProfitItemDto> Top50Ranking);
+
+public sealed record OperatingProfitCategoryRowDto(
+    long CategoryId,
+    string CategoryName,
+    decimal CurrentAmount,
+    decimal PreviousAmount,
+    decimal SharePercent);
+
+public sealed record OperatingProfitReportDto(
+    DateTime StartDate,
+    DateTime EndDate,
+    DateTime PrevStartDate,
+    DateTime PrevEndDate,
+    // 本期
+    decimal SalesNetRevenue,
+    decimal SalesCost,
+    decimal SalesGrossProfit,
+    decimal OtherOperatingIncome,
+    decimal OperatingExpense,
+    decimal InventoryNetLoss,
+    decimal OperatingProfit,
+    decimal OperatingProfitMarginPercent,
+    // 上期
+    decimal PrevSalesNetRevenue,
+    decimal PrevSalesCost,
+    decimal PrevSalesGrossProfit,
+    decimal PrevOtherOperatingIncome,
+    decimal PrevOperatingExpense,
+    decimal PrevInventoryNetLoss,
+    decimal PrevOperatingProfit,
+    // 环比与明细
+    decimal? OperatingProfitMoMPercent,
+    IReadOnlyList<OperatingProfitCategoryRowDto> IncomeCategories,
+    IReadOnlyList<OperatingProfitCategoryRowDto> ExpenseCategories,
+    bool HasOperatingExpenseRecorded,
+    int MissingCostItemCount);
+
+public sealed record SalesOrderDrillRowDto(
+    DateTime PaymentTime,
+    string OrderNo,
+    string MemberName,
+    string Status,
+    string OperatorName,
+    decimal TotalAmount,
+    decimal FinalSalesAmount,
+    decimal CostAmount,
+    decimal GrossProfit);
 
 public sealed record TrafficBucketDto(
     int Key,

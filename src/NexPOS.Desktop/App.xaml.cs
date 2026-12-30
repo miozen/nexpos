@@ -506,7 +506,8 @@ public partial class App : System.Windows.Application
                 permissionService: sp.GetRequiredService<SystemPermissionService>(),
                 displayState: sp.GetRequiredService<PosDisplayState>(),
                 cashierService: sp.GetRequiredService<NexPOS.Application.Pos.PosCashierService>(),
-                cloudSyncService: sp.GetRequiredService<NexPOS.Application.CloudSync.MemberCloudSyncService>());
+                cloudSyncService: sp.GetRequiredService<NexPOS.Application.CloudSync.MemberCloudSyncService>(),
+                operatingLedgerService: sp.GetRequiredService<NexPOS.Application.Finance.OperatingLedgerService>());
 
             win.Closed += (_, _) => adminDispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
             _adminWindow = win;

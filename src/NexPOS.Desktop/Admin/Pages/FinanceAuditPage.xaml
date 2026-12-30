@@ -1,0 +1,25 @@
+<UserControl x:Class="NexPOS.Desktop.Admin.Pages.FinanceAuditPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="#F5F7FF" BorderBrush="#DCE2FB" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
+            <TextBlock Text="审计提示：负毛利记录可能来自正常促销、清仓或会员优惠，仅作经营异常核查提醒，不直接等同于收银违规；点击单号可穿透查看完整订单详情。"
+                       FontSize="12" Foreground="#4338CA" TextWrapping="Wrap" />
+        </Border>
+
+        <TabControl Grid.Row="1" Background="Transparent" BorderThickness="0" Padding="0"
+                    ItemContainerStyle="{StaticResource NebulaTabItem}">
+            <TabItem Header="毛利快照审计">
+                <ContentControl x:Name="GrossMarginHost" Margin="0,10,0,0" />
+            </TabItem>
+            <TabItem Header="收银风险审计">
+                <ContentControl x:Name="RiskRadarHost" Margin="0,10,0,0" />
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

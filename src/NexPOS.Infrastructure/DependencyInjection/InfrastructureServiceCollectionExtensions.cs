@@ -70,6 +70,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<MemberAssetBenefitService>();
         services.AddSingleton<MarketingCouponService>();
         services.AddSingleton<FinanceAnalyticsService>();
+        services.AddSingleton<OperatingLedgerService>();
         services.AddSingleton<PosCashierService>();
         services.AddSingleton<OrderRefundService>();
         services.AddSingleton<OrderQueryService>();
