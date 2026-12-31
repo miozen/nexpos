@@ -613,6 +613,19 @@ public sealed class GoodsManagementService
                     throw new BusinessException(BizErrorCode.GoodInUse, "商品仍被其他套餐引用，请先调整套餐配方。");
                 }
 
+                // STAB-16: 拦截已被订单或会员寄存/权益提货引用的商品被硬删除，防止后续售后退款或提货永久失败
+                var orderItems = await session.ListSalesOrderItemsAsync(token);
+                if (orderItems.Any(i => i.GoodsId == id))
+                {
+                    throw new BusinessException(BizErrorCode.GoodInUse, "该商品已存在历史销售订单，禁止硬删除（请改为下架或停用）。");
+                }
+
+                var qtyRights = await session.ListMemberQuantityRightsAsync(token);
+                if (qtyRights.Any(r => r.GoodsId == id))
+                {
+                    throw new BusinessException(BizErrorCode.GoodInUse, "该商品已关联会员寄存权益，禁止硬删除（请改为下架或停用）。");
+                }
+
                 foreach (var ownCombo in combos.Where(c => c.ComboGoodsId == id))
                 {
                     await session.RemoveProductComboAsync(ownCombo, token);
@@ -1199,6 +1212,9 @@ public sealed class GoodsManagementService
                                     SkuLevelPrice.Create(product.Id, levelCode, memberPrice, memberCoupon, now), token);
                             }
                         }
+
+                        // STAB-15: 逐行刷新等级价矩阵，防止同一导入文件含重复条码时命中 uk_sku_level_price 唯一冲突
+                        await session.SaveChangesAsync(token);
                     }
                 }
 

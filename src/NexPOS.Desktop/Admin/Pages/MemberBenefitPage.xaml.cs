@@ -54,6 +54,7 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
     private TrialResult? _depositTrial;
     private WorkspaceTab _activeTab = WorkspaceTab.Home;
     private int _searchGeneration;
+    private bool _isSubmitting;
 
     public MemberBenefitPage(
         MemberAssetBenefitService assetService,
@@ -601,7 +602,7 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
 
     private async void OnConfirmDepositClick(object sender, RoutedEventArgs e)
     {
-        if (_selectedMember is null || _depositTrial is null || _cashierService is null) return;
+        if (_isSubmitting || _selectedMember is null || _depositTrial is null || _cashierService is null) return;
 
         // 复用前台 POS 混合收银工作站（CheckoutDialog），不另起第二套收银界面
         var balance = _currentOverview?.MemberBalance ?? _selectedMember.Balance;
@@ -629,6 +630,8 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
         var dlg = new CheckoutDialog(ctx) { Owner = Window.GetWindow(this) };
         if (dlg.ShowDialog() != true || dlg.Result is null) return;
 
+        _isSubmitting = true;
+        AddQuantityButton.IsEnabled = false;
         try
         {
             var reqNo = $"QDP{DateTime.Now:yyyyMMddHHmmss}{Random.Shared.Next(0, 10000):D4}";
@@ -649,13 +652,17 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
             _depositTrial = null;
             QtyDepositCard.Visibility = Visibility.Collapsed;
             QtyDepositSummaryText.Text = string.Empty;
-            UpdateDepositButtonState();
 
             FeedbackBar.Show(FeedbackLevel.Success, $"商品已寄存（订单号 {res.OrderNo}，已确认收入、未扣减实体库存）。");
             await LoadWorkspaceAsync();
         }
         catch (BusinessException ex) { FeedbackBar.Show(FeedbackLevel.Error, ex.Message); }
         catch (Exception ex) { FeedbackBar.Show(FeedbackLevel.Error, $"办理寄存失败：{ex.Message}"); }
+        finally
+        {
+            _isSubmitting = false;
+            UpdateDepositButtonState();
+        }
     }
 
     private void OnRightPickupMinus(object sender, RoutedEventArgs e)
@@ -700,7 +707,7 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
 
     private async void OnPreviewQtyPickupClick(object sender, RoutedEventArgs e)
     {
-        if (_selectedMember is null) return;
+        if (_isSubmitting || _selectedMember is null) return;
         var lines = _qtyRightRows
             .Where(r => r.PickupQty > 0m)
             .Select(r => new QuantityPickupLineInput(r.Source.Id, r.PickupQty))
@@ -711,6 +718,8 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
             return;
         }
 
+        _isSubmitting = true;
+        PreviewQtyPickupButton.IsEnabled = false;
         try
         {
             QuantityPickupPreviewDto preview;
@@ -734,13 +743,20 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
         }
         catch (BusinessException ex) { FeedbackBar.Show(FeedbackLevel.Error, ex.Message); }
         catch (Exception ex) { FeedbackBar.Show(FeedbackLevel.Error, $"提货失败：{ex.Message}"); }
+        finally
+        {
+            _isSubmitting = false;
+            UpdatePreviewQtyPickupButtonState();
+        }
     }
 
     // ==================== P1-5: 品牌权益包（购买与补差均复用 CheckoutDialog，预览与确认合并为「预览提货」） ====================
 
     private async void OnAddAmountClick(object sender, RoutedEventArgs e)
     {
-        if (_selectedMember is null || !CanEdit) return;
+        if (_isSubmitting || _selectedMember is null || !CanEdit) return;
+        _isSubmitting = true;
+        AddAmountButton.IsEnabled = false;
         try
         {
             List<BrandAmountPackageDto> pkgs;
@@ -800,6 +816,11 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
         }
         catch (BusinessException ex) { FeedbackBar.Show(FeedbackLevel.Error, ex.Message); }
         catch (Exception ex) { FeedbackBar.Show(FeedbackLevel.Error, $"购买权益包失败：{ex.Message}"); }
+        finally
+        {
+            _isSubmitting = false;
+            AddAmountButton.IsEnabled = CanEdit;
+        }
     }
 
     private void OnAmtUseRightChanged(object sender, SelectionChangedEventArgs e)
@@ -944,8 +965,10 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
 
     private async void OnPreviewAmtPickupClick(object sender, RoutedEventArgs e)
     {
-        if (_selectedMember is null || !CanEdit || AmtUseRightCombo.SelectedItem is not AmtUseRightOption selected || _amtDraftItems.Count == 0) return;
+        if (_isSubmitting || _selectedMember is null || !CanEdit || AmtUseRightCombo.SelectedItem is not AmtUseRightOption selected || _amtDraftItems.Count == 0) return;
 
+        _isSubmitting = true;
+        PreviewAmtPickupButton.IsEnabled = false;
         try
         {
             var lines = _amtDraftItems.Select(x => new AmountPickupLineInput(x.GoodsId, x.Quantity)).ToList();
@@ -1006,13 +1029,20 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
         }
         catch (BusinessException ex) { FeedbackBar.Show(FeedbackLevel.Error, ex.Message); }
         catch (Exception ex) { FeedbackBar.Show(FeedbackLevel.Error, $"权益提货失败：{ex.Message}"); }
+        finally
+        {
+            _isSubmitting = false;
+            InvalidateAmountPreview();
+        }
     }
 
     // ==================== P1-6: 会员升级计划（1:1 对齐 TargetBenefitPanel.vue） ====================
 
     private async void OnAddTargetClick(object sender, RoutedEventArgs e)
     {
-        if (_selectedMember is null || !CanEdit) return;
+        if (_isSubmitting || _selectedMember is null || !CanEdit) return;
+        _isSubmitting = true;
+        AddTargetButton.IsEnabled = false;
         try
         {
             List<BrandBenefitTierDto> tiers;
@@ -1045,17 +1075,23 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
         }
         catch (BusinessException ex) { FeedbackBar.Show(FeedbackLevel.Error, ex.Message); }
         catch (Exception ex) { FeedbackBar.Show(FeedbackLevel.Error, $"建立升级计划失败：{ex.Message}"); }
+        finally
+        {
+            _isSubmitting = false;
+            AddTargetButton.IsEnabled = CanEdit;
+        }
     }
 
     private async void OnTargetCancelClick(object sender, RoutedEventArgs e)
     {
-        if (!CanEdit || sender is not FrameworkElement { DataContext: TargetPlanRow row }) return;
+        if (_isSubmitting || !CanEdit || sender is not FrameworkElement { DataContext: TargetPlanRow row }) return;
         var dlg = new TargetPlanCancelDialog($"{row.BrandName} · {row.PlanName}（当前 ¥{row.CurrentAmount:N2} / 目标 ¥{row.TargetAmount:N2}）")
         {
             Owner = Window.GetWindow(this)
         };
         if (dlg.ShowDialog() != true) return;
 
+        _isSubmitting = true;
         try
         {
             using (BeginScope())
@@ -1066,6 +1102,11 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
             await LoadWorkspaceAsync();
         }
         catch (BusinessException ex) { FeedbackBar.Show(FeedbackLevel.Error, ex.Message); }
+        catch (Exception ex) { FeedbackBar.Show(FeedbackLevel.Error, $"取消升级计划失败：{ex.Message}"); }
+        finally
+        {
+            _isSubmitting = false;
+        }
     }
 
     // ==================== 辅助视图行 ====================

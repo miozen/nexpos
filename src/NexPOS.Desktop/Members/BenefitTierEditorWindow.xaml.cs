@@ -36,35 +36,42 @@ public partial class BenefitTierEditorWindow : Window
 
     private async Task LoadLookupsAsync()
     {
-        using (_session.BeginAdminScope())
+        try
         {
-            var brands = (await _goodsService.GetCatalogAsync()).Brands;
-            var levels = await _goodsService.ListMemberLevelsAsync();
-
-            BrandCombo.ItemsSource = brands;
-            LevelCombo.ItemsSource = levels;
-
-            if (_existing is not null)
+            using (_session.BeginAdminScope())
             {
-                BrandCombo.SelectedItem = brands.FirstOrDefault(b => b.Id == _existing.BrandId);
-                TypeCombo.SelectedIndex = _existing.BenefitType == BrandBenefitTier.TypeTarget ? 1 : 0;
-                NameBox.Text = _existing.Name;
-                QtyBox.Text = _existing.TargetQuantity.ToString("0.##", CultureInfo.InvariantCulture);
-                TargetAmountBox.Text = _existing.TargetAmount.ToString("0.00", CultureInfo.InvariantCulture);
-                SalePriceBox.Text = _existing.SalePrice.ToString("0.00", CultureInfo.InvariantCulture);
-                LevelCombo.SelectedItem = levels.FirstOrDefault(l => string.Equals(l.LevelCode, _existing.UpgradeLevelCode, StringComparison.OrdinalIgnoreCase));
-                SortBox.Text = _existing.SortOrder.ToString(CultureInfo.InvariantCulture);
-                EnabledCheck.IsChecked = _existing.Enabled;
-                RemarkBox.Text = _existing.Remark ?? string.Empty;
+                var brands = (await _goodsService.GetCatalogAsync()).Brands;
+                var levels = await _goodsService.ListMemberLevelsAsync();
+
+                BrandCombo.ItemsSource = brands;
+                LevelCombo.ItemsSource = levels;
+
+                if (_existing is not null)
+                {
+                    BrandCombo.SelectedItem = brands.FirstOrDefault(b => b.Id == _existing.BrandId);
+                    TypeCombo.SelectedIndex = _existing.BenefitType == BrandBenefitTier.TypeTarget ? 1 : 0;
+                    NameBox.Text = _existing.Name;
+                    QtyBox.Text = _existing.TargetQuantity.ToString("0.##", CultureInfo.InvariantCulture);
+                    TargetAmountBox.Text = _existing.TargetAmount.ToString("0.00", CultureInfo.InvariantCulture);
+                    SalePriceBox.Text = _existing.SalePrice.ToString("0.00", CultureInfo.InvariantCulture);
+                    LevelCombo.SelectedItem = levels.FirstOrDefault(l => string.Equals(l.LevelCode, _existing.UpgradeLevelCode, StringComparison.OrdinalIgnoreCase));
+                    SortBox.Text = _existing.SortOrder.ToString(CultureInfo.InvariantCulture);
+                    EnabledCheck.IsChecked = _existing.Enabled;
+                    RemarkBox.Text = _existing.Remark ?? string.Empty;
+                }
+                else if (brands.Count > 0)
+                {
+                    BrandCombo.SelectedIndex = 0;
+                    if (levels.Count > 0) LevelCombo.SelectedIndex = 0;
+                }
             }
-            else if (brands.Count > 0)
-            {
-                BrandCombo.SelectedIndex = 0;
-                if (levels.Count > 0) LevelCombo.SelectedIndex = 0;
-            }
+
+            UpdateFieldState();
         }
-
-        UpdateFieldState();
+        catch (Exception ex)
+        {
+            ErrorText.Text = $"加载基础资料失败：{ex.Message}";
+        }
     }
 
     private void OnTypeChanged(object sender, SelectionChangedEventArgs e)

@@ -156,6 +156,22 @@ public sealed class LegacyMoneyPosMigrationService : ILegacyMigrationService
                 {
                     throw new BusinessException(BizErrorCode.MigrationFailed, $"临时 SQLite 完整性校验失败：{integrity}");
                 }
+
+                // STAB-22: 补做外键一致性抽检，记录孤儿引用预警，防止后续 EF 更新命中 787 约束错误
+                var fkViolations = 0;
+                await using (var fkCmd = conn.CreateCommand())
+                {
+                    fkCmd.CommandText = "PRAGMA foreign_key_check;";
+                    await using var fkReader = await fkCmd.ExecuteReaderAsync(ct);
+                    while (await fkReader.ReadAsync(ct))
+                    {
+                        fkViolations++;
+                    }
+                }
+                if (fkViolations > 0)
+                {
+                    warnings.Add($"旧版数据存在 {fkViolations} 条外键孤儿记录（历史表关联已保留原样，建议迁移后核查）。");
+                }
             }
 
             // 8. 逐表行数 + 核心金额/库存汇总零误差对账
@@ -297,35 +313,129 @@ public sealed class LegacyMoneyPosMigrationService : ILegacyMigrationService
         var liveDir = Path.GetDirectoryName(liveDb)!;
         Directory.CreateDirectory(liveDir);
 
+        var backupOldDb = liveDb + $".old_{Guid.NewGuid():N}";
+        var tempNewDb = liveDb + $".migrating_{Guid.NewGuid():N}";
+        var backupOldAssets = _storage.AssetsDirectory + $".old_{Guid.NewGuid():N}";
+        var backedUpDb = false;
+        var movedOldAssets = false;
+
         try
         {
-            foreach (var suffix in new[] { "-wal", "-shm" })
+            // STAB-05: 严格清理 -wal/-shm/-journal 侧车文件（含短暂重试），杜绝旧 WAL 污染迁移库
+            DeleteSidecarsStrict(liveDb);
+
+            if (File.Exists(liveDb))
             {
-                var sidecar = liveDb + suffix;
-                if (File.Exists(sidecar))
-                {
-                    File.Delete(sidecar);
-                }
+                File.Copy(liveDb, backupOldDb, overwrite: true);
+                backedUpDb = true;
             }
 
-            File.Copy(stagingDbPath, liveDb, overwrite: true);
+            File.Copy(stagingDbPath, tempNewDb, overwrite: true);
+            File.Move(tempNewDb, liveDb, overwrite: true);
+            DeleteSidecarsStrict(liveDb);
 
             if (Directory.Exists(_storage.AssetsDirectory))
             {
-                Directory.Delete(_storage.AssetsDirectory, recursive: true);
+                Directory.Move(_storage.AssetsDirectory, backupOldAssets);
+                movedOldAssets = true;
             }
 
-            CopyDirectoryRecursive(stagingAssetsDir, _storage.AssetsDirectory);
+            Directory.CreateDirectory(_storage.AssetsDirectory);
+            if (Directory.Exists(stagingAssetsDir))
+            {
+                CopyDirectoryRecursive(stagingAssetsDir, _storage.AssetsDirectory);
+            }
+
+            // STAB-05: 切换后验证完整性并恢复 WAL + FULL 持久化安全模式
+            using (var verifyConn = new SqliteConnection($"Data Source={liveDb};Pooling=False;"))
+            {
+                verifyConn.Open();
+                using var pragmaCmd = verifyConn.CreateCommand();
+                pragmaCmd.CommandText = "PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;";
+                pragmaCmd.ExecuteNonQuery();
+
+                using var checkCmd = verifyConn.CreateCommand();
+                checkCmd.CommandText = "PRAGMA integrity_check;";
+                var integrity = Convert.ToString(checkCmd.ExecuteScalar()) ?? string.Empty;
+                if (!string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new IOException($"迁移库切换后完整性校验失败：{integrity}");
+                }
+            }
+
             SqliteConnection.ClearAllPools();
+            TryDeleteFileQuiet(backupOldDb);
+            TryDeleteDirectoryQuiet(backupOldAssets);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "切换旧版迁移数据库/assets 失败，正在尝试回退至 PreRestore={PreRestore}。", preRestoreZipPath);
+            _logger.LogError(ex, "切换旧版迁移数据库/assets 失败，正在执行原地自动回退（PreRestore={PreRestore}）。", preRestoreZipPath);
+            try
+            {
+                SqliteConnection.ClearAllPools();
+                if (backedUpDb && File.Exists(backupOldDb))
+                {
+                    TryDeleteSidecarsQuiet(liveDb);
+                    File.Move(backupOldDb, liveDb, overwrite: true);
+                }
+
+                if (movedOldAssets && Directory.Exists(backupOldAssets))
+                {
+                    TryDeleteDirectoryQuiet(_storage.AssetsDirectory);
+                    Directory.Move(backupOldAssets, _storage.AssetsDirectory);
+                }
+            }
+            catch (Exception rbEx)
+            {
+                _logger.LogCritical(rbEx, "旧版迁移切换失败后自动回退亦失败，请使用 PreRestore 快照手工恢复：{PreRestore}", preRestoreZipPath);
+            }
+            finally
+            {
+                TryDeleteFileQuiet(tempNewDb);
+            }
+
             throw new BusinessException(
                 BizErrorCode.BackupRestoreFailed,
-                $"切换迁移数据失败（已保留 PreRestore 保护快照：{preRestoreZipPath}）：{ex.Message}",
+                $"切换迁移数据失败，已回退原库（并保留 PreRestore 快照：{preRestoreZipPath}）：{ex.Message}",
                 ex);
         }
+    }
+
+    private static void DeleteSidecarsStrict(string dbPath)
+    {
+        var sidecars = new[] { dbPath + "-wal", dbPath + "-shm", dbPath + "-journal" };
+        for (var attempt = 1; attempt <= 5; attempt++)
+        {
+            SqliteConnection.ClearAllPools();
+            IOException? lastEx = null;
+            foreach (var sidecar in sidecars)
+            {
+                if (!File.Exists(sidecar)) continue;
+                try { File.Delete(sidecar); }
+                catch (IOException ex) { lastEx = ex; }
+            }
+
+            if (lastEx is null) return;
+            if (attempt < 5) Thread.Sleep(100 * attempt);
+            else throw lastEx;
+        }
+    }
+
+    private static void TryDeleteSidecarsQuiet(string dbPath)
+    {
+        TryDeleteFileQuiet(dbPath + "-wal");
+        TryDeleteFileQuiet(dbPath + "-shm");
+        TryDeleteFileQuiet(dbPath + "-journal");
+    }
+
+    private static void TryDeleteFileQuiet(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); } catch { }
+    }
+
+    private static void TryDeleteDirectoryQuiet(string path)
+    {
+        try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); } catch { }
     }
 
     private static int ImportAllTables(
@@ -396,8 +506,11 @@ public sealed class LegacyMoneyPosMigrationService : ILegacyMigrationService
         }
 
         // 4. role_permission (超管角色授予全量 PermissionCatalog，其他角色按旧权限码映射)
-        var legacyPermCodeById = Rows("sys_permission")
-            .ToDictionary(x => GetLong(x, "id"), x => GetStr(x, "permission", string.Empty));
+        var legacyPermCodeById = new Dictionary<long, string>();
+        foreach (var x in Rows("sys_permission"))
+        {
+            legacyPermCodeById[GetLong(x, "id")] = GetStr(x, "permission", string.Empty);
+        }
         var seenRolePerm = new HashSet<(long, string)>();
         foreach (var adminRid in adminRoleIds)
         {
@@ -496,7 +609,11 @@ public sealed class LegacyMoneyPosMigrationService : ILegacyMigrationService
 
         // 7. sys_brand_config -> brand_config (and lookup map for product_brand)
         var brandConfigByBrandKey = new Dictionary<string, (bool CouponEnabled, string LevelCodes)>(StringComparer.OrdinalIgnoreCase);
-        var brandNameById = Rows("gms_brand").ToDictionary(x => GetLong(x, "id").ToString(CultureInfo.InvariantCulture), x => GetStr(x, "name", string.Empty));
+        var brandNameById = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var x in Rows("gms_brand"))
+        {
+            brandNameById[GetLong(x, "id").ToString(CultureInfo.InvariantCulture)] = GetStr(x, "name", string.Empty);
+        }
         foreach (var r in Rows("sys_brand_config"))
         {
             var brandKey = GetStr(r, "brand", string.Empty).Trim();
@@ -877,6 +994,7 @@ public sealed class LegacyMoneyPosMigrationService : ILegacyMigrationService
         }
 
         var qtyRightMemberById = new Dictionary<long, long>();
+        var seenQtyRightReqNos = new HashSet<string>(StringComparer.Ordinal);
         foreach (var r in Rows("ums_member_quantity_right"))
         {
             var id = GetLong(r, "id");
@@ -884,6 +1002,11 @@ public sealed class LegacyMoneyPosMigrationService : ILegacyMigrationService
             var gid = GetLongNull(r, "goods_id");
             qtyRightMemberById[id] = mid;
             var gName = gid.HasValue && goodsNameById.TryGetValue(gid.Value, out var gn) ? gn : string.Empty;
+            var rawReqNo = GetStrNullNonEmpty(r, "source_order_no") ?? GetStrNullNonEmpty(r, "create_request_no");
+            // STAB-22: 同一笔寄存订单含多个商品明细时共享 source_order_no，追加 -R{id} 避免触犯 uk_member_qty_right_request_no
+            var reqNo = rawReqNo is not null && !seenQtyRightReqNos.Add(rawReqNo)
+                ? $"{rawReqNo}-R{id}"
+                : rawReqNo;
 
             Insert(conn, tx,
                 "INSERT INTO member_quantity_right (id, member_id, brand_id, tier_id, tier_name, goods_id, goods_name, total_qty, remaining_qty, sale_price, pay_amount, status, request_no, remark, operator_name, create_time, update_time) VALUES ($id,$mid,$bid,NULL,$tn,$gid,$gn,$tq,$rq,0,0,$st,$rn,NULL,$op,$ct,$ut)",
@@ -896,7 +1019,7 @@ public sealed class LegacyMoneyPosMigrationService : ILegacyMigrationService
                 ("$tq", ToQtyInt(r, "granted_quantity", 0m)),
                 ("$rq", ToQtyInt(r, "remaining_quantity", 0m)),
                 ("$st", GetStr(r, "status", "ACTIVE")),
-                ("$rn", GetStrNull(r, "source_order_no") ?? GetStrNull(r, "create_request_no")),
+                ("$rn", reqNo),
                 ("$op", GetStr(r, "create_by", "system")),
                 ("$ct", GetDateTimeIso(r, "create_time", nowIso)),
                 ("$ut", GetDateTimeIso(r, "update_time", nowIso)));
@@ -1575,6 +1698,9 @@ public sealed class LegacyMoneyPosMigrationService : ILegacyMigrationService
 
     private static string? GetStrNull(Dictionary<string, string?> row, string key)
         => row.TryGetValue(key, out var v) && v is not null ? v : null;
+
+    private static string? GetStrNullNonEmpty(Dictionary<string, string?> row, string key)
+        => row.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
 
     private static long GetLong(Dictionary<string, string?> row, string key, long fallback = 0)
         => row.TryGetValue(key, out var v) && long.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : fallback;

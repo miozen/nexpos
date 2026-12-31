@@ -189,6 +189,10 @@ public partial class CouponRulePage : UserControl, IAdminPage
         {
             FeedbackBar.Show(FeedbackLevel.Warning, ex.Message);
         }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"删除满减券规则失败：{ex.Message}");
+        }
     }
 
     private sealed class CouponRuleRow

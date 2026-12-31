@@ -338,8 +338,11 @@ public partial class SalesOrderPage : UserControl, IAdminPage
         }
     }
 
+    private bool _isRefunding;
+
     private async Task FullRefundAsync(SalesOrderGridRow row)
     {
+        if (_isRefunding) return;
         if (!CanRefund || !row.CanRefund)
         {
             FeedbackBar.Show(FeedbackLevel.Warning, "当前订单状态或账号权限不支持退款。", autoHide: true);
@@ -357,6 +360,7 @@ public partial class SalesOrderPage : UserControl, IAdminPage
 
     private async Task PartialRefundAsync(SalesOrderGridRow row)
     {
+        if (_isRefunding) return;
         if (!CanRefund || !row.CanRefund)
         {
             FeedbackBar.Show(FeedbackLevel.Warning, "当前订单状态或账号权限不支持退款。", autoHide: true);
@@ -388,10 +392,16 @@ public partial class SalesOrderPage : UserControl, IAdminPage
         {
             FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
         }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"部分退款失败：{ex.Message}");
+        }
     }
 
     private async Task ExecuteRefundAsync(RefundRequest request)
     {
+        if (_isRefunding) return;
+        _isRefunding = true;
         try
         {
             RefundResult result;
@@ -410,6 +420,10 @@ public partial class SalesOrderPage : UserControl, IAdminPage
         catch (Exception ex)
         {
             FeedbackBar.Show(FeedbackLevel.Error, $"退款失败：{ex.Message}");
+        }
+        finally
+        {
+            _isRefunding = false;
         }
     }
 

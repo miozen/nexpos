@@ -180,6 +180,10 @@ public partial class AmountPackagePage : UserControl, IAdminPage
         {
             FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
         }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"删除金额权益包失败：{ex.Message}");
+        }
     }
 
     private sealed class AmountPackageGridRow

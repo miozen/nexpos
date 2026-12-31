@@ -31,8 +31,11 @@ public partial class App : System.Windows.Application
     private PosCheckoutWindow? _posWindow;
     private AdminWorkbenchWindow? _adminWindow;
     private Dispatcher? _adminDispatcher;
+    private Thread? _adminThread;
+    private int _isLaunchingAdmin;
     private LoginWindow? _loginWindow;
     private CustomerDisplayWindow? _customerWindow;
+    private int _globalHandlersRegistered;
 
     internal static T? TryGetService<T>() where T : class
         => (Current as App)?._serviceProvider?.GetService<T>();
@@ -42,9 +45,18 @@ public partial class App : System.Windows.Application
         if (dict is null) return;
         foreach (var key in dict.Keys)
         {
-            if (dict[key] is Freezable f && f.CanFreeze && !f.IsFrozen)
+            var val = dict[key];
+            if (val is Freezable f && f.CanFreeze && !f.IsFrozen)
             {
                 f.Freeze();
+            }
+            else if (val is Style style && !style.IsSealed)
+            {
+                style.Seal();
+            }
+            else if (val is FrameworkTemplate template && !template.IsSealed)
+            {
+                template.Seal();
             }
         }
 
@@ -54,10 +66,57 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private void RegisterGlobalExceptionHandlers()
+    {
+        if (Interlocked.Exchange(ref _globalHandlersRegistered, 1) != 0)
+        {
+            return;
+        }
+
+        DispatcherUnhandledException += (_, args) =>
+        {
+            LogUnhandledException("MainUI.DispatcherUnhandledException", args.Exception);
+            args.Handled = true;
+            try
+            {
+                System.Windows.MessageBox.Show(
+                    $"操作发生未预期异常，系统已自动拦截并记录日志：\n{args.Exception.Message}",
+                    "NexPOS 异常拦截",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+            catch { }
+        };
+
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            if (args.ExceptionObject is Exception ex)
+            {
+                LogUnhandledException($"AppDomain.UnhandledException(Terminating={args.IsTerminating})", ex);
+            }
+        };
+
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            LogUnhandledException("TaskScheduler.UnobservedTaskException", args.Exception);
+            args.SetObserved();
+        };
+    }
+
+    private void LogUnhandledException(string source, Exception ex)
+    {
+        try
+        {
+            _serviceProvider?.GetService<ILogger<App>>()?.LogCritical(ex, "全局异常拦截 [{Source}]", source);
+        }
+        catch { }
+    }
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         var startupWatch = Stopwatch.StartNew();
         base.OnStartup(e);
+        RegisterGlobalExceptionHandlers();
         FreezeResources(Resources);
 
         DesktopLaunchOptions launchOptions;
@@ -72,7 +131,15 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        _singleInstanceGuard = SingleInstanceGuard.TryAcquire(launchOptions.MutexName);
+        try
+        {
+            _singleInstanceGuard = SingleInstanceGuard.TryAcquire(launchOptions.MutexName);
+        }
+        catch (Exception ex)
+        {
+            ShowFatalErrorAndExit("单实例锁初始化失败", ex.Message, launchOptions.SmokeReportPath, exitCode: 1);
+            return;
+        }
         if (!_singleInstanceGuard.IsAcquired)
         {
             if (!string.IsNullOrWhiteSpace(launchOptions.SmokeReportPath))
@@ -216,8 +283,14 @@ public partial class App : System.Windows.Application
                 _customerWindow.Close();
             }
 
+            var sp = _serviceProvider;
+            _serviceProvider = null;
             SqliteConnection.ClearAllPools();
-            _serviceProvider?.Dispose();
+            sp?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            LogUnhandledException("App.OnExit", ex);
         }
         finally
         {
@@ -229,7 +302,17 @@ public partial class App : System.Windows.Application
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
     {
-        Dispatcher.InvokeAsync(RefreshCustomerDisplayWindow);
+        Dispatcher.InvokeAsync(() =>
+        {
+            try
+            {
+                RefreshCustomerDisplayWindow();
+            }
+            catch (Exception ex)
+            {
+                LogUnhandledException("App.OnDisplaySettingsChanged", ex);
+            }
+        });
     }
 
     private void RefreshCustomerDisplayWindow()
@@ -298,6 +381,13 @@ public partial class App : System.Windows.Application
 
     private void EnsureCustomerWindowOnMonitor(PosDisplayState displayState, MonitorBounds target)
     {
+        // STAB-23: 若当前为单屏手动预览窗口，接入副屏时先关闭再创建正式副屏窗口，防止拔掉副屏后滞留无边框置顶窗
+        if (_customerWindow is not null && _customerWindow.IsManualPreview)
+        {
+            _customerWindow.Close();
+            _customerWindow = null;
+        }
+
         if (_customerWindow is null)
         {
             _customerWindow = new CustomerDisplayWindow(displayState, isManualPreview: false);
@@ -315,21 +405,29 @@ public partial class App : System.Windows.Application
 
         if (!_customerWindow.IsVisible)
         {
-            _customerWindow.Left = target.LeftPx;
-            _customerWindow.Top = target.TopPx;
+            // 先显示以获取真实 PresentationSource，再按物理像素->DIP 两次校准，解决主副屏混合 DPI 偏移屏外问题
+            _customerWindow.Left = 0;
+            _customerWindow.Top = 0;
             _customerWindow.Show();
         }
 
-        var source = PresentationSource.FromVisual(_customerWindow);
+        ApplyMonitorBoundsInDips(_customerWindow, target);
+        // 若移动至不同 DPI 屏幕，重新读取目标屏 TransformFromDevice 做二次校准
+        ApplyMonitorBoundsInDips(_customerWindow, target);
+        displayState.IsManualPreviewOpen = true;
+    }
+
+    private static void ApplyMonitorBoundsInDips(Window window, MonitorBounds target)
+    {
+        var source = PresentationSource.FromVisual(window);
         var transform = source?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
         var topLeft = transform.Transform(new Point(target.LeftPx, target.TopPx));
         var bottomRight = transform.Transform(new Point(target.LeftPx + target.WidthPx, target.TopPx + target.HeightPx));
 
-        _customerWindow.Left = topLeft.X;
-        _customerWindow.Top = topLeft.Y;
-        _customerWindow.Width = Math.Max(320, bottomRight.X - topLeft.X);
-        _customerWindow.Height = Math.Max(240, bottomRight.Y - topLeft.Y);
-        displayState.IsManualPreviewOpen = true;
+        window.Left = topLeft.X;
+        window.Top = topLeft.Y;
+        window.Width = Math.Max(320, bottomRight.X - topLeft.X);
+        window.Height = Math.Max(240, bottomRight.Y - topLeft.Y);
     }
 
     private MainWindow BuildMainWindow()
@@ -468,57 +566,91 @@ public partial class App : System.Windows.Application
         var sp = _serviceProvider;
         var mainDispatcher = Dispatcher;
 
+        if (Interlocked.CompareExchange(ref _isLaunchingAdmin, 1, 0) != 0)
+        {
+            return;
+        }
+
         var adminThread = new Thread(() =>
         {
             var adminDispatcher = Dispatcher.CurrentDispatcher;
-            _adminDispatcher = adminDispatcher;
-
-            var win = new AdminWorkbenchWindow(
-                authService,
-                session,
-                sp.GetRequiredService<MemberManagementService>(),
-                sp.GetRequiredService<NexPOS.Application.Goods.GoodsManagementService>(),
-                sp.GetRequiredService<NexPOS.Application.Inventory.InventoryManagementService>(),
-                sp.GetRequiredService<NexPOS.Application.Pos.OrderQueryService>(),
-                sp.GetRequiredService<NexPOS.Application.Pos.OrderRefundService>(),
-                sp.GetRequiredService<ReceiptPrintCoordinator>(),
-                sp.GetRequiredService<UserManagementService>(),
-                sp.GetRequiredService<RoleManagementService>(),
-                sp.GetRequiredService<StoreConfigService>(),
-                sp.GetRequiredService<CustomerDisplayConfigService>(),
-                sp.GetRequiredService<BackupOperationService>(),
-                onExited: () =>
+            adminDispatcher.UnhandledException += (_, args) =>
+            {
+                LogUnhandledException("AdminUI.DispatcherUnhandledException", args.Exception);
+                args.Handled = true;
+                try
                 {
-                    _adminWindow = null;
-                    _adminDispatcher = null;
-                    mainDispatcher.BeginInvoke(() =>
-                    {
-                        if (_posWindow is not null && _posWindow.IsLoaded)
-                        {
-                            _ = _posWindow.OnReturnedFromAdminAsync();
-                        }
-                    });
-                },
-                assetService: sp.GetRequiredService<MemberAssetBenefitService>(),
-                marketingService: sp.GetRequiredService<NexPOS.Application.Marketing.MarketingCouponService>(),
-                financeService: sp.GetRequiredService<NexPOS.Application.Finance.FinanceAnalyticsService>(),
-                dictService: sp.GetRequiredService<SystemDictService>(),
-                permissionService: sp.GetRequiredService<SystemPermissionService>(),
-                displayState: sp.GetRequiredService<PosDisplayState>(),
-                cashierService: sp.GetRequiredService<NexPOS.Application.Pos.PosCashierService>(),
-                cloudSyncService: sp.GetRequiredService<NexPOS.Application.CloudSync.MemberCloudSyncService>(),
-                operatingLedgerService: sp.GetRequiredService<NexPOS.Application.Finance.OperatingLedgerService>());
+                    System.Windows.MessageBox.Show(
+                        $"后台操作发生未预期异常，系统已自动拦截并记录日志：\n{args.Exception.Message}",
+                        "NexPOS 后台异常拦截",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }
+                catch { }
+            };
 
-            win.Closed += (_, _) => adminDispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
-            _adminWindow = win;
-            win.Show();
-            Dispatcher.Run();
+            try
+            {
+                _adminDispatcher = adminDispatcher;
+
+                var win = new AdminWorkbenchWindow(
+                    authService,
+                    session,
+                    sp.GetRequiredService<MemberManagementService>(),
+                    sp.GetRequiredService<NexPOS.Application.Goods.GoodsManagementService>(),
+                    sp.GetRequiredService<NexPOS.Application.Inventory.InventoryManagementService>(),
+                    sp.GetRequiredService<NexPOS.Application.Pos.OrderQueryService>(),
+                    sp.GetRequiredService<NexPOS.Application.Pos.OrderRefundService>(),
+                    sp.GetRequiredService<ReceiptPrintCoordinator>(),
+                    sp.GetRequiredService<UserManagementService>(),
+                    sp.GetRequiredService<RoleManagementService>(),
+                    sp.GetRequiredService<StoreConfigService>(),
+                    sp.GetRequiredService<CustomerDisplayConfigService>(),
+                    sp.GetRequiredService<BackupOperationService>(),
+                    onExited: () =>
+                    {
+                        _adminWindow = null;
+                        _adminDispatcher = null;
+                        _adminThread = null;
+                        mainDispatcher.BeginInvoke(() =>
+                        {
+                            if (_posWindow is not null && _posWindow.IsLoaded)
+                            {
+                                _ = _posWindow.OnReturnedFromAdminAsync();
+                            }
+                        });
+                    },
+                    assetService: sp.GetRequiredService<MemberAssetBenefitService>(),
+                    marketingService: sp.GetRequiredService<NexPOS.Application.Marketing.MarketingCouponService>(),
+                    financeService: sp.GetRequiredService<NexPOS.Application.Finance.FinanceAnalyticsService>(),
+                    dictService: sp.GetRequiredService<SystemDictService>(),
+                    permissionService: sp.GetRequiredService<SystemPermissionService>(),
+                    displayState: sp.GetRequiredService<PosDisplayState>(),
+                    cashierService: sp.GetRequiredService<NexPOS.Application.Pos.PosCashierService>(),
+                    cloudSyncService: sp.GetRequiredService<NexPOS.Application.CloudSync.MemberCloudSyncService>(),
+                    operatingLedgerService: sp.GetRequiredService<NexPOS.Application.Finance.OperatingLedgerService>());
+
+                win.Closed += (_, _) => adminDispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
+                _adminWindow = win;
+                win.Show();
+                Interlocked.Exchange(ref _isLaunchingAdmin, 0);
+                Dispatcher.Run();
+            }
+            catch (Exception ex)
+            {
+                Interlocked.Exchange(ref _isLaunchingAdmin, 0);
+                _adminWindow = null;
+                _adminDispatcher = null;
+                _adminThread = null;
+                LogUnhandledException("AdminUI.ThreadStartup", ex);
+            }
         })
         {
             Name = "NexPOS.AdminUI",
             IsBackground = true
         };
         adminThread.SetApartmentState(ApartmentState.STA);
+        _adminThread = adminThread;
         adminThread.Start();
     }
 
@@ -526,20 +658,36 @@ public partial class App : System.Windows.Application
     {
         var win = _adminWindow;
         var dispatcher = _adminDispatcher;
+        var thread = _adminThread;
         _adminWindow = null;
         _adminDispatcher = null;
+        _adminThread = null;
+        Interlocked.Exchange(ref _isLaunchingAdmin, 0);
         if (win is null) return;
 
-        if (dispatcher is not null && !dispatcher.HasShutdownStarted)
+        try
         {
-            dispatcher.BeginInvoke(() =>
+            if (dispatcher is not null && !dispatcher.HasShutdownStarted)
             {
-                if (win.IsLoaded) win.Close();
-            });
+                var op = dispatcher.BeginInvoke(() =>
+                {
+                    if (win.IsLoaded) win.Close();
+                });
+                op.Wait(TimeSpan.FromSeconds(3));
+            }
+            else if (win.Dispatcher.CheckAccess() && win.IsLoaded)
+            {
+                win.Close();
+            }
+
+            if (thread is not null && thread.IsAlive && thread != Thread.CurrentThread)
+            {
+                thread.Join(TimeSpan.FromSeconds(3));
+            }
         }
-        else if (win.Dispatcher.CheckAccess() && win.IsLoaded)
+        catch (Exception ex)
         {
-            win.Close();
+            LogUnhandledException("App.CloseAdminWindowSafely", ex);
         }
     }
 
@@ -800,8 +948,17 @@ public partial class App : System.Windows.Application
 
     private static void WriteSmokeReport(string reportPath, object payload)
     {
-        var fullPath = Path.GetFullPath(reportPath);
-        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
-        File.WriteAllText(fullPath, JsonSerializer.Serialize(payload, JsonOptions));
+        try
+        {
+            var fullPath = Path.GetFullPath(reportPath);
+            var dir = Path.GetDirectoryName(fullPath);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            File.WriteAllText(fullPath, JsonSerializer.Serialize(payload, JsonOptions));
+        }
+        catch { }
     }
 }

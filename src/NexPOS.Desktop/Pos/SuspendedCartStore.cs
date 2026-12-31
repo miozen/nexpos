@@ -66,10 +66,11 @@ public sealed class SuspendedCartStore
 
         lock (_sync)
         {
-            // 同 Id 覆盖（异常恢复场景），否则追加。
-            _cache.RemoveAll(x => x.Id == item.Id);
-            _cache.Add(item);
-            Persist();
+            // STAB-09: 先拷贝并原子落盘，成功后再更新内存缓存，避免写盘失败导致内存与磁盘不一致
+            var next = _cache.Where(x => x.Id != item.Id).ToList();
+            next.Add(item);
+            Persist(next);
+            _cache = next;
         }
         return item;
     }
@@ -86,8 +87,10 @@ public sealed class SuspendedCartStore
             }
 
             var item = _cache[index];
-            _cache.RemoveAt(index);
-            Persist();
+            var next = new List<SuspendedCartSnapshot>(_cache);
+            next.RemoveAt(index);
+            Persist(next);
+            _cache = next;
             return item;
         }
     }
@@ -97,8 +100,9 @@ public sealed class SuspendedCartStore
     {
         lock (_sync)
         {
-            _cache.Clear();
-            Persist();
+            var next = new List<SuspendedCartSnapshot>();
+            Persist(next);
+            _cache = next;
         }
     }
 
@@ -120,18 +124,26 @@ public sealed class SuspendedCartStore
             // 反序列化失败视为空（损坏文件不阻断收银，下一笔挂单会覆盖重建）。
             return JsonSerializer.Deserialize<List<SuspendedCartSnapshot>>(json, JsonOptions) ?? [];
         }
-        catch (JsonException)
+        catch (Exception)
         {
+            // STAB-09: 文件损坏或暂时被占用/无权限均降级为空列表，绝不阻断 POS 启动
             return [];
         }
     }
 
-    private void Persist()
+    private void Persist(List<SuspendedCartSnapshot> list)
     {
         // 先写临时文件再原子替换，避免进程中断时留下半截 JSON。
-        var tempPath = _filePath + ".tmp";
-        var json = JsonSerializer.Serialize(_cache, JsonOptions);
-        File.WriteAllText(tempPath, json);
-        File.Move(tempPath, _filePath, overwrite: true);
+        var tempPath = $"{_filePath}.{Guid.NewGuid():N}.tmp";
+        var json = JsonSerializer.Serialize(list, JsonOptions);
+        try
+        {
+            File.WriteAllText(tempPath, json);
+            File.Move(tempPath, _filePath, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+        }
     }
 }

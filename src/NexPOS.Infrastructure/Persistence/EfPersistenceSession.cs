@@ -60,11 +60,25 @@ internal sealed class EfPersistenceSession : IPersistenceSession
 
     public async Task RollbackAsync(CancellationToken ct = default)
     {
-        if (_transaction is not null)
+        if (_transaction is null)
         {
-            await _transaction.RollbackAsync(ct);
-            await _transaction.DisposeAsync();
-            _transaction = null;
+            return;
+        }
+
+        var tx = _transaction;
+        _transaction = null;
+        try
+        {
+            // STAB-25: 回滚必须使用 CancellationToken.None，防止已取消令牌中断回滚并掩盖原始异常
+            await tx.RollbackAsync(CancellationToken.None);
+        }
+        catch
+        {
+            // 连接已断开或事务已自动回滚时不再向上抛出，避免覆盖业务 catch 块中的原始异常
+        }
+        finally
+        {
+            try { await tx.DisposeAsync(); } catch { }
         }
     }
 
@@ -322,9 +336,26 @@ internal sealed class EfPersistenceSession : IPersistenceSession
     public async Task AddMemberBrandLevelAsync(MemberBrandLevel level, CancellationToken ct = default)
         => await _dbContext.MemberBrandLevels.AddAsync(level, ct);
 
+    public Task UpdateMemberBrandLevelAsync(MemberBrandLevel level, CancellationToken ct = default)
+    {
+        var local = _dbContext.MemberBrandLevels.Local.FirstOrDefault(x => x.Id == level.Id);
+        if (local is not null && !ReferenceEquals(local, level))
+        {
+            _dbContext.Entry(local).CurrentValues.SetValues(level);
+        }
+        else
+        {
+            _dbContext.MemberBrandLevels.Update(level);
+        }
+        return Task.CompletedTask;
+    }
+
     public Task RemoveMemberBrandLevelAsync(MemberBrandLevel level, CancellationToken ct = default)
     {
-        _dbContext.MemberBrandLevels.Remove(level);
+        // STAB-15: 同一事务内先新增 SaveChanges 后再经 AsNoTracking 查出删除（如重复手机号批量导入）时，
+        // 必须优先移除 ChangeTracker.Local 中已跟踪的同键实例，避免 ThrowIdentityConflict 崩溃！
+        var local = _dbContext.MemberBrandLevels.Local.FirstOrDefault(x => x.Id == level.Id);
+        _dbContext.MemberBrandLevels.Remove(local ?? level);
         return Task.CompletedTask;
     }
 
@@ -493,15 +524,22 @@ internal sealed class EfPersistenceSession : IPersistenceSession
                 .FirstAsync(ct);
         }
 
-        // 序列不存在：尝试插入 1；并发冲突时由上层重试（唯一键兜底）
+        // 序列不存在：尝试插入 1；并发冲突时分离失败实体并自增重试（唯一键兜底）
+        var created = DocumentSequence.Create(prefix, businessDate, 1, utcNow);
         try
         {
-            await _dbContext.DocumentSequences.AddAsync(DocumentSequence.Create(prefix, businessDate, 1, utcNow), ct);
+            await _dbContext.DocumentSequences.AddAsync(created, ct);
             await _dbContext.SaveChangesAsync(ct);
             return 1;
         }
         catch (DbUpdateException)
         {
+            _dbContext.Entry(created).State = EntityState.Detached;
+            await _dbContext.DocumentSequences
+                .Where(x => x.DocumentPrefix == prefix && x.BusinessDate == businessDate)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(x => x.SequenceValue, x => x.SequenceValue + 1)
+                    .SetProperty(x => x.UpdateTime, utcNow), ct);
             var existing = await _dbContext.DocumentSequences
                 .Where(x => x.DocumentPrefix == prefix && x.BusinessDate == businessDate)
                 .Select(x => x.SequenceValue)
@@ -565,12 +603,13 @@ internal sealed class EfPersistenceSession : IPersistenceSession
         var safeCoupon = PosMath.RoundHalfUp(refundCoupon, PosMath.MoneyScale);
         var cancelDelta = increaseCancelTimes ? 1 : 0;
 
+        // 防止多次部分退或折扣单退货把 ConsumeAmount / ConsumeCoupon 减为负数
         return _dbContext.Members
             .Where(x => x.Id == memberId)
             .ExecuteUpdateAsync(setters => setters
-                .SetProperty(x => x.ConsumeAmount, x => x.ConsumeAmount - safeAmount)
+                .SetProperty(x => x.ConsumeAmount, x => x.ConsumeAmount > safeAmount ? x.ConsumeAmount - safeAmount : 0m)
                 .SetProperty(x => x.Coupon, x => x.Coupon + safeCoupon)
-                .SetProperty(x => x.ConsumeCoupon, x => x.ConsumeCoupon - safeCoupon)
+                .SetProperty(x => x.ConsumeCoupon, x => x.ConsumeCoupon > safeCoupon ? x.ConsumeCoupon - safeCoupon : 0m)
                 .SetProperty(x => x.CancelTimes, x => x.CancelTimes + cancelDelta)
                 .SetProperty(x => x.UpdateTime, utcNow), ct);
     }

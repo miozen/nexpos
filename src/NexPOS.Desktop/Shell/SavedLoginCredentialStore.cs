@@ -44,7 +44,17 @@ public static class SavedLoginCredentialStore
             Directory.CreateDirectory(dataDirectory);
             var json = JsonSerializer.Serialize(new Payload(username.Trim(), password ?? string.Empty));
             var encrypted = ProtectedData.Protect(Encoding.UTF8.GetBytes(json), null, DataProtectionScope.CurrentUser);
-            File.WriteAllBytes(GetFilePath(dataDirectory, slot), encrypted);
+            var target = GetFilePath(dataDirectory, slot);
+            var tmp = $"{target}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                File.WriteAllBytes(tmp, encrypted);
+                File.Move(tmp, target, overwrite: true);
+            }
+            finally
+            {
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            }
         }
         catch
         {

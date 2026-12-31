@@ -222,14 +222,14 @@ public sealed class OrderQueryService
                 }
             }
 
-            if (root.TryGetProperty("totalPaid", out var totalPaidProp))
-            {
-                sb.AppendLine($"[应付金额]：¥{FormatJsonMoney(totalPaidProp)}");
-            }
-
             if (root.TryGetProperty("finalPay", out var finalPayProp))
             {
-                sb.AppendLine($"[实付金额]：¥{FormatJsonMoney(finalPayProp)}");
+                sb.AppendLine($"[应付金额]：¥{FormatJsonMoney(finalPayProp)}");
+            }
+
+            if (root.TryGetProperty("totalPaid", out var totalPaidProp))
+            {
+                sb.AppendLine($"[实付金额]：¥{FormatJsonMoney(totalPaidProp)}");
             }
 
             if (root.TryGetProperty("change", out var changeProp))

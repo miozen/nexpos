@@ -36,6 +36,7 @@ public sealed class InventoryManagementService
 
     public Task<List<GoodsPickView>> SearchGoodsAsync(string keyword, CancellationToken ct = default)
     {
+        _currentUser.EnsureAuthenticated();
         var term = (keyword ?? string.Empty).Trim();
         return ReadAsync(async session =>
         {
@@ -263,6 +264,7 @@ public sealed class InventoryManagementService
 
     public Task<List<StockLogView>> QueryStockLogsAsync(StockLogQuery query, CancellationToken ct = default)
     {
+        _currentUser.EnsureAuthenticated();
         ArgumentNullException.ThrowIfNull(query);
         return ReadAsync(async session =>
         {
@@ -293,13 +295,16 @@ public sealed class InventoryManagementService
     }
 
     public Task<List<DocSummaryView>> QueryInventoryDocsAsync(CancellationToken ct = default)
-        => ReadAsync(async session =>
+    {
+        _currentUser.EnsureAuthenticated();
+        return ReadAsync(async session =>
         {
             var docs = await session.ListInventoryDocsAsync(ct);
             return docs.OrderByDescending(x => x.CreatedAtUtc)
                 .Select(x => new DocSummaryView(x.DocNo, x.DocType, x.TotalQty, x.TotalAmount, x.Operator, x.Remark, x.CreatedAtUtc))
                 .ToList();
         }, ct);
+    }
 
     // ---------- 进销存财报（1:1 复刻 GmsStockAnalysisServiceImpl） ----------
 

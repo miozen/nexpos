@@ -13,13 +13,17 @@ public sealed class FileLoggerProvider : ILoggerProvider
     private readonly LogLevel _minLevel;
     private readonly Lock _writeLock = new();
     private readonly ConcurrentDictionary<string, FileLogger> _loggers = new(StringComparer.Ordinal);
-    private bool _disposed;
+    private volatile bool _disposed;
 
     public FileLoggerProvider(string logsDirectory, LogLevel minLevel = LogLevel.Information)
     {
         _logsDirectory = logsDirectory;
         _minLevel = minLevel;
-        Directory.CreateDirectory(_logsDirectory);
+        try
+        {
+            Directory.CreateDirectory(_logsDirectory);
+        }
+        catch { }
     }
 
     public ILogger CreateLogger(string categoryName)
@@ -35,22 +39,32 @@ public sealed class FileLoggerProvider : ILoggerProvider
         var fileName = $"wanxiang-{DateTime.Now:yyyyMMdd}.log";
         var path = Path.Combine(_logsDirectory, fileName);
 
-        lock (_writeLock)
+        try
         {
-            if (_disposed)
+            lock (_writeLock)
             {
-                return;
-            }
+                if (_disposed)
+                {
+                    return;
+                }
 
-            Directory.CreateDirectory(_logsDirectory);
-            File.AppendAllText(path, formattedLine + Environment.NewLine, Encoding.UTF8);
+                Directory.CreateDirectory(_logsDirectory);
+                File.AppendAllText(path, formattedLine + Environment.NewLine, Encoding.UTF8);
+            }
+        }
+        catch
+        {
+            // 日志落盘失败（磁盘满/杀软占锁）绝不可向上抛出导致业务事务或后台调度崩溃
         }
     }
 
     public void Dispose()
     {
-        _disposed = true;
-        _loggers.Clear();
+        lock (_writeLock)
+        {
+            _disposed = true;
+            _loggers.Clear();
+        }
     }
 
     private sealed class FileLogger : ILogger
@@ -95,6 +109,24 @@ public sealed class FileLoggerProvider : ILoggerProvider
             if (exception is not null)
             {
                 sb.Append(" | EX=").Append(exception.GetType().Name).Append(": ").Append(exception.Message);
+                if (exception.InnerException is not null)
+                {
+                    sb.Append(" | INNER=").Append(exception.InnerException.GetType().Name)
+                      .Append(": ").Append(exception.InnerException.Message);
+                }
+
+                if (!string.IsNullOrWhiteSpace(exception.StackTrace))
+                {
+                    var compactStack = exception.StackTrace
+                        .Replace("\r\n", " <- ")
+                        .Replace('\n', ' ');
+                    if (compactStack.Length > 800)
+                    {
+                        compactStack = compactStack[..800] + "...";
+                    }
+
+                    sb.Append(" | STACK=").Append(compactStack);
+                }
             }
 
             _writeLine(sb.ToString());

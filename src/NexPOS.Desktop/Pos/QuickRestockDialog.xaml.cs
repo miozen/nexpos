@@ -104,8 +104,11 @@ public partial class QuickRestockDialog : Window
         }
     }
 
+    private bool _isSubmitting;
+
     private async void OnConfirmClick(object sender, RoutedEventArgs e)
     {
+        if (_isSubmitting) return;
         if (_selectedGoodsId <= 0)
         {
             ShowError("请先选择要补货的商品。");
@@ -124,6 +127,8 @@ public partial class QuickRestockDialog : Window
             return;
         }
 
+        _isSubmitting = true;
+        if (sender is Button btn) btn.IsEnabled = false;
         try
         {
             await _inventory.InboundAsync(new CreateInboundRequest(
@@ -138,6 +143,11 @@ public partial class QuickRestockDialog : Window
         catch (Exception ex)
         {
             ShowError($"补货入库失败：{ex.Message}");
+        }
+        finally
+        {
+            _isSubmitting = false;
+            if (sender is Button btn2) btn2.IsEnabled = true;
         }
     }
 

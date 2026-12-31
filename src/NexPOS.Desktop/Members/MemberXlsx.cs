@@ -37,9 +37,17 @@ public static class MemberXlsx
 
     public static List<MemberImportRow> ReadImportRows(string path, MemberCatalogView catalog)
     {
-        var brandNameToId = catalog.Brands.ToDictionary(x => x.Name, x => x.Id, StringComparer.Ordinal);
+        var brandNameToId = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var b in catalog.Brands)
+        {
+            if (!string.IsNullOrWhiteSpace(b.Name))
+            {
+                brandNameToId[b.Name] = b.Id;
+            }
+        }
 
-        using var stream = File.OpenRead(path);
+        // STAB-15: 允许文件在 Excel 中打开状态下正常导入
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
 
         var sharedStrings = ReadSharedStrings(zip);
@@ -174,10 +182,20 @@ public static class MemberXlsx
     }
 
     private static decimal ParseDecimal(string value)
-        => decimal.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var result) ? result : 0m;
+    {
+        var cleaned = (value ?? string.Empty).Trim().TrimStart('¥', '￥', '$').TrimEnd('元').Replace(",", string.Empty).Trim();
+        return decimal.TryParse(cleaned, NumberStyles.Any, CultureInfo.InvariantCulture, out var result) ? result : 0m;
+    }
 
     private static int ParseInt(string value)
-        => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var result) ? result : 0;
+    {
+        var cleaned = (value ?? string.Empty).Trim().Replace(",", string.Empty);
+        if (int.TryParse(cleaned, NumberStyles.Integer, CultureInfo.InvariantCulture, out var result))
+            return result;
+        if (decimal.TryParse(cleaned, NumberStyles.Any, CultureInfo.InvariantCulture, out var dec))
+            return (int)Math.Truncate(dec);
+        return 0;
+    }
 
     private static string ToStringInvariant(object? value) => value switch
     {

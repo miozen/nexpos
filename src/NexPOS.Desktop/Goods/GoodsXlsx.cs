@@ -32,7 +32,8 @@ public static class GoodsXlsx
 
     public static List<GoodsImportRow> ReadImportRows(string path)
     {
-        using var stream = File.OpenRead(path);
+        // STAB-15: 使用 FileShare.ReadWrite，允许文件在 Excel 中保持打开状态下正常导入
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
 
         var sharedStrings = ReadSharedStrings(zip);
@@ -184,7 +185,10 @@ public static class GoodsXlsx
     }
 
     private static decimal ParseDecimal(string value)
-        => decimal.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var result) ? result : 0m;
+    {
+        var cleaned = (value ?? string.Empty).Trim().TrimStart('¥', '￥', '$').TrimEnd('元').Replace(",", string.Empty).Trim();
+        return decimal.TryParse(cleaned, NumberStyles.Any, CultureInfo.InvariantCulture, out var result) ? result : 0m;
+    }
 
     private static string ToStringInvariant(object? value) => value switch
     {

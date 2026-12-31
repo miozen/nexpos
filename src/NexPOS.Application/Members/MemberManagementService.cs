@@ -134,7 +134,7 @@ public sealed class MemberManagementService
             throw new BusinessException(BizErrorCode.ValidationFailed, "天数参数异常");
         }
 
-        var threshold = DateTime.Now.AddDays(-days);
+        var threshold = DateTime.UtcNow.AddDays(-days);
         return ReadAsync(async session =>
         {
             var members = (await session.ListMembersAsync(ct))
@@ -262,14 +262,14 @@ public sealed class MemberManagementService
                         ?? throw new BusinessException(BizErrorCode.MemberNotFound, "会员不存在或已被删除");
                     member.Update(request.Name, request.Type, request.Phone, request.Province ?? string.Empty,
                         request.City ?? string.Empty, request.District ?? string.Empty, request.Address ?? string.Empty,
-                        request.Coupon, request.Remark ?? string.Empty, operatorName, DateTime.Now);
+                        request.Coupon, request.Remark ?? string.Empty, operatorName, DateTime.UtcNow);
                 }
                 else
                 {
                     var code = await GenerateCodeAsync(session, token);
                     member = MemberProfile.Create(code, request.Name, request.Type, request.Phone,
                         request.Province ?? string.Empty, request.City ?? string.Empty, request.District ?? string.Empty,
-                        request.Address ?? string.Empty, 0m, request.Remark ?? string.Empty, operatorName, DateTime.Now);
+                        request.Address ?? string.Empty, 0m, request.Remark ?? string.Empty, operatorName, DateTime.UtcNow);
                     await session.AddMemberAsync(member, token);
                 }
 
@@ -337,7 +337,7 @@ public sealed class MemberManagementService
 
                 foreach (var member in members)
                 {
-                    member.MarkDeleted(operatorName, DateTime.Now);
+                    member.MarkDeleted(operatorName, DateTime.UtcNow);
                     await session.MarkCloudSyncOutboxAsync(member.Id, CloudMemberSyncOutbox.OpTombstone, DateTime.UtcNow, token);
                 }
 
@@ -398,10 +398,16 @@ public sealed class MemberManagementService
 
                 var inserted = 0;
                 var updated = 0;
-                var now = DateTime.Now;
+                var now = DateTime.UtcNow;
 
                 foreach (var row in validRows)
                 {
+                    if (row.Balance < 0m || row.Coupon < 0m || row.VoucherCount < 0)
+                    {
+                        throw new BusinessException(BizErrorCode.ValidationFailed,
+                            $"会员【{row.Name} / {row.Phone}】导入的余额、会员券或满减券张数不能为负数。");
+                    }
+
                     var importedLevels = new Dictionary<string, string>(StringComparer.Ordinal);
                     foreach (var pair in row.BrandLevels)
                     {
@@ -432,6 +438,7 @@ public sealed class MemberManagementService
                             merged[pair.Key] = pair.Value;
                         }
                         await SaveBrandLevelsAsync(session, existing.Id, merged, token);
+                        await session.SaveChangesAsync(token);
 
                         if (balanceDelta > 0m)
                         {
@@ -458,6 +465,7 @@ public sealed class MemberManagementService
                         inserted++;
 
                         await SaveBrandLevelsAsync(session, target.Id, importedLevels, token);
+                        await session.SaveChangesAsync(token);
 
                         if (row.Balance > 0m)
                         {
@@ -479,12 +487,14 @@ public sealed class MemberManagementService
                         {
                             await session.AddMemberCouponAsync(MemberCoupon.Create(targetId, DefaultVoucherRuleId, now), token);
                         }
+                        await session.SaveChangesAsync(token);
+                        var afterUnused = await session.CountUnusedMemberCouponsAsync(targetId, token);
                         await session.AddMemberLogAsync(MemberLog.Create(targetId, target.Name, target.Phone,
-                            "VOUCHER", "IMPORT", row.VoucherCount, row.VoucherCount, "导入初始满减券",
+                            "VOUCHER", "IMPORT", row.VoucherCount, afterUnused, "导入初始满减券",
                             "SYS_IMPORT", now, "SYS_IMPORT", 0m), token);
                     }
 
-                    await session.MarkCloudSyncOutboxAsync(targetId, CloudMemberSyncOutbox.OpUpsert, DateTime.UtcNow, token);
+                    await session.MarkCloudSyncOutboxAsync(targetId, CloudMemberSyncOutbox.OpUpsert, now, token);
                 }
 
                 await session.SaveChangesAsync(token);
@@ -623,7 +633,7 @@ public sealed class MemberManagementService
                     throw new BusinessException(BizErrorCode.MemberMergeConflict, blockers[0]);
                 }
 
-                var now = DateTime.Now;
+                var now = DateTime.UtcNow;
                 var unusedCoupons = (await session.ListMemberCouponsAsync(token))
                     .Count(x => x.MemberId == source.Id && x.Status == "UNUSED");
                 var sourceBalance = source.Balance;
@@ -738,7 +748,7 @@ public sealed class MemberManagementService
             return;
         }
 
-        var now = DateTime.Now;
+        var now = DateTime.UtcNow;
         foreach (var pair in levels)
         {
             if (string.IsNullOrWhiteSpace(pair.Value))

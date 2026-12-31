@@ -32,25 +32,32 @@ public partial class AmountPackageEditorWindow : Window
 
     private async Task LoadBrandsAsync()
     {
-        using (_session.BeginAdminScope())
+        try
         {
-            var brands = (await _goodsService.GetCatalogAsync()).Brands;
-            BrandCombo.ItemsSource = brands;
+            using (_session.BeginAdminScope())
+            {
+                var brands = (await _goodsService.GetCatalogAsync()).Brands;
+                BrandCombo.ItemsSource = brands;
 
-            if (_existing is not null)
-            {
-                BrandCombo.SelectedItem = brands.FirstOrDefault(b => b.Id == _existing.BrandId);
-                NameBox.Text = _existing.Name;
-                FaceAmountBox.Text = _existing.FaceAmount.ToString("0.00", CultureInfo.InvariantCulture);
-                SalePriceBox.Text = _existing.SalePrice.ToString("0.00", CultureInfo.InvariantCulture);
-                SortBox.Text = _existing.SortOrder.ToString(CultureInfo.InvariantCulture);
-                EnabledCheck.IsChecked = _existing.Enabled;
-                RemarkBox.Text = _existing.Remark ?? string.Empty;
+                if (_existing is not null)
+                {
+                    BrandCombo.SelectedItem = brands.FirstOrDefault(b => b.Id == _existing.BrandId);
+                    NameBox.Text = _existing.Name;
+                    FaceAmountBox.Text = _existing.FaceAmount.ToString("0.00", CultureInfo.InvariantCulture);
+                    SalePriceBox.Text = _existing.SalePrice.ToString("0.00", CultureInfo.InvariantCulture);
+                    SortBox.Text = _existing.SortOrder.ToString(CultureInfo.InvariantCulture);
+                    EnabledCheck.IsChecked = _existing.Enabled;
+                    RemarkBox.Text = _existing.Remark ?? string.Empty;
+                }
+                else if (brands.Count > 0)
+                {
+                    BrandCombo.SelectedIndex = 0;
+                }
             }
-            else if (brands.Count > 0)
-            {
-                BrandCombo.SelectedIndex = 0;
-            }
+        }
+        catch (Exception ex)
+        {
+            ErrorText.Text = $"加载品牌列表失败：{ex.Message}";
         }
     }
 

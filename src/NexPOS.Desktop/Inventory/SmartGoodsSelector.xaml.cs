@@ -83,9 +83,12 @@ public partial class SmartGoodsSelector : UserControl
         InputBox.Focus();
     }
 
+    private int _searchGeneration;
+
     private async void OnInputTextChanged(object sender, TextChangedEventArgs e)
     {
         UpdatePlaceholder();
+        var gen = ++_searchGeneration;
         if (_suppressTextChanged)
         {
             return;
@@ -101,13 +104,19 @@ public partial class SmartGoodsSelector : UserControl
 
         try
         {
+            await Task.Delay(120);
+            if (gen != _searchGeneration) return;
             var result = await SearchAsync(keyword, CancellationToken.None);
+            if (gen != _searchGeneration) return;
             Suggestions = result;
             SuggestionPopup.IsOpen = result.Count > 0;
         }
         catch (Exception ex)
         {
-            Notification?.Invoke(this, ex.Message);
+            if (gen == _searchGeneration)
+            {
+                Notification?.Invoke(this, ex.Message);
+            }
         }
     }
 

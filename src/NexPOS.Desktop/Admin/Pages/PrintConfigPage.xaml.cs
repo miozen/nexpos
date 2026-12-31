@@ -112,11 +112,23 @@ public partial class PrintConfigPage : UserControl, IAdminPage
         }
     }
 
-    private void OnTestDrawerClick(object sender, RoutedEventArgs e)
+    private async void OnTestDrawerClick(object sender, RoutedEventArgs e)
     {
-        var ok = _receiptPrint.OpenCashDrawer();
-        FeedbackBar.Show(ok ? FeedbackLevel.Success : FeedbackLevel.Warning,
-            ok ? "开钱箱指令已发送至默认打印机。" : "未检测到可用默认打印机，跳过开钱箱测试。");
+        if (sender is Button btn) btn.IsEnabled = false;
+        try
+        {
+            var ok = await _receiptPrint.OpenCashDrawerAsync();
+            FeedbackBar.Show(ok ? FeedbackLevel.Success : FeedbackLevel.Warning,
+                ok ? "开钱箱指令已发送至默认打印机。" : "未检测到可用默认打印机，跳过开钱箱测试。");
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"开钱箱测试失败：{ex.Message}");
+        }
+        finally
+        {
+            if (sender is Button btn2) btn2.IsEnabled = true;
+        }
     }
 
     private void OnFieldChanged(object sender, TextChangedEventArgs e)

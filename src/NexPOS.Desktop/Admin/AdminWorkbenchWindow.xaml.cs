@@ -123,12 +123,19 @@ public partial class AdminWorkbenchWindow : Window
 
     private async void OnWorkbenchLoaded(object sender, RoutedEventArgs e)
     {
-        await ReloadMenuTreeAsync(preserveSelection: false);
-        var defaultNode = AdminMenuTreeBuilder.FindByKey(_menuTree, AdminMenuTreeBuilder.KeyDashboard)
-                          ?? FindFirstLeaf(_menuTree);
-        if (defaultNode is not null)
+        try
         {
-            NavigateToNode(defaultNode);
+            await ReloadMenuTreeAsync(preserveSelection: false);
+            var defaultNode = AdminMenuTreeBuilder.FindByKey(_menuTree, AdminMenuTreeBuilder.KeyDashboard)
+                              ?? FindFirstLeaf(_menuTree);
+            if (defaultNode is not null)
+            {
+                NavigateToNode(defaultNode);
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"后台工作台初始化失败：{ex.Message}", "后台管理", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

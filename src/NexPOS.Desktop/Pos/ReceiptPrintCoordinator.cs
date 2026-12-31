@@ -38,59 +38,67 @@ public sealed class ReceiptPrintCoordinator
     /// <summary>打印交接班对账单（不开钱箱；无默认打印机时降级返回 false）。</summary>
     public bool PrintShiftHandover(ShiftHandoverDto dto)
     {
-        var printer = WindowsRawPrinterService.GetDefaultPrinterName();
-        if (string.IsNullOrWhiteSpace(printer))
-        {
-            _logger.LogWarning("未检测到默认打印机，跳过交接班对账单打印。");
-            return false;
-        }
-
         try
         {
+            var printer = WindowsRawPrinterService.GetDefaultPrinterName();
+            if (string.IsNullOrWhiteSpace(printer))
+            {
+                _logger.LogWarning("未检测到默认打印机，跳过交接班对账单打印。");
+                return false;
+            }
+
             var bytes = ReceiptBuilder.BuildShiftHandover(dto);
             var written = WindowsRawPrinterService.SendRawBytes(printer, bytes, "WanxiangPOS-ShiftHandover");
             _logger.LogInformation("交接班对账单已发送 Printer={Printer} Written={Written}/{Total}",
                 printer, written, bytes.Length);
-            return true;
+            return written == bytes.Length;
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "交接班对账单打印失败，已降级跳过。Printer={Printer}", printer);
+            _logger.LogWarning(ex, "交接班对账单打印失败，已降级跳过。");
             return false;
         }
     }
+
+    /// <summary>异步打印交接班对账单（离线程执行 Win32 Spooler，不阻塞 UI 线程）。</summary>
+    public Task<bool> PrintShiftHandoverAsync(ShiftHandoverDto dto)
+        => Task.Run(() => PrintShiftHandover(dto));
 
     /// <summary>手动开钱箱（旧版 :193-203），失败降级为告警。</summary>
     public bool OpenCashDrawer()
     {
-        var printer = WindowsRawPrinterService.GetDefaultPrinterName();
-        if (string.IsNullOrWhiteSpace(printer))
-        {
-            _logger.LogWarning("未检测到默认打印机，跳过手动开钱箱。");
-            return false;
-        }
-
         try
         {
+            var printer = WindowsRawPrinterService.GetDefaultPrinterName();
+            if (string.IsNullOrWhiteSpace(printer))
+            {
+                _logger.LogWarning("未检测到默认打印机，跳过手动开钱箱。");
+                return false;
+            }
+
             var bytes = ReceiptBuilder.BuildOpenCashDrawerOnly();
             var written = WindowsRawPrinterService.SendRawBytes(printer, bytes, "WanxiangPOS-CashDrawer");
             _logger.LogInformation("手动开钱箱指令已发送 Printer={Printer} Written={Written}/{Total}",
                 printer, written, bytes.Length);
-            return true;
+            return written == bytes.Length;
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "手动开钱箱失败，已降级跳过。Printer={Printer}", printer);
+            _logger.LogWarning(ex, "手动开钱箱失败，已降级跳过。");
             return false;
         }
     }
+
+    /// <summary>异步手动开钱箱（离线程执行 Win32 Spooler，避免脱机打印机冻结收银台）。</summary>
+    public Task<bool> OpenCashDrawerAsync()
+        => Task.Run(OpenCashDrawer);
 
     private async Task<bool> PrintInternalAsync(
         string orderNo, bool hasCashPayment, bool respectAutoPrint)
     {
         try
         {
-            var receipt = await _orderQuery.BuildReceiptAsync(orderNo);
+            var receipt = await _orderQuery.BuildReceiptAsync(orderNo).ConfigureAwait(false);
             if (receipt is null)
             {
                 _logger.LogWarning("小票打印跳过：订单不存在 OrderNo={OrderNo}", orderNo);
@@ -107,18 +115,23 @@ public sealed class ReceiptPrintCoordinator
             // 仅配置开启开钱箱且本次有现金支付才写开箱指令；重打 hasCashPayment=false 恒不开箱。
             var openDrawer = receipt.OpenCashDrawer && hasCashPayment;
             var bytes = ReceiptBuilder.Build(receipt, openDrawer);
-            var printer = WindowsRawPrinterService.GetDefaultPrinterName();
-            if (string.IsNullOrWhiteSpace(printer))
-            {
-                _logger.LogWarning("未检测到默认打印机，小票仅构建未发送 OrderNo={OrderNo} Bytes={Bytes}",
-                    orderNo, bytes.Length);
-                return false;
-            }
 
-            var written = WindowsRawPrinterService.SendRawBytes(printer, bytes);
-            _logger.LogInformation("小票已发送 OrderNo={OrderNo} Printer={Printer} Written={Written}/{Total}",
-                orderNo, printer, written, bytes.Length);
-            return true;
+            // STAB-08: Win32 Spooler P/Invoke 统一在线程池执行，避免脱机打印机阻塞 WPF UI 线程
+            return await Task.Run(() =>
+            {
+                var printer = WindowsRawPrinterService.GetDefaultPrinterName();
+                if (string.IsNullOrWhiteSpace(printer))
+                {
+                    _logger.LogWarning("未检测到默认打印机，小票仅构建未发送 OrderNo={OrderNo} Bytes={Bytes}",
+                        orderNo, bytes.Length);
+                    return false;
+                }
+
+                var written = WindowsRawPrinterService.SendRawBytes(printer, bytes);
+                _logger.LogInformation("小票已发送 OrderNo={OrderNo} Printer={Printer} Written={Written}/{Total}",
+                    orderNo, printer, written, bytes.Length);
+                return written == bytes.Length;
+            }).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

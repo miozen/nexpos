@@ -283,7 +283,16 @@ public sealed class FinanceAnalyticsService
         if (string.IsNullOrWhiteSpace(path)) return;
         var dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
-        File.WriteAllText(path, JsonSerializer.Serialize(record));
+        var tmp = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(tmp, JsonSerializer.Serialize(record));
+            File.Move(tmp, path, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+        }
     }
 
     public async Task<ShiftHandoverDto> GetShiftHandoverAsync(
@@ -335,11 +344,11 @@ public sealed class FinanceAnalyticsService
         var shiftEffective = shiftOrders.Where(o => IsEffective(o.Status)).ToList();
         var shiftPays = pays.Where(p => shiftOrderNos.Contains(p.OrderNo)).ToList();
 
-        // DEF-034: 交接班统一按扣找零后的 NetAmount 统计，避免将现金找零误判为退款或虚增应结存现金
+        // DEF-034 / STAB-20: 交接班统一按扣找零后的 NetAmount 统计，并纳入金额权益提货扫码补差实收
         var cashPay = PosMath.RoundHalfUp(shiftPays.Where(p => IsCode(p.PayMethodCode, "CASH")).Sum(p => p.NetAmount));
         var balancePay = PosMath.RoundHalfUp(shiftPays.Where(p => IsCode(p.PayMethodCode, "BALANCE")).Sum(p => p.NetAmount));
         var scanPays = shiftPays.Where(p => IsCode(p.PayMethodCode, "AGGREGATE")).ToList();
-        var scanPay = PosMath.RoundHalfUp(scanPays.Sum(p => p.NetAmount));
+        var scanPay = PosMath.RoundHalfUp(scanPays.Sum(p => p.NetAmount) + pickupMakeupScan);
 
         var scanBreakdown = scanPays
             .GroupBy(p => string.IsNullOrWhiteSpace(p.PayTag) ? "OTHER" : p.PayTag.Trim().ToUpperInvariant())
@@ -351,36 +360,64 @@ public sealed class FinanceAnalyticsService
             })
             .OrderByDescending(x => x.Amount)
             .ToList();
+        if (pickupMakeupScan > 0m)
+        {
+            var pct = scanPay > 0m ? PosMath.RoundHalfUp(pickupMakeupScan / scanPay * 100m, 1) : 0m;
+            scanBreakdown.Add(new PayChannelItemDto("BENEFIT_MAKEUP", "权益提货扫码补差", pickupMakeupScan, pct, shiftPickups.Count));
+        }
 
         var grossReceived = PosMath.RoundHalfUp(cashPay + scanPay + balancePay);
         var allPaysByOrder = pays.GroupBy(p => p.OrderNo, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
 
-        // DEF-036: 交接班退款严格按退款发生时间（UpdateTime）归属当班，既纳入跨日退款，也不再污染原下单历史班次
-        var shiftRefundedOrders = orders
+        // DEF-036 / STAB-20: 优先按防篡改退款审计日志（PARTIAL_REFUND / FULL_REFUND）精确归属每笔退款的发生时间、金额与实际退款操作员，
+        // 彻底避免跨班次“先部分退、后整单退”重复扣减；对无结构化日志的历史迁移订单自动回退至订单级口径。
+        var allRefundedCandidates = orders
             .Where(o => o.Status is SalesOrder.StatusRefunded or SalesOrder.StatusPartialRefunded or SalesOrder.StatusReturn)
-            .Where(o =>
-            {
-                var refundLocal = ResolveRefundTimeLocal(o);
-                var inShift = refundLocal >= shiftStartLocal && refundLocal <= endLocal;
-                return inShift && (filterCashier is null || (!string.IsNullOrWhiteSpace(o.CreateBy) && o.CreateBy.Contains(filterCashier, StringComparison.OrdinalIgnoreCase)));
-            })
             .ToList();
 
         decimal refundAmount = 0m;
         decimal cashRefund = 0m;
-        foreach (var ord in shiftRefundedOrders)
+        foreach (var ord in allRefundedCandidates)
         {
-            var ordRefund = ord.Status is SalesOrder.StatusRefunded or SalesOrder.StatusReturn
-                ? ord.PayAmount
-                : Math.Max(0m, ord.PayAmount - ord.FinalSalesAmount);
-            if (ordRefund <= 0m) continue;
-            refundAmount = PosMath.RoundHalfUp(refundAmount + ordRefund);
+            var logs = await db.ListOrderLogsByOrderIdAsync(ord.Id, ct);
+            var parsedRefundEvents = new List<(DateTime LocalTime, string Operator, decimal Amount)>();
+            foreach (var log in logs)
+            {
+                if (TryParseRefundLogAmount(log.Description, out var evtAmt) && evtAmt > 0m)
+                {
+                    parsedRefundEvents.Add((log.CreateTime.ToLocalTime(), log.CreateBy ?? string.Empty, evtAmt));
+                }
+            }
+
+            decimal ordRefundInShift = 0m;
+            if (parsedRefundEvents.Count > 0)
+            {
+                ordRefundInShift = PosMath.RoundHalfUp(parsedRefundEvents
+                    .Where(ev => ev.LocalTime >= shiftStartLocal && ev.LocalTime <= endLocal)
+                    .Where(ev => filterCashier is null || ev.Operator.Contains(filterCashier, StringComparison.OrdinalIgnoreCase))
+                    .Sum(ev => ev.Amount));
+            }
+            else
+            {
+                var refundLocal = ResolveRefundTimeLocal(ord);
+                var inShift = refundLocal >= shiftStartLocal && refundLocal <= endLocal;
+                var cashierHit = filterCashier is null || (!string.IsNullOrWhiteSpace(ord.CreateBy) && ord.CreateBy.Contains(filterCashier, StringComparison.OrdinalIgnoreCase));
+                if (inShift && cashierHit)
+                {
+                    ordRefundInShift = ord.Status is SalesOrder.StatusRefunded or SalesOrder.StatusReturn
+                        ? ord.PayAmount
+                        : Math.Max(0m, ord.PayAmount - ord.FinalSalesAmount);
+                }
+            }
+
+            if (ordRefundInShift <= 0m) continue;
+            refundAmount = PosMath.RoundHalfUp(refundAmount + ordRefundInShift);
             if (!allPaysByOrder.TryGetValue(ord.OrderNo, out var oPays) || oPays.Count == 0) continue;
             var oCash = oPays.Where(p => IsCode(p.PayMethodCode, "CASH")).Sum(p => p.NetAmount);
             var oTot = oPays.Sum(p => p.NetAmount);
             if (oCash > 0m && oTot > 0m)
             {
-                cashRefund += PosMath.RoundHalfUp(ordRefund * (oCash / oTot));
+                cashRefund += PosMath.RoundHalfUp(ordRefundInShift * (oCash / oTot));
             }
         }
         cashRefund = PosMath.RoundHalfUp(cashRefund);
@@ -1326,20 +1363,54 @@ public sealed class FinanceAnalyticsService
         return result;
     }
 
+    private static bool TryParseRefundLogAmount(string? description, out decimal amount)
+    {
+        amount = 0m;
+        if (string.IsNullOrWhiteSpace(description) || !description.TrimStart().StartsWith('{'))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(description);
+            var root = doc.RootElement;
+            if (!root.TryGetProperty("action", out var actEl)) return false;
+            var act = actEl.GetString();
+            if (!string.Equals(act, "FULL_REFUND", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(act, "PARTIAL_REFUND", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (!root.TryGetProperty("refundAmount", out var amtEl)) return false;
+            if (amtEl.ValueKind == JsonValueKind.Number && amtEl.TryGetDecimal(out var dec))
+            {
+                amount = PosMath.RoundHalfUp(dec);
+                return true;
+            }
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static (decimal EndingBalance, bool IsHistorical) ComputeEndingMemberBalance(
         List<MemberProfile> members,
         List<MemberLog> logs,
         DateTime endDayLocal)
     {
-        var currentTotal = PosMath.RoundHalfUp(members.Where(m => !m.Deleted).Sum(m => m.Balance));
+        // STAB-19: 合并会员会将来源会员置 Deleted 并写 -X 与目标会员 +X 两条 MERGE 日志；
+        // 必须统计全量会员（含已合并清零账号）余额与全量余额流水，才能让合并净变动抵消为 0、历史总余额准确无漂移。
+        var currentTotal = PosMath.RoundHalfUp(members.Sum(m => m.Balance));
         if (endDayLocal.Date >= DateTime.Today)
         {
             return (currentTotal, false);
         }
 
-        var activeIds = members.Where(m => !m.Deleted).Select(m => m.Id).ToHashSet();
         var deltaAfterEnd = logs
-            .Where(l => activeIds.Contains(l.MemberId))
             .Where(l => string.Equals(l.Type, "BALANCE", StringComparison.OrdinalIgnoreCase))
             .Where(l => l.CreateTime.ToLocalTime().Date > endDayLocal.Date)
             .Sum(l => l.Amount);
@@ -1432,12 +1503,19 @@ public sealed class FinanceAnalyticsService
         string direction,
         decimal curTotal)
     {
+        // STAB-07: 按 CategoryId 单键聚合（取同组最新一条记录的分类名称），避免分类改名后 ToDictionary 报重复键崩溃
         var curMap = curEntries.Where(x => x.Direction == direction)
-            .GroupBy(x => new { x.CategoryId, x.CategoryName })
-            .ToDictionary(g => g.Key.CategoryId, g => (g.Key.CategoryName, Amount: PosMath.RoundHalfUp(g.Sum(x => x.Amount))));
+            .GroupBy(x => x.CategoryId)
+            .ToDictionary(
+                g => g.Key,
+                g => (CategoryName: g.OrderByDescending(e => e.CreatedAtUtc).First().CategoryName,
+                      Amount: PosMath.RoundHalfUp(g.Sum(x => x.Amount))));
         var prevMap = prevEntries.Where(x => x.Direction == direction)
-            .GroupBy(x => new { x.CategoryId, x.CategoryName })
-            .ToDictionary(g => g.Key.CategoryId, g => (g.Key.CategoryName, Amount: PosMath.RoundHalfUp(g.Sum(x => x.Amount))));
+            .GroupBy(x => x.CategoryId)
+            .ToDictionary(
+                g => g.Key,
+                g => (CategoryName: g.OrderByDescending(e => e.CreatedAtUtc).First().CategoryName,
+                      Amount: PosMath.RoundHalfUp(g.Sum(x => x.Amount))));
 
         var allIds = curMap.Keys.Union(prevMap.Keys).Distinct();
         return allIds.Select(id =>

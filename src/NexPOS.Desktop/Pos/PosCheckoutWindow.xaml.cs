@@ -178,7 +178,11 @@ public partial class PosCheckoutWindow : Window
         }
         catch (BusinessException ex)
         {
-            MessageBox.Show(ex.Message, "收银台", MessageBoxButton.OK, MessageBoxImage.Warning);
+            FeedbackBar.Show(FeedbackLevel.Warning, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"刷新商品资料失败：{ex.Message}");
         }
     }
 
@@ -316,9 +320,10 @@ public partial class PosCheckoutWindow : Window
     {
         if (_assetService is null) return;
         _isModalOrAdminOpen = true;
+        MemberBenefitPage? page = null;
         try
         {
-            var page = new MemberBenefitPage(
+            page = new MemberBenefitPage(
                 _assetService, _memberService, _goodsService, _currentUser, new AdminWorkspaceStateStore(),
                 orderQueryService: _orderQueryService, useCashierSession: true,
                 cashierService: _cashier, dictService: _dictService)
@@ -341,6 +346,7 @@ public partial class PosCheckoutWindow : Window
         }
         finally
         {
+            page?.DisposePage();
             _isModalOrAdminOpen = false;
             RestoreScanFocus();
         }
@@ -350,10 +356,11 @@ public partial class PosCheckoutWindow : Window
     {
         if (_inventoryService is null) return;
         _isModalOrAdminOpen = true;
+        InventoryDocPage? page = null;
         try
         {
             // 顶部「极速补货」联动后台完整多品采购入库页（InventoryDocPage），使用当前收银员会话权限，退出后实时刷新前台库存
-            var page = new InventoryDocPage(InventoryDocMode.Inbound, _inventoryService, _currentUser, useCashierSession: true)
+            page = new InventoryDocPage(InventoryDocMode.Inbound, _inventoryService, _currentUser, useCashierSession: true)
             {
                 Margin = new Thickness(12)
             };
@@ -372,8 +379,13 @@ public partial class PosCheckoutWindow : Window
             host.ShowDialog();
             await RefreshAfterRestockAsync();
         }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"补货窗口异常：{ex.Message}");
+        }
         finally
         {
+            page?.DisposePage();
             _isModalOrAdminOpen = false;
             RestoreScanFocus();
         }
@@ -396,6 +408,10 @@ public partial class PosCheckoutWindow : Window
                 await RefreshAfterRestockAsync();
                 FeedbackBar.Show(FeedbackLevel.Success, $"商品「{row.GoodsName}」补货成功，库存已刷新。");
             }
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"快捷补货异常：{ex.Message}");
         }
         finally
         {
@@ -1493,12 +1509,31 @@ public partial class PosCheckoutWindow : Window
             FeedbackBar.Show(FeedbackLevel.Error, $"结算失败：{ex.Message}");
             ScanBox.Focus();
         }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"结算发生系统异常：{ex.Message}");
+            ScanBox.Focus();
+        }
     }
+
+    private CancellationTokenSource? _standbyCts;
 
     private async Task RestoreStandbyAfterDelayAsync()
     {
-        await Task.Delay(3000);
-        _displayState.ShowStandby();
+        _standbyCts?.Cancel();
+        _standbyCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _standbyCts = cts;
+        try
+        {
+            await Task.Delay(3000, cts.Token);
+            // STAB-23: 仅当 3 秒内未开始下一笔新交易（购物车为空）时才恢复待机
+            if (!cts.IsCancellationRequested && _cart.Count == 0)
+            {
+                _displayState.ShowStandby();
+            }
+        }
+        catch (TaskCanceledException) { }
     }
 
     // ---------- 挂单 / 钱箱 ----------
@@ -1509,7 +1544,7 @@ public partial class PosCheckoutWindow : Window
         {
             if (_suspendedStore.LoadAll().Count == 0)
             {
-                MessageBox.Show("当前没有挂单记录。", "挂单", MessageBoxButton.OK, MessageBoxImage.Information);
+                FeedbackBar.Show(FeedbackLevel.Info, "当前没有挂单记录。", autoHide: true);
             }
             else
             {
@@ -1519,19 +1554,28 @@ public partial class PosCheckoutWindow : Window
             return;
         }
 
-        _suspendedStore.Add(new SuspendedCartSnapshot
+        try
         {
-            Time = DateTime.Now.ToString("HH:mm:ss"),
-            MemberId = _member?.Id ?? 0L,
-            MemberName = _member?.Name ?? string.Empty,
-            MemberPhone = _member?.Phone ?? string.Empty,
-            MemberLevelDesc = _member?.LevelDesc ?? string.Empty,
-            MemberBalance = _member?.Balance ?? 0m,
-            MemberCoupon = _member?.Coupon ?? 0m,
-            MemberVoucherCount = _member?.VoucherCount ?? 0,
-            Total = _lastTrial?.FinalPayAmount ?? 0m,
-            Cart = [.. _cart]
-        });
+            _suspendedStore.Add(new SuspendedCartSnapshot
+            {
+                Time = DateTime.Now.ToString("HH:mm:ss"),
+                MemberId = _member?.Id ?? 0L,
+                MemberName = _member?.Name ?? string.Empty,
+                MemberPhone = _member?.Phone ?? string.Empty,
+                MemberLevelDesc = _member?.LevelDesc ?? string.Empty,
+                MemberBalance = _member?.Balance ?? 0m,
+                MemberCoupon = _member?.Coupon ?? 0m,
+                MemberVoucherCount = _member?.VoucherCount ?? 0,
+                Total = _lastTrial?.FinalPayAmount ?? 0m,
+                Cart = [.. _cart]
+            });
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"挂单保存失败（请检查数据目录权限或磁盘空间）：{ex.Message}");
+            ScanBox.Focus();
+            return;
+        }
 
         _cart.Clear();
         RefreshCart();
@@ -1547,7 +1591,7 @@ public partial class PosCheckoutWindow : Window
         var suspended = _suspendedStore.LoadAll();
         if (suspended.Count == 0)
         {
-            MessageBox.Show("没有挂单记录。", "取回挂单", MessageBoxButton.OK, MessageBoxImage.Information);
+            FeedbackBar.Show(FeedbackLevel.Info, "没有挂单记录。", autoHide: true);
             return;
         }
 
@@ -1560,10 +1604,19 @@ public partial class PosCheckoutWindow : Window
 
         // 按 Id 精确取回，避免持久化列表顺序变化导致取错单。
         var selected = suspended[dialog.SelectedIndex];
-        var snapshot = _suspendedStore.Take(selected.Id);
+        SuspendedCartSnapshot? snapshot;
+        try
+        {
+            snapshot = _suspendedStore.Take(selected.Id);
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"取回挂单写盘失败：{ex.Message}");
+            return;
+        }
         if (snapshot is null)
         {
-            MessageBox.Show("该挂单已被取走，请重新选择。", "取回挂单", MessageBoxButton.OK, MessageBoxImage.Information);
+            FeedbackBar.Show(FeedbackLevel.Warning, "该挂单已被取走，请重新选择。", autoHide: true);
             return;
         }
 
@@ -1594,14 +1647,26 @@ public partial class PosCheckoutWindow : Window
         SuspendCountText.Text = count > 0 ? count.ToString() : string.Empty;
     }
 
-    private void OnOpenDrawer(object sender, RoutedEventArgs e)
+    private async void OnOpenDrawer(object sender, RoutedEventArgs e)
     {
-        var sent = _receiptPrint.OpenCashDrawer();
-        MessageBox.Show(
-            sent ? "钱箱开启指令已发送。" : "未检测到默认打印机或发送失败，钱箱指令已跳过。",
-            "钱箱", MessageBoxButton.OK,
-            sent ? MessageBoxImage.Information : MessageBoxImage.Warning);
-        ScanBox.Focus();
+        if (sender is Button btn) btn.IsEnabled = false;
+        try
+        {
+            var sent = await _receiptPrint.OpenCashDrawerAsync();
+            FeedbackBar.Show(
+                sent ? FeedbackLevel.Success : FeedbackLevel.Warning,
+                sent ? "钱箱开启指令已发送。" : "未检测到默认打印机或发送失败，钱箱指令已跳过。",
+                autoHide: true);
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"开钱箱失败：{ex.Message}");
+        }
+        finally
+        {
+            if (sender is Button btn2) btn2.IsEnabled = true;
+            ScanBox.Focus();
+        }
     }
 
     private void ResetDisplayOrderNo()

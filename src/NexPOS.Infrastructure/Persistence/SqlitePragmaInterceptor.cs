@@ -10,10 +10,11 @@ namespace NexPOS.Infrastructure.Persistence;
 /// </summary>
 public sealed class SqlitePragmaInterceptor : DbConnectionInterceptor
 {
+    // STAB-25: 必须先设置 busy_timeout，再切 WAL 与 synchronous=FULL，防止热恢复/迁移切换瞬间并发建连以 0ms 超时触发 SQLITE_BUSY
     private const string ReadWritePragmaSql = """
+        PRAGMA busy_timeout = 5000;
         PRAGMA journal_mode = WAL;
         PRAGMA synchronous = FULL;
-        PRAGMA busy_timeout = 5000;
         PRAGMA foreign_keys = ON;
         """;
 

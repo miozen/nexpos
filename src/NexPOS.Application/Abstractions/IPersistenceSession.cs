@@ -102,6 +102,7 @@ public interface IPersistenceSession : IAsyncDisposable
     Task<List<MemberBrandLevel>> ListMemberBrandLevelsAsync(CancellationToken ct = default);
     Task<List<MemberBrandLevel>> ListMemberBrandLevelsByMemberAsync(long memberId, CancellationToken ct = default);
     Task AddMemberBrandLevelAsync(MemberBrandLevel level, CancellationToken ct = default);
+    Task UpdateMemberBrandLevelAsync(MemberBrandLevel level, CancellationToken ct = default);
     Task RemoveMemberBrandLevelAsync(MemberBrandLevel level, CancellationToken ct = default);
 
     Task<List<MemberLog>> ListMemberLogsAsync(CancellationToken ct = default);

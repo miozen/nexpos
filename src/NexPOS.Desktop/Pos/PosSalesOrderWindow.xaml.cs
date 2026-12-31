@@ -219,17 +219,26 @@ public partial class PosSalesOrderWindow : Window
         }
     }
 
+    private bool _isRefunding;
+
     private async void OnReprintClick(object sender, RoutedEventArgs e)
     {
         if (_currentDetail is null) return;
-        var sent = await _receiptPrint.ReprintAsync(_currentDetail.Header.OrderNo);
-        FeedbackBar.Show(sent ? FeedbackLevel.Success : FeedbackLevel.Warning,
-            sent ? "小票已发送至默认热敏打印机。" : "未检测到可用默认打印机，已跳过补打。");
+        try
+        {
+            var sent = await _receiptPrint.ReprintAsync(_currentDetail.Header.OrderNo);
+            FeedbackBar.Show(sent ? FeedbackLevel.Success : FeedbackLevel.Warning,
+                sent ? "小票已发送至默认热敏打印机。" : "未检测到可用默认打印机，已跳过补打。");
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"补打小票失败：{ex.Message}");
+        }
     }
 
     private async void OnFullRefundClick(object sender, RoutedEventArgs e)
     {
-        if (_currentDetail is null) return;
+        if (_isRefunding || _currentDetail is null) return;
         var orderNo = _currentDetail.Header.OrderNo;
         if (!PartialRefundDialog.ConfirmFullRefund(
                 this, orderNo, _currentDetail.Header.FinalSalesAmount, out var reason, "前台整单退款"))
@@ -237,6 +246,8 @@ public partial class PosSalesOrderWindow : Window
             return;
         }
 
+        _isRefunding = true;
+        if (sender is Button btn) btn.IsEnabled = false;
         try
         {
             await _orderRefund.RefundAsync(new RefundRequest(
@@ -256,11 +267,16 @@ public partial class PosSalesOrderWindow : Window
         {
             FeedbackBar.Show(FeedbackLevel.Error, $"整单退款失败：{ex.Message}");
         }
+        finally
+        {
+            _isRefunding = false;
+            if (sender is Button btn2) btn2.IsEnabled = true;
+        }
     }
 
     private async void OnLineRefundClick(object sender, RoutedEventArgs e)
     {
-        if (_currentDetail is null || sender is not Button { DataContext: LineItemRow row }) return;
+        if (_isRefunding || _currentDetail is null || sender is not Button { DataContext: LineItemRow row } btn) return;
         var orderNo = _currentDetail.Header.OrderNo;
         var detailLine = _currentDetail.Lines.FirstOrDefault(x => x.Id == row.DetailId);
         if (detailLine is null || detailLine.Quantity - detailLine.ReturnQuantity <= 0m)
@@ -279,6 +295,8 @@ public partial class PosSalesOrderWindow : Window
             return;
         }
 
+        _isRefunding = true;
+        btn.IsEnabled = false;
         try
         {
             await _orderRefund.RefundAsync(new RefundRequest(
@@ -297,6 +315,11 @@ public partial class PosSalesOrderWindow : Window
         catch (Exception ex)
         {
             FeedbackBar.Show(FeedbackLevel.Error, $"单品退货失败：{ex.Message}");
+        }
+        finally
+        {
+            _isRefunding = false;
+            btn.IsEnabled = true;
         }
     }
 

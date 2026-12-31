@@ -316,22 +316,30 @@ public partial class OperatingLedgerPage : UserControl, IAdminPage
 
         async Task RefreshCatsAsync()
         {
-            using (_session.BeginAdminScope())
+            try
             {
-                _categories = await _ledger.ListCategoriesAsync();
+                using (_session.BeginAdminScope())
+                {
+                    _categories = await _ledger.ListCategoriesAsync();
+                }
+                dg.ItemsSource = _categories.Select(c => new
+                {
+                    c.Id,
+                    c.Name,
+                    DirectionText = c.Direction == OperatingCategory.DirectionIncome ? "经营收入" : "经营费用",
+                    FixedText = c.IsFixedMonthly ? "是" : "否",
+                    SourceText = c.IsSystem ? "内置" : "自定义"
+                }).ToList();
             }
-            dg.ItemsSource = _categories.Select(c => new
+            catch (Exception ex)
             {
-                c.Id,
-                c.Name,
-                DirectionText = c.Direction == OperatingCategory.DirectionIncome ? "经营收入" : "经营费用",
-                FixedText = c.IsFixedMonthly ? "是" : "否",
-                SourceText = c.IsSystem ? "内置" : "自定义"
-            }).ToList();
+                FeedbackBar.Show(FeedbackLevel.Error, $"加载收支分类失败：{ex.Message}");
+            }
         }
 
         addBtn.Click += async (_, _) =>
         {
+            addBtn.IsEnabled = false;
             var dir = (dirCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? OperatingCategory.DirectionExpense;
             try
             {
@@ -346,6 +354,10 @@ public partial class OperatingLedgerPage : UserControl, IAdminPage
             catch (Exception ex)
             {
                 FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
+            }
+            finally
+            {
+                addBtn.IsEnabled = true;
             }
         };
 

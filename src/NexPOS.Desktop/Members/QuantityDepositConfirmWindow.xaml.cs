@@ -49,17 +49,26 @@ public partial class QuantityDepositConfirmWindow : Window
         ConfirmButton.IsEnabled = PaymentEditor.UnpaidAmount <= 0m;
     }
 
+    private int _retrialGeneration;
+
     private async void OnManualDiscountChanged(object sender, TextChangedEventArgs e)
     {
         if (!_ready) return;
         decimal.TryParse(ManualDiscountBox.Text.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var val);
         val = Math.Clamp(PosMath.RoundHalfUp(Math.Max(0m, val)), 0m, _pricing.TotalMemberAmount);
         _manualDiscount = val;
-        var next = await _retrialFunc(_manualDiscount);
-        if (next is not null)
+        var gen = ++_retrialGeneration;
+        try
         {
-            ApplyPricing(next);
+            await Task.Delay(120);
+            if (gen != _retrialGeneration) return;
+            var next = await _retrialFunc(_manualDiscount);
+            if (gen == _retrialGeneration && next is not null)
+            {
+                ApplyPricing(next);
+            }
         }
+        catch { }
     }
 
     private void OnConfirmClick(object sender, RoutedEventArgs e)

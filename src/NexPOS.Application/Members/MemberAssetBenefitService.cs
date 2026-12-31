@@ -238,6 +238,12 @@ public sealed class MemberAssetBenefitService
 
                     if (request.Quantity > 0)
                     {
+                        // STAB-26: 停用的满减券规则禁止继续发放
+                        if (!rule.Enabled)
+                        {
+                            throw new BusinessException(BizErrorCode.ValidationFailed, $"满减券规则【{rule.Name}】已停用，无法发放。");
+                        }
+
                         for (var i = 0; i < request.Quantity; i++)
                         {
                             await db.AddMemberCouponAsync(MemberCoupon.Create(member.Id, rule.Id, now, orderNo), token);
@@ -1031,8 +1037,16 @@ public sealed class MemberAssetBenefitService
                     ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到指定的金额权益包。");
                 var member = await db.FindMemberByIdAsync(right.MemberId, token)
                     ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到关联会员。");
+                if (member.Deleted)
+                {
+                    throw new BusinessException(BizErrorCode.MemberNotFound, "关联会员已删除或已合并，禁止提货。");
+                }
                 var goods = await db.FindProductByIdAsync(request.GoodsId, token)
                     ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到提货商品。");
+                if (right.BrandId > 0 && goods.BrandId != right.BrandId)
+                {
+                    throw new BusinessException(BizErrorCode.ValidationFailed, $"商品【{goods.Name}】不属于该权益包所属品牌。");
+                }
 
                 var qty = PosMath.RoundHalfUp(request.Quantity, PosMath.QuantityScale);
                 var goodsAmount = PosMath.RoundHalfUp(request.GoodsAmount);
@@ -1051,6 +1065,26 @@ public sealed class MemberAssetBenefitService
                 var seq = await db.NextDocumentSequenceAsync("AP", localNow.ToString("yyyyMMdd"), now, token);
                 var pickupNo = DocumentSequence.ComposeOrderNo("AP", localNow, seq);
 
+                // STAB-14: 若补差采用会员余额支付，必须原子扣减余额并写流水，杜绝退回时凭空造余额！
+                var effectiveMakeupMethod = makeupPay > 0m ? (request.MakeupPayMethod ?? "CASH") : null;
+                if (makeupPay > 0m && string.Equals(effectiveMakeupMethod, PaymentMethod.Balance, StringComparison.OrdinalIgnoreCase))
+                {
+                    var balRows = await db.AdjustMemberBalanceAtomicallyAsync(member.Id, -makeupPay, token);
+                    if (balRows == 0)
+                    {
+                        throw new BusinessException(BizErrorCode.InsufficientBalance, $"会员余额不足以支付补差 ¥{makeupPay:0.00}。");
+                    }
+
+                    var balAfter = await db.GetMemberBalanceAsync(member.Id, token);
+                    await db.AddMemberTransactionAsync(MemberTransaction.Create(
+                        member.Id, MemberTransaction.TypeConsume, -makeupPay, balAfter,
+                        pickupNo, $"金额权益提货补差（{goods.Name}）", now), token);
+                    await db.AddMemberLogAsync(MemberLog.Create(
+                        member.Id, member.Name, member.Phone, "BALANCE", "CONSUME",
+                        -makeupPay, balAfter, $"金额权益提货余额补差（{pickupNo}）",
+                        op, now, pickupNo, 0m), token);
+                }
+
                 // DEF-019: 写入 MP- 库存单据并展开套餐子品
                 var mpDocNo = $"MP-{pickupNo}";
                 var mpDoc = InventoryDoc.Create(mpDocNo, "MEMBER_PICKUP", op,
@@ -1064,7 +1098,7 @@ public sealed class MemberAssetBenefitService
                 var pickup = MemberAmountPickup.Create(
                     pickupNo, right.Id, member.Id, goods.Id, goods.Name, goods.Barcode,
                     qty, goodsAmount, deductRight, makeupPay,
-                    makeupPay > 0m ? (request.MakeupPayMethod ?? "CASH") : null,
+                    effectiveMakeupMethod,
                     op, request.Remark, now);
                 await db.AddMemberAmountPickupAsync(pickup, token);
 
@@ -1216,7 +1250,7 @@ public sealed class MemberAssetBenefitService
         return dash > 0 && int.TryParse(pickupNo[(dash + 1)..], out _) ? pickupNo[..dash] : pickupNo;
     }
 
-    /// <summary>DEF-019: 统一会员权益提货扣库（支持组合套餐展开 + 写 MP- 库存单据明细与流水）。</summary>
+    /// <summary>DEF-019 / STAB-21: 统一会员权益提货扣库（实时回查扣后库存防 EF 缓存脏读 + 套餐子品汇总到单据总量/总成本）。</summary>
     private static async Task<(int Qty, decimal Cost)> DeductBenefitPickupStockAsync(
         IPersistenceSession db, string docNo, string pickupNo, Domain.Goods.Product goods, decimal qty,
         string op, string remark, DateTime utcNow, CancellationToken ct)
@@ -1224,17 +1258,20 @@ public sealed class MemberAssetBenefitService
         var deducted = await db.DeductStockAtomicallyAsync(goods.Id, qty, ct);
         if (deducted == 0)
         {
-            throw new BusinessException(BizErrorCode.InsufficientStock, $"商品【{goods.Name}】库存不足（当前 {goods.Stock:0.##}，需提货 {qty:0.##}）。");
+            throw new BusinessException(BizErrorCode.InsufficientStock, $"商品【{goods.Name}】库存不足（需提货 {qty:0.##}）。");
         }
 
-        var afterStock = PosMath.RoundHalfUp(goods.Stock - qty, PosMath.QuantityScale);
+        // STAB-21: ExecuteUpdateAsync 绕过 EF ChangeTracker，必须通过 AsNoTracking 读库获取真实扣后库存
+        var latestMain = (await db.FindProductsByIdsAsync([goods.Id], ct)).FirstOrDefault();
+        var afterStock = latestMain?.Stock ?? PosMath.RoundHalfUp(goods.Stock - qty, PosMath.QuantityScale);
+        var preStock = PosMath.RoundHalfUp(afterStock + qty, PosMath.QuantityScale);
         var intQty = Math.Max(1, (int)Math.Truncate(qty));
         var cost = goods.AvgCostPrice > 0m ? goods.AvgCostPrice : goods.PurchasePrice;
         await db.AddStockLogAsync(StockLog.Create(
             goods.Id, goods.Name, goods.Barcode, "MEMBER_PICKUP",
             -qty, afterStock, pickupNo, remark, op, cost, PosMath.RoundHalfUp(-qty * cost), utcNow), ct);
         await db.AddInventoryDocItemAsync(InventoryDocItem.Create(
-            docNo, goods.Id, goods.Name, goods.Barcode, -intQty, cost, (long)goods.Stock, (long)afterStock, utcNow), ct);
+            docNo, goods.Id, goods.Name, goods.Barcode, -intQty, cost, (long)preStock, (long)afterStock, utcNow), ct);
 
         var totalQty = intQty;
         var totalCost = PosMath.RoundHalfUp(cost * qty);
@@ -1252,34 +1289,40 @@ public sealed class MemberAssetBenefitService
                 {
                     throw new BusinessException(BizErrorCode.InsufficientStock, $"套餐子商品【{sub.Name}】库存不足。");
                 }
-                var subAfter = PosMath.RoundHalfUp(sub.Stock - subQty, PosMath.QuantityScale);
+                var latestSub = (await db.FindProductsByIdsAsync([sub.Id], ct)).FirstOrDefault();
+                var subAfter = latestSub?.Stock ?? PosMath.RoundHalfUp(sub.Stock - subQty, PosMath.QuantityScale);
+                var subPre = PosMath.RoundHalfUp(subAfter + subQty, PosMath.QuantityScale);
                 var subCost = sub.AvgCostPrice > 0m ? sub.AvgCostPrice : sub.PurchasePrice;
                 var subInt = Math.Max(1, (int)Math.Truncate(subQty));
                 await db.AddStockLogAsync(StockLog.Create(
                     sub.Id, sub.Name, sub.Barcode, "MEMBER_PICKUP",
                     -subQty, subAfter, pickupNo, $"{remark}（套餐子品）", op, subCost, PosMath.RoundHalfUp(-subQty * subCost), utcNow), ct);
                 await db.AddInventoryDocItemAsync(InventoryDocItem.Create(
-                    docNo, sub.Id, sub.Name, sub.Barcode, -subInt, subCost, (long)sub.Stock, (long)subAfter, utcNow), ct);
+                    docNo, sub.Id, sub.Name, sub.Barcode, -subInt, subCost, (long)subPre, (long)subAfter, utcNow), ct);
+                totalQty += subInt;
+                totalCost = PosMath.RoundHalfUp(totalCost + subCost * subQty);
             }
         }
 
         return (totalQty, totalCost);
     }
 
-    /// <summary>DEF-019: 统一会员权益提货退货回库（支持组合套餐展开 + 写 MPR- 库存单据明细与流水）。</summary>
+    /// <summary>DEF-019 / STAB-21: 统一会员权益提货退货回库（实时回查回库后库存 + 套餐子品汇总到单据总量/总成本）。</summary>
     private static async Task<(int Qty, decimal Cost)> RestoreBenefitPickupStockAsync(
         IPersistenceSession db, string docNo, string pickupNo, Domain.Goods.Product goods, decimal qty,
         string op, string remark, DateTime utcNow, CancellationToken ct)
     {
         await db.AddStockAtomicallyAsync(goods.Id, qty, ct);
-        var afterStock = PosMath.RoundHalfUp(goods.Stock + qty, PosMath.QuantityScale);
+        var latestMain = (await db.FindProductsByIdsAsync([goods.Id], ct)).FirstOrDefault();
+        var afterStock = latestMain?.Stock ?? PosMath.RoundHalfUp(goods.Stock + qty, PosMath.QuantityScale);
+        var preStock = Math.Max(0m, PosMath.RoundHalfUp(afterStock - qty, PosMath.QuantityScale));
         var intQty = Math.Max(1, (int)Math.Truncate(qty));
         var cost = goods.AvgCostPrice > 0m ? goods.AvgCostPrice : goods.PurchasePrice;
         await db.AddStockLogAsync(StockLog.Create(
             goods.Id, goods.Name, goods.Barcode, "MEMBER_PICKUP_RETURN",
             qty, afterStock, pickupNo, remark, op, cost, PosMath.RoundHalfUp(qty * cost), utcNow), ct);
         await db.AddInventoryDocItemAsync(InventoryDocItem.Create(
-            docNo, goods.Id, goods.Name, goods.Barcode, intQty, cost, (long)goods.Stock, (long)afterStock, utcNow), ct);
+            docNo, goods.Id, goods.Name, goods.Barcode, intQty, cost, (long)preStock, (long)afterStock, utcNow), ct);
 
         var totalQty = intQty;
         var totalCost = PosMath.RoundHalfUp(cost * qty);
@@ -1293,14 +1336,18 @@ public sealed class MemberAssetBenefitService
                 if (sub is null) continue;
                 var subQty = PosMath.RoundHalfUp(qty * combo.SubGoodsQty, PosMath.QuantityScale);
                 await db.AddStockAtomicallyAsync(sub.Id, subQty, ct);
-                var subAfter = PosMath.RoundHalfUp(sub.Stock + subQty, PosMath.QuantityScale);
+                var latestSub = (await db.FindProductsByIdsAsync([sub.Id], ct)).FirstOrDefault();
+                var subAfter = latestSub?.Stock ?? PosMath.RoundHalfUp(sub.Stock + subQty, PosMath.QuantityScale);
+                var subPre = Math.Max(0m, PosMath.RoundHalfUp(subAfter - subQty, PosMath.QuantityScale));
                 var subCost = sub.AvgCostPrice > 0m ? sub.AvgCostPrice : sub.PurchasePrice;
                 var subInt = Math.Max(1, (int)Math.Truncate(subQty));
                 await db.AddStockLogAsync(StockLog.Create(
                     sub.Id, sub.Name, sub.Barcode, "MEMBER_PICKUP_RETURN",
                     subQty, subAfter, pickupNo, $"{remark}（套餐子品）", op, subCost, PosMath.RoundHalfUp(subQty * subCost), utcNow), ct);
                 await db.AddInventoryDocItemAsync(InventoryDocItem.Create(
-                    docNo, sub.Id, sub.Name, sub.Barcode, subInt, subCost, (long)sub.Stock, (long)subAfter, utcNow), ct);
+                    docNo, sub.Id, sub.Name, sub.Barcode, subInt, subCost, (long)subPre, (long)subAfter, utcNow), ct);
+                totalQty += subInt;
+                totalCost = PosMath.RoundHalfUp(totalCost + subCost * subQty);
             }
         }
 

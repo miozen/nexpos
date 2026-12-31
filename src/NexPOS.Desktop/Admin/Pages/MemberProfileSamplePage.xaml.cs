@@ -414,6 +414,10 @@ public partial class MemberProfileSamplePage : UserControl, IAdminPage
         {
             FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
         }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"编辑会员失败：{ex.Message}");
+        }
     }
 
     private async void OnDeleteClick(object sender, RoutedEventArgs e)
@@ -478,6 +482,10 @@ public partial class MemberProfileSamplePage : UserControl, IAdminPage
         catch (BusinessException ex)
         {
             FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"编辑会员失败：{ex.Message}");
         }
     }
 

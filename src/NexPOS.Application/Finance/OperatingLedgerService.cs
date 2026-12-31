@@ -109,13 +109,21 @@ public sealed class OperatingLedgerService
 
             var nowUtc = DateTime.UtcNow;
             await session.BeginTransactionAsync(token);
-            foreach (var (dir, name, isFixed, sort) in DefaultCategories)
+            try
             {
-                await session.AddOperatingCategoryAsync(
-                    OperatingCategory.Create(name, dir, isSystem: true, isFixedMonthly: isFixed, sort, nowUtc), token);
+                foreach (var (dir, name, isFixed, sort) in DefaultCategories)
+                {
+                    await session.AddOperatingCategoryAsync(
+                        OperatingCategory.Create(name, dir, isSystem: true, isFixedMonthly: isFixed, sort, nowUtc), token);
+                }
+                await session.SaveChangesAsync(token);
+                await session.CommitAsync(token);
             }
-            await session.SaveChangesAsync(token);
-            await session.CommitAsync(token);
+            catch
+            {
+                await session.RollbackAsync(CancellationToken.None);
+                throw;
+            }
         }, ct);
     }
 
@@ -162,22 +170,30 @@ public sealed class OperatingLedgerService
 
             var nowUtc = DateTime.UtcNow;
             await session.BeginTransactionAsync(token);
-            if (request.Id is > 0)
+            try
             {
-                var entity = await session.FindOperatingCategoryByIdAsync(request.Id.Value, token)
-                    ?? throw new BusinessException(BizErrorCode.ValidationFailed, "收支分类不存在。");
-                entity.Update(cleanName, request.IsFixedMonthly, request.Sort, request.Enabled, nowUtc);
-                await session.SaveChangesAsync(token);
-                await session.CommitAsync(token);
-                return entity.Id;
+                if (request.Id is > 0)
+                {
+                    var entity = await session.FindOperatingCategoryByIdAsync(request.Id.Value, token)
+                        ?? throw new BusinessException(BizErrorCode.ValidationFailed, "收支分类不存在。");
+                    entity.Update(cleanName, request.IsFixedMonthly, request.Sort, request.Enabled, nowUtc);
+                    await session.SaveChangesAsync(token);
+                    await session.CommitAsync(token);
+                    return entity.Id;
+                }
+                else
+                {
+                    var entity = OperatingCategory.Create(cleanName, dir, isSystem: false, request.IsFixedMonthly, request.Sort, nowUtc);
+                    await session.AddOperatingCategoryAsync(entity, token);
+                    await session.SaveChangesAsync(token);
+                    await session.CommitAsync(token);
+                    return entity.Id;
+                }
             }
-            else
+            catch
             {
-                var entity = OperatingCategory.Create(cleanName, dir, isSystem: false, request.IsFixedMonthly, request.Sort, nowUtc);
-                await session.AddOperatingCategoryAsync(entity, token);
-                await session.SaveChangesAsync(token);
-                await session.CommitAsync(token);
-                return entity.Id;
+                await session.RollbackAsync(CancellationToken.None);
+                throw;
             }
         }, ct);
     }
@@ -202,9 +218,17 @@ public sealed class OperatingLedgerService
             }
 
             await session.BeginTransactionAsync(token);
-            await session.RemoveOperatingCategoryAsync(entity, token);
-            await session.SaveChangesAsync(token);
-            await session.CommitAsync(token);
+            try
+            {
+                await session.RemoveOperatingCategoryAsync(entity, token);
+                await session.SaveChangesAsync(token);
+                await session.CommitAsync(token);
+            }
+            catch
+            {
+                await session.RollbackAsync(CancellationToken.None);
+                throw;
+            }
         }, ct);
     }
 
@@ -267,24 +291,32 @@ public sealed class OperatingLedgerService
 
             var nowUtc = DateTime.UtcNow;
             await session.BeginTransactionAsync(token);
-            if (request.Id is > 0)
+            try
             {
-                var entry = await session.FindOperatingEntryByIdAsync(request.Id.Value, token)
-                    ?? throw new BusinessException(BizErrorCode.ValidationFailed, "经营收支记录不存在。");
-                entry.Update(request.BusinessDate, dir, cat.Id, cat.Name, request.Amount,
-                    request.PayMethod, request.Summary, request.Remark, nowUtc);
-                await session.SaveChangesAsync(token);
-                await session.CommitAsync(token);
-                return entry.Id;
+                if (request.Id is > 0)
+                {
+                    var entry = await session.FindOperatingEntryByIdAsync(request.Id.Value, token)
+                        ?? throw new BusinessException(BizErrorCode.ValidationFailed, "经营收支记录不存在。");
+                    entry.Update(request.BusinessDate, dir, cat.Id, cat.Name, request.Amount,
+                        request.PayMethod, request.Summary, request.Remark, nowUtc);
+                    await session.SaveChangesAsync(token);
+                    await session.CommitAsync(token);
+                    return entry.Id;
+                }
+                else
+                {
+                    var entry = OperatingEntry.Create(request.BusinessDate, dir, cat.Id, cat.Name, request.Amount,
+                        request.PayMethod, request.Summary, request.Remark, operatorName, nowUtc);
+                    await session.AddOperatingEntryAsync(entry, token);
+                    await session.SaveChangesAsync(token);
+                    await session.CommitAsync(token);
+                    return entry.Id;
+                }
             }
-            else
+            catch
             {
-                var entry = OperatingEntry.Create(request.BusinessDate, dir, cat.Id, cat.Name, request.Amount,
-                    request.PayMethod, request.Summary, request.Remark, operatorName, nowUtc);
-                await session.AddOperatingEntryAsync(entry, token);
-                await session.SaveChangesAsync(token);
-                await session.CommitAsync(token);
-                return entry.Id;
+                await session.RollbackAsync(CancellationToken.None);
+                throw;
             }
         }, ct);
     }
@@ -299,9 +331,17 @@ public sealed class OperatingLedgerService
                 ?? throw new BusinessException(BizErrorCode.ValidationFailed, "经营收支记录不存在。");
 
             await session.BeginTransactionAsync(token);
-            await session.RemoveOperatingEntryAsync(entry, token);
-            await session.SaveChangesAsync(token);
-            await session.CommitAsync(token);
+            try
+            {
+                await session.RemoveOperatingEntryAsync(entry, token);
+                await session.SaveChangesAsync(token);
+                await session.CommitAsync(token);
+            }
+            catch
+            {
+                await session.RollbackAsync(CancellationToken.None);
+                throw;
+            }
         }, ct);
     }
 

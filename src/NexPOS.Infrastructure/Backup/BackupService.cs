@@ -68,7 +68,16 @@ public sealed class BackupService : IBackupService
         Directory.CreateDirectory(full);
         _customBackupDirectory = full;
         Directory.CreateDirectory(_storage.DataDirectory);
-        File.WriteAllText(prefPath, full);
+        var tmp = $"{prefPath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(tmp, full);
+            File.Move(tmp, prefPath, overwrite: true);
+        }
+        finally
+        {
+            TryDeleteFile(tmp);
+        }
         return full;
     }
 
@@ -217,6 +226,13 @@ public sealed class BackupService : IBackupService
             return false;
         }
 
+        // STAB-05: 若恢复发生在全新无原库环境（PreRestoreBackupPath 为空），中断后不应永久锁死启动
+        if (marker.PreRestoreBackupPath is null)
+        {
+            TryDeleteFile(_storage.RestoreStateMarkerPath);
+            return false;
+        }
+
         if (string.IsNullOrWhiteSpace(marker.PreRestoreBackupPath) || !File.Exists(marker.PreRestoreBackupPath))
         {
             throw new BusinessException(
@@ -352,7 +368,7 @@ public sealed class BackupService : IBackupService
             StartedAtUtc: DateTime.UtcNow,
             SourceArchivePath: sourceZipPath,
             PreRestoreBackupPath: preRestorePath);
-        await File.WriteAllTextAsync(
+        await WriteTextAtomicAsync(
             _storage.RestoreStateMarkerPath,
             JsonSerializer.Serialize(marker, JsonOptions),
             ct);
@@ -378,10 +394,11 @@ public sealed class BackupService : IBackupService
                 Directory.CreateDirectory(rollbackDir);
                 try
                 {
-                    var (preManifest, preFailure) = await ExtractAndVerifyArchiveAsync(preRestorePath, rollbackDir, ct);
+                    // STAB-05: 回退必须使用 CancellationToken.None，避免取消令牌中止安全回退
+                    var (preManifest, preFailure) = await ExtractAndVerifyArchiveAsync(preRestorePath, rollbackDir, CancellationToken.None);
                     if (preFailure is null && preManifest is not null)
                     {
-                        await SwapExtractedPayloadIntoLiveAsync(rollbackDir, allowTestHook: false, ct);
+                        await SwapExtractedPayloadIntoLiveAsync(rollbackDir, allowTestHook: false, CancellationToken.None);
                         TryDeleteFile(_storage.RestoreStateMarkerPath);
                         rolledBack = true;
                         _logger.LogWarning("已自动回退至 PreRestore 快照：{PreRestore}", preRestorePath);
@@ -396,6 +413,10 @@ public sealed class BackupService : IBackupService
                     TryDeleteDirectory(rollbackDir);
                 }
             }
+            else if (preRestorePath is null)
+            {
+                TryDeleteFile(_storage.RestoreStateMarkerPath);
+            }
 
             return new BackupRestoreResult(false, sourceZipPath, preRestorePath, rolledBack, ex.Message);
         }
@@ -409,13 +430,20 @@ public sealed class BackupService : IBackupService
             throw new BusinessException(BizErrorCode.BackupRestoreFailed, "暂存目录缺少 wanxiang.db。");
         }
 
-        SqliteConnection.ClearAllPools();
-        DeleteSqliteSidecars(_storage.DatabasePath);
+        // STAB-05: 严格清理旧库的 -wal/-shm/-journal 侧车文件；若仍被并发读连接锁定则直接失败，严禁带着旧 WAL 覆盖主库导致损库
+        await DeleteSqliteSidecarsStrictAsync(_storage.DatabasePath, ct);
 
         var tempTargetDb = _storage.DatabasePath + $".restoring_{Guid.NewGuid():N}";
-        File.Copy(stagedDbPath, tempTargetDb, overwrite: true);
-        File.Move(tempTargetDb, _storage.DatabasePath, overwrite: true);
-        DeleteSqliteSidecars(_storage.DatabasePath);
+        try
+        {
+            File.Copy(stagedDbPath, tempTargetDb, overwrite: true);
+            File.Move(tempTargetDb, _storage.DatabasePath, overwrite: true);
+            await DeleteSqliteSidecarsStrictAsync(_storage.DatabasePath, ct);
+        }
+        finally
+        {
+            TryDeleteFile(tempTargetDb);
+        }
 
         if (allowTestHook)
         {
@@ -453,8 +481,15 @@ public sealed class BackupService : IBackupService
         {
             if (movedOldAssets && Directory.Exists(backupOldAssetsDir))
             {
-                TryDeleteDirectory(_storage.AssetsDirectory);
-                Directory.Move(backupOldAssetsDir, _storage.AssetsDirectory);
+                try
+                {
+                    TryDeleteDirectory(_storage.AssetsDirectory);
+                    Directory.Move(backupOldAssetsDir, _storage.AssetsDirectory);
+                }
+                catch (Exception restoreAssetsEx)
+                {
+                    _logger.LogWarning(restoreAssetsEx, "回退原 assets 目录失败（保留在 {OldDir}）", backupOldAssetsDir);
+                }
             }
             throw;
         }
@@ -468,6 +503,11 @@ public sealed class BackupService : IBackupService
         try
         {
             using var archive = ZipFile.OpenRead(zipPath);
+            if (archive.Entries.Count > 50_000)
+            {
+                return (null, "备份包内文件条目数超出安全上限（50,000），已拒绝解压。");
+            }
+
             var fullExtractRoot = Path.GetFullPath(extractDir);
             if (!fullExtractRoot.EndsWith(Path.DirectorySeparatorChar))
             {
@@ -585,6 +625,14 @@ public sealed class BackupService : IBackupService
         {
             return (null, $"ZIP 压缩包格式损坏：{ex.Message}");
         }
+        catch (JsonException ex)
+        {
+            return (null, $"manifest.json 格式损坏：{ex.Message}");
+        }
+        catch (SqliteException ex)
+        {
+            return (null, $"备份数据库文件损坏或非有效 SQLite 库：{ex.Message}");
+        }
     }
 
     private string ResolveTargetArchivePath(string? destinationZipPath, string kind)
@@ -699,6 +747,70 @@ public sealed class BackupService : IBackupService
 
     private static string NormalizeRelativePath(string path)
         => path.Replace('\\', '/').TrimStart('/');
+
+    private static async Task WriteTextAtomicAsync(string targetPath, string content, CancellationToken ct)
+    {
+        var dir = Path.GetDirectoryName(targetPath);
+        if (!string.IsNullOrWhiteSpace(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        var tmp = $"{targetPath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await File.WriteAllTextAsync(tmp, content, ct);
+            File.Move(tmp, targetPath, overwrite: true);
+        }
+        finally
+        {
+            TryDeleteFile(tmp);
+        }
+    }
+
+    private static async Task DeleteSqliteSidecarsStrictAsync(string dbPath, CancellationToken ct)
+    {
+        var sidecars = new[] { dbPath + "-wal", dbPath + "-shm", dbPath + "-journal" };
+        const int maxAttempts = 5;
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            SqliteConnection.ClearAllPools();
+            IOException? lastError = null;
+            foreach (var sidecar in sidecars)
+            {
+                if (!File.Exists(sidecar))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    File.Delete(sidecar);
+                }
+                catch (IOException ex)
+                {
+                    lastError = ex;
+                }
+            }
+
+            if (lastError is null)
+            {
+                return;
+            }
+
+            if (attempt < maxAttempts)
+            {
+                await Task.Delay(120 * attempt, ct);
+            }
+            else
+            {
+                throw new BusinessException(
+                    BizErrorCode.BackupRestoreFailed,
+                    $"数据库侧车文件正被其他连接占用，无法安全切换（请关闭正在运行的后台查询或稍后重试）：{lastError.Message}",
+                    lastError);
+            }
+        }
+    }
 
     private static void DeleteSqliteSidecars(string dbPath)
     {

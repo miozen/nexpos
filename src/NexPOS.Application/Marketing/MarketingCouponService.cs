@@ -390,7 +390,7 @@ public sealed class MarketingCouponService
                     g => g.Key,
                     g => (
                         Qty: PosMath.RoundHalfUp(g.Sum(i => Math.Max(0m, i.Quantity - i.ReturnQuantity)), PosMath.QuantityScale),
-                        Amt: PosMath.RoundHalfUp(g.Sum(i => i.SalePrice * Math.Max(0m, i.Quantity - i.ReturnQuantity)))
+                        Amt: PosMath.RoundHalfUp(g.Sum(i => i.GoodsPrice * Math.Max(0m, i.Quantity - i.ReturnQuantity)))
                     ));
 
             var amounts = days.Select(d => byDay.TryGetValue(d, out var v) ? v.Amt : 0m).ToList();

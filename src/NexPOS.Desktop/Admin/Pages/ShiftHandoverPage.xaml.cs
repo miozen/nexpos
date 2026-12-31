@@ -173,8 +173,11 @@ public partial class ShiftHandoverPage : UserControl, IAdminPage
         _ = LoadAsync();
     }
 
+    private bool _isConfirmingHandover;
+
     private async void OnConfirmHandoverClick(object sender, RoutedEventArgs e)
     {
+        if (_isConfirmingHandover) return;
         var (_, endLocal) = ReadSelectedRange();
         if (!NebulaConfirmDialog.Confirm(
                 Window.GetWindow(this),
@@ -185,6 +188,8 @@ public partial class ShiftHandoverPage : UserControl, IAdminPage
             return;
         }
 
+        _isConfirmingHandover = true;
+        if (sender is Button btn) btn.IsEnabled = false;
         try
         {
             using (_session.BeginAdminScope())
@@ -199,13 +204,25 @@ public partial class ShiftHandoverPage : UserControl, IAdminPage
         {
             FeedbackBar.Show(FeedbackLevel.Error, $"记录交接班失败：{ex.Message}");
         }
+        finally
+        {
+            _isConfirmingHandover = false;
+            if (sender is Button btn2) btn2.IsEnabled = true;
+        }
     }
 
     private void OnCopySummaryClick(object sender, RoutedEventArgs e)
     {
         if (_current is null) return;
-        Clipboard.SetText(BuildSummaryText());
-        FeedbackBar.Show(FeedbackLevel.Success, "交接班对账单摘要已复制到剪贴板。");
+        try
+        {
+            Clipboard.SetText(BuildSummaryText());
+            FeedbackBar.Show(FeedbackLevel.Success, "交接班对账单摘要已复制到剪贴板。");
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, $"剪贴板暂被占用，请重试：{ex.Message}");
+        }
     }
 
     private void OnPrintClick(object sender, RoutedEventArgs e)

@@ -167,12 +167,13 @@ public sealed class PosCashierService
                     foreach (var item in persistedItems)
                     {
                         var brandId = item.BrandId ?? 0L;
-                        var lineGross = PosMath.RoundHalfUp(item.GoodsPrice * item.Quantity);
-                        var linePay = Math.Max(0m, PosMath.RoundHalfUp(lineGross - item.Coupon));
+                        // STAB-13: item.GoodsPrice 已是核券后的会员成交单价，严禁再减去 item.Coupon 导致绿叶商品实付归零！
+                        var lineSale = PosMath.RoundHalfUp(item.SalePrice * item.Quantity);
+                        var linePay = Math.Max(0m, PosMath.RoundHalfUp(item.GoodsPrice * item.Quantity));
                         var right = MemberQuantityRight.Create(
                             memberId, brandId, null, item.GoodsName,
                             item.GoodsId, item.GoodsName, item.Quantity,
-                            lineGross, linePay, $"{orderNo}-RIGHT-{item.Id}",
+                            lineSale, linePay, $"{orderNo}-RIGHT-{item.Id}",
                             "DEFERRED_QUANTITY_PURCHASE", operatorName, nowUtc);
                         await session.AddMemberQuantityRightAsync(right, token);
                         await session.SaveChangesAsync(token);
@@ -339,10 +340,33 @@ public sealed class PosCashierService
             .ToDictionary(x => x.Id);
 
         var hasMember = request.MemberId is > 0;
+        // STAB-18: 散客禁止核销满减券；使用满减券时必须提供有效规则
+        if (!hasMember && request.VoucherCount > 0)
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "散客不可使用满减券，请先绑定会员。");
+        }
+        if (request.VoucherCount > 0 && request.VoucherRule is null)
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "使用满减券时必须指定有效的券规则。");
+        }
+
         var engineItems = new List<PosCalculationEngine.Item>(request.Items.Count);
         foreach (var cart in request.Items)
         {
             productMap.TryGetValue(cart.GoodsId, out var product);
+            // STAB-16: 拦截已下架或停用的商品参与收银/寄存
+            if (product is not null &&
+                (string.Equals(product.Status, Product.StatusUnShelve, StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(product.Status, Product.StatusDisabled, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new BusinessException(BizErrorCode.ValidationFailed, $"商品【{product.Name}】已下架或停用，不可销售。");
+            }
+
+            if (cart.MemberPrice is < 0m || cart.CouponAmount is < 0m)
+            {
+                throw new BusinessException(BizErrorCode.ValidationFailed, "商品单价与会员券额不能为负数。");
+            }
+
             var effectiveBrandId = product?.BrandId ?? cart.BrandId;
             // DEF-024 (D-04): 仅当商品归属品牌存在且 CouponEnabled == true 时允许扣券，无品牌或未配置一律归零
             var brandAllowsCoupon = effectiveBrandId.HasValue
@@ -399,6 +423,10 @@ public sealed class PosCashierService
             }
             else
             {
+                if (request.VoucherRule.ThresholdAmount < 0m || request.VoucherRule.DiscountAmount < 0m)
+                {
+                    throw new BusinessException(BizErrorCode.ValidationFailed, "满减券门槛与减免金额不能为负数。");
+                }
                 rule = new PosCalculationEngine.VoucherRule
                 {
                     ThresholdAmount = request.VoucherRule.ThresholdAmount,
@@ -514,8 +542,8 @@ public sealed class PosCashierService
                 continue;
             }
 
-            var lineGross = Math.Max(0m, PosMath.RoundHalfUp(item.GoodsPrice * item.Quantity));
-            var lineNet = Math.Max(0m, PosMath.RoundHalfUp(lineGross - item.Coupon));
+            // STAB-13: item.GoodsPrice 已是核券后的会员成交单价，不再重复扣减 item.Coupon
+            var lineNet = Math.Max(0m, PosMath.RoundHalfUp(item.GoodsPrice * item.Quantity));
             brandNetAmounts[item.BrandId.Value] = PosMath.RoundHalfUp(
                 brandNetAmounts.GetValueOrDefault(item.BrandId.Value) + lineNet);
         }

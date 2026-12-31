@@ -344,6 +344,12 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
 
     private void OnPosDisplayStateChanged(object? sender, PropertyChangedEventArgs e)
     {
+        // STAB-28: 忽略后台 60 秒调度心跳属性变更，避免每分钟在 UI 线程重复读盘解码海报原图
+        if (e.PropertyName is nameof(PosDisplayState.SchedulerTickCount) or nameof(PosDisplayState.LastHeartbeatText))
+        {
+            return;
+        }
+
         Dispatcher.InvokeAsync(UpdatePreview);
     }
 

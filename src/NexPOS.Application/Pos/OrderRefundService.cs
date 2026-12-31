@@ -85,6 +85,10 @@ public sealed class OrderRefundService
                     itemsSummary = string.Join("、", request.Lines
                         .Where(l => l.ReturnQty > 0m && detailMap.ContainsKey(l.DetailId))
                         .Select(l => $"{detailMap[l.DetailId].GoodsName} ×{l.ReturnQty:0.###}"));
+                    if (itemsSummary.Length > 1200)
+                    {
+                        itemsSummary = itemsSummary[..1200] + "...";
+                    }
                 }
 
                 var logJson = global::System.Text.Json.JsonSerializer.Serialize(new
@@ -94,16 +98,21 @@ public sealed class OrderRefundService
                     reqId,
                     refundAmount = PosMath.RoundHalfUp(refundAmount),
                     items = itemsSummary,
-                    reason = request.RefundReason
+                    reason = request.RefundReason is { Length: > 300 } r ? r[..300] : request.RefundReason
                 }, new global::System.Text.Json.JsonSerializerOptions
                 {
                     Encoder = global::System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
                 });
+                if (logJson.Length > 2000)
+                {
+                    logJson = logJson[..2000];
+                }
                 await session.AddOrderLogAsync(OrderLog.Create(order.Id, logJson, operatorName, nowUtc), token);
 
                 if (order.MemberId > 0)
                 {
-                    await session.MarkCloudSyncOutboxAsync(order.MemberId, CloudMemberSyncOutbox.OpUpsert, nowUtc, token);
+                    var syncMember = await ResolveEffectiveMemberAsync(session, order.MemberId, token);
+                    await session.MarkCloudSyncOutboxAsync(syncMember?.Id ?? order.MemberId, CloudMemberSyncOutbox.OpUpsert, nowUtc, token);
                 }
 
                 await session.SaveChangesAsync(token);
@@ -264,7 +273,10 @@ public sealed class OrderRefundService
             .GroupBy(x => x.ComboGoodsId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        var docNo = $"{InventoryDoc.PrefixFor(InventoryDoc.TypeReturn)}{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+        var localNow = DateTime.Now;
+        var thSeq = await session.NextDocumentSequenceAsync(
+            InventoryDoc.PrefixFor(InventoryDoc.TypeReturn), localNow.ToString("yyyyMMdd"), utcNow, ct);
+        var docNo = DocumentSequence.ComposeOrderNo(InventoryDoc.PrefixFor(InventoryDoc.TypeReturn), localNow, thSeq);
         var doc = InventoryDoc.Create(docNo, InventoryDoc.TypeReturn, operatorName, null, utcNow);
         decimal totalCost = 0m;
         int totalQty = 0;
@@ -369,6 +381,32 @@ public sealed class OrderRefundService
         await session.AddInventoryDocAsync(doc, ct);
     }
 
+    /// <summary>STAB-19: 若原订单会员已被合并，自动顺着 MergedToMemberId 追踪至存活目标会员，防止退款落入已删幽灵账号。</summary>
+    private static async Task<MemberProfile?> ResolveEffectiveMemberAsync(
+        IPersistenceSession session, long memberId, CancellationToken ct)
+    {
+        var current = await session.FindMemberByIdAsync(memberId, ct);
+        var visited = new HashSet<long> { memberId };
+        for (var hop = 0; hop < 5 && current is { Deleted: true, MergedToMemberId: > 0 }; hop++)
+        {
+            var nextId = current.MergedToMemberId.Value;
+            if (!visited.Add(nextId))
+            {
+                break;
+            }
+
+            var next = await session.FindMemberByIdAsync(nextId, ct);
+            if (next is null)
+            {
+                break;
+            }
+
+            current = next;
+        }
+
+        return current;
+    }
+
     private static async Task RestoreFullOrderAssetsAsync(
         IPersistenceSession session, SalesOrder order, string operatorName, DateTime utcNow, CancellationToken ct)
     {
@@ -377,27 +415,32 @@ public sealed class OrderRefundService
             return;
         }
 
-        var member = await session.FindMemberByIdAsync(order.MemberId, ct);
+        var member = await ResolveEffectiveMemberAsync(session, order.MemberId, ct);
+        var targetMemberId = member?.Id ?? order.MemberId;
         await session.RestoreMemberAssetAtomicallyAsync(
-            order.MemberId, order.FinalSalesAmount, order.CouponAmount, increaseCancelTimes: true, utcNow, ct);
+            targetMemberId, order.FinalSalesAmount, order.CouponAmount, increaseCancelTimes: true, utcNow, ct);
 
         if (order.CouponAmount > 0m && member is not null)
         {
             await session.AddMemberLogAsync(MemberLog.Create(
-                order.MemberId, member.Name, member.Phone, "COUPON", "REFUND",
+                targetMemberId, member.Name, member.Phone, "COUPON", "REFUND",
                 order.CouponAmount, member.Coupon + order.CouponAmount,
                 "售后退货返还会员券", operatorName, utcNow, order.OrderNo, 0m), ct);
         }
 
-        // 满减券回补：仅当 use_voucher_amount > 0 时按 order_no 精确还原原券为 UNUSED
+        // 满减券回补：仅当 use_voucher_amount > 0 时按 order_no 精确还原原券为 UNUSED（原单记录在 order.MemberId 上）
         if (order.UseVoucherAmount > 0m)
         {
             var restoredCount = await session.RestoreMemberCouponsForOrderAsync(order.MemberId, order.OrderNo, ct);
+            if (restoredCount > 0 && targetMemberId != order.MemberId)
+            {
+                await session.TransferUnusedMemberCouponsAsync(order.MemberId, targetMemberId, ct);
+            }
             if (restoredCount > 0 && member is not null)
             {
-                var unused = await session.CountUnusedMemberCouponsAsync(order.MemberId, ct);
+                var unused = await session.CountUnusedMemberCouponsAsync(targetMemberId, ct);
                 await session.AddMemberLogAsync(MemberLog.Create(
-                    order.MemberId, member.Name, member.Phone, "VOUCHER", "REFUND",
+                    targetMemberId, member.Name, member.Phone, "VOUCHER", "REFUND",
                     restoredCount, unused, "整单退款:退回满减券", operatorName, utcNow, order.OrderNo, null), ct);
             }
         }
@@ -408,15 +451,15 @@ public sealed class OrderRefundService
         var balanceRefund = PosMath.RoundHalfUp(Math.Min(rawBalancePaid, Math.Max(0m, order.FinalSalesAmount)));
         if (balanceRefund > 0m)
         {
-            await session.AdjustMemberBalanceAtomicallyAsync(order.MemberId, balanceRefund, ct);
-            var balanceAfter = await session.GetMemberBalanceAsync(order.MemberId, ct);
+            await session.AdjustMemberBalanceAtomicallyAsync(targetMemberId, balanceRefund, ct);
+            var balanceAfter = await session.GetMemberBalanceAsync(targetMemberId, ct);
             await session.AddMemberTransactionAsync(
-                MemberTransaction.Create(order.MemberId, MemberTransaction.TypeRefund, balanceRefund, balanceAfter,
+                MemberTransaction.Create(targetMemberId, MemberTransaction.TypeRefund, balanceRefund, balanceAfter,
                     order.OrderNo, "订单退款回补", utcNow), ct);
             if (member is not null)
             {
                 await session.AddMemberLogAsync(MemberLog.Create(
-                    order.MemberId, member.Name, member.Phone, "BALANCE", "REFUND",
+                    targetMemberId, member.Name, member.Phone, "BALANCE", "REFUND",
                     balanceRefund, balanceAfter, "整单退款:返还余额", operatorName, utcNow, order.OrderNo, 0m), ct);
             }
         }
@@ -431,14 +474,15 @@ public sealed class OrderRefundService
             return;
         }
 
-        var member = await session.FindMemberByIdAsync(order.MemberId, ct);
+        var member = await ResolveEffectiveMemberAsync(session, order.MemberId, ct);
+        var targetMemberId = member?.Id ?? order.MemberId;
         await session.RestoreMemberAssetAtomicallyAsync(
-            order.MemberId, refundSales, refundMemberCoupon, increaseCancelTimes: false, utcNow, ct);
+            targetMemberId, refundSales, refundMemberCoupon, increaseCancelTimes: false, utcNow, ct);
 
         if (refundMemberCoupon > 0m && member is not null)
         {
             await session.AddMemberLogAsync(MemberLog.Create(
-                order.MemberId, member.Name, member.Phone, "COUPON", "REFUND",
+                targetMemberId, member.Name, member.Phone, "COUPON", "REFUND",
                 refundMemberCoupon, member.Coupon + refundMemberCoupon,
                 "售后退货返还会员券", operatorName, utcNow, order.OrderNo, 0m), ct);
         }

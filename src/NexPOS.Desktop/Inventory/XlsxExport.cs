@@ -84,25 +84,30 @@ public static class XlsxExport
             return string.Empty;
         }
 
+        // STAB-28: Excel 内联列表数据校验公式上限为 255 字符，超限或空列表跳过以防 Excel 报文件损坏
         var columns = validations
             .Select(pair => new
             {
                 pair.Key,
-                Values = pair.Value.Where(x => !string.IsNullOrWhiteSpace(x)).Select(Escape).ToList()
+                Joined = string.Join(',', pair.Value.Where(x => !string.IsNullOrWhiteSpace(x)).Select(Escape))
             })
-            .Where(x => x.Values.Count > 0)
+            .Where(x => x.Joined.Length > 0 && x.Joined.Length <= 253)
             .ToList();
+
+        if (columns.Count == 0)
+        {
+            return string.Empty;
+        }
 
         var sb = new StringBuilder();
         sb.Append($"<dataValidations count=\"{columns.Count}\">");
         foreach (var pair in columns)
         {
-            var values = pair.Values;
             var column = ColumnName(pair.Key);
             sb.Append("<dataValidation type=\"list\" allowBlank=\"1\" showErrorMessage=\"1\" " +
-                      "errorTitle=\"会员等级\" error=\"请从列表中选择会员等级\" " +
+                      "errorTitle=\"输入校验\" error=\"请从下拉列表中选择有效选项\" " +
                       $"sqref=\"{column}2:{column}1001\">");
-            sb.Append($"<formula1>&quot;{string.Join(',', values)}&quot;</formula1>");
+            sb.Append($"<formula1>&quot;{pair.Joined}&quot;</formula1>");
             sb.Append("</dataValidation>");
         }
         sb.Append("</dataValidations>");
@@ -142,8 +147,25 @@ public static class XlsxExport
     }
 
     private static string Escape(string value)
-        => value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;")
-            .Replace("\"", "&quot;").Replace("'", "&apos;");
+    {
+        if (string.IsNullOrEmpty(value)) return string.Empty;
+        // STAB-28: 过滤 XML 1.0 非法控制字符（0x00-0x08, 0x0B, 0x0C, 0x0E-0x1F），防止扫码控制字节损坏 .xlsx
+        var sb = new StringBuilder(value.Length);
+        foreach (var ch in value)
+        {
+            if (ch < 0x20 && ch != '\t' && ch != '\n' && ch != '\r') continue;
+            sb.Append(ch switch
+            {
+                '&' => "&amp;",
+                '<' => "&lt;",
+                '>' => "&gt;",
+                '"' => "&quot;",
+                '\'' => "&apos;",
+                _ => ch.ToString()
+            });
+        }
+        return sb.ToString();
+    }
 
     private static string SanitizeSheetName(string name)
     {

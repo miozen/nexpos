@@ -99,6 +99,16 @@ public partial class MemberPickerDialog : Window
             CandidateList.ItemsSource = _candidates;
             StatusText.Text = ex.Message;
         }
+        catch (Exception ex)
+        {
+            if (generation != _generation)
+            {
+                return;
+            }
+            _candidates = [];
+            CandidateList.ItemsSource = _candidates;
+            StatusText.Text = $"搜索会员失败：{ex.Message}";
+        }
     }
 
     private void OnSearchKeyDown(object sender, KeyEventArgs e)

@@ -195,6 +195,10 @@ public partial class BenefitTierPage : UserControl, IAdminPage
         {
             FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
         }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"删除权益档位失败：{ex.Message}");
+        }
     }
 
     private sealed class BenefitTierGridRow

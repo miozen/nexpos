@@ -301,33 +301,43 @@ public sealed class MemberCloudSyncService
             var items = new List<CloudSyncItem>(claimed.Count);
             await using (var session = await _sessionFactory.CreateSessionAsync(ct))
             {
+                var upsertMemberIds = claimed
+                    .Where(x => string.Equals(x.Operation, CloudMemberSyncOutbox.OpUpsert, StringComparison.Ordinal))
+                    .Select(x => x.MemberId)
+                    .Distinct()
+                    .ToList();
+                var snapshotMap = await _snapshotAssembler.AssembleBatchAsync(session, upsertMemberIds, ct);
+
                 foreach (var outbox in claimed)
                 {
                     MemberCloudSnapshot? snapshot = null;
+                    var publishOutbox = outbox;
                     if (string.Equals(outbox.Operation, CloudMemberSyncOutbox.OpUpsert, StringComparison.Ordinal))
                     {
-                        snapshot = await _snapshotAssembler.AssembleAsync(session, outbox.MemberId, ct);
+                        snapshotMap.TryGetValue(outbox.MemberId, out snapshot);
                         if (snapshot is null)
                         {
-                            // 极端情况下会员记录物理不存在，退化为 TOMBSTONE 避免无限重试
-                            outbox.MarkLatest(CloudMemberSyncOutbox.OpTombstone, _utcNow());
+                            // STAB-11: 会员记录物理不存在时退化为 TOMBSTONE，但绝不修改原 claimed 实体的 SnapshotVersion，
+                            // 否则 AcknowledgeBatchAsync 的版本比对将永远不匹配并陷入 5 分钟永久死循环！
+                            publishOutbox = CloudMemberSyncOutbox.Create(outbox.MemberId, CloudMemberSyncOutbox.OpTombstone, _utcNow());
                         }
                     }
 
-                    items.Add(new CloudSyncItem(outbox, snapshot));
+                    items.Add(new CloudSyncItem(publishOutbox, snapshot));
                 }
             }
 
             try
             {
                 await _publisher.PublishAsync(config, items, ct);
-                await AcknowledgeBatchAsync(claimed, ct);
+                await AcknowledgeBatchAsync(claimed, CancellationToken.None);
                 return claimed.Count;
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "NexPos云同步批次发布失败，Count={Count}。", claimed.Count);
-                await FailBatchAsync(claimed, ex.Message, ct);
+                // STAB-11: 必须用 CancellationToken.None 释放 PROCESSING 状态，避免关机取消令牌把批次锁死 5 分钟
+                await FailBatchAsync(claimed, ex.Message, CancellationToken.None);
                 throw;
             }
         }

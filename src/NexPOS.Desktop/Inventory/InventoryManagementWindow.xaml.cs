@@ -56,6 +56,7 @@ public partial class InventoryManagementWindow : Window
 
         _trendTimer = new DispatcherTimer(TimeSpan.FromMinutes(5), DispatcherPriority.Normal, OnTrendTimerTick, Dispatcher);
         _trendTimer.Start();
+        Closed += (_, _) => _trendTimer.Stop();
 
         Loaded += async (_, _) => await LoadAsync();
         TrendCanvas.SizeChanged += (_, _) => DrawTrendChart();
@@ -500,14 +501,21 @@ public partial class InventoryManagementWindow : Window
         }
 
         var items = AnalysisGrid.ItemsSource?.Cast<StockAnalysisRowView>().ToList() ?? [];
-        XlsxExport.Write(dialog.FileName, "进销存明细",
-            ["审计标的物 (商品)", "国际条码", "采购入库", "售后退回", "销售卖出", "报损销毁", "盘点盈亏", "期间净变动", "进货成本价", "资产流失总额"],
-            items.Select(x => (IReadOnlyList<string>)
-            [
-                x.Source.GoodsName, x.Source.GoodsBarcode, x.InboundText, x.ReturnText, x.SaleText,
-                x.ScrapText, x.CheckText, x.NetText, x.PurchasePriceText, x.LossText
-            ]).ToList());
-        StatusText.Text = $"Excel 报表已导出：{dialog.FileName}";
+        try
+        {
+            XlsxExport.Write(dialog.FileName, "进销存明细",
+                ["审计标的物 (商品)", "国际条码", "采购入库", "售后退回", "销售卖出", "报损销毁", "盘点盈亏", "期间净变动", "进货成本价", "资产流失总额"],
+                items.Select(x => (IReadOnlyList<string>)
+                [
+                    x.Source.GoodsName, x.Source.GoodsBarcode, x.InboundText, x.ReturnText, x.SaleText,
+                    x.ScrapText, x.CheckText, x.NetText, x.PurchasePriceText, x.LossText
+                ]).ToList());
+            StatusText.Text = $"Excel 报表已导出：{dialog.FileName}";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"导出失败（文件可能正被 Excel 占用）：{ex.Message}";
+        }
     }
 
     // ---------- 周转预警 ----------
@@ -599,14 +607,21 @@ public partial class InventoryManagementWindow : Window
         }
 
         var rows = ReplenishGrid.ItemsSource?.Cast<TurnoverRowView>().ToList() ?? [];
-        XlsxExport.Write(dialog.FileName, "采购明细",
-            ["序号", "商品名称", "当前库存", "建议补货量", "实际采购量", "备注"],
-            rows.Select((x, i) => (IReadOnlyList<string>)
-            [
-                (i + 1).ToString(), x.Source.GoodsName, x.Source.CurrentStock.ToString("0.###"),
-                x.Source.SuggestedQty.ToString("0.###"), string.Empty, string.Empty
-            ]).ToList());
-        StatusText.Text = $"采购建议单已导出：{dialog.FileName}";
+        try
+        {
+            XlsxExport.Write(dialog.FileName, "采购明细",
+                ["序号", "商品名称", "当前库存", "建议补货量", "实际采购量", "备注"],
+                rows.Select((x, i) => (IReadOnlyList<string>)
+                [
+                    (i + 1).ToString(), x.Source.GoodsName, x.Source.CurrentStock.ToString("0.###"),
+                    x.Source.SuggestedQty.ToString("0.###"), string.Empty, string.Empty
+                ]).ToList());
+            StatusText.Text = $"采购建议单已导出：{dialog.FileName}";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"导出失败（文件可能正被 Excel 占用）：{ex.Message}";
+        }
     }
 
     private void OnExportDeadClick(object sender, RoutedEventArgs e)
@@ -618,14 +633,21 @@ public partial class InventoryManagementWindow : Window
         }
 
         var rows = DeadStockGrid.ItemsSource?.Cast<TurnoverRowView>().ToList() ?? [];
-        XlsxExport.Write(dialog.FileName, "清仓明细",
-            ["序号", "僵尸商品名称", "积压库存", "滞销天数", "处理方案"],
-            rows.Select((x, i) => (IReadOnlyList<string>)
-            [
-                (i + 1).ToString(), x.Source.GoodsName, x.Source.CurrentStock.ToString("0.###"),
-                x.Source.DeadDays.ToString(), string.Empty
-            ]).ToList());
-        StatusText.Text = $"清仓单已导出：{dialog.FileName}";
+        try
+        {
+            XlsxExport.Write(dialog.FileName, "清仓明细",
+                ["序号", "僵尸商品名称", "积压库存", "滞销天数", "处理方案"],
+                rows.Select((x, i) => (IReadOnlyList<string>)
+                [
+                    (i + 1).ToString(), x.Source.GoodsName, x.Source.CurrentStock.ToString("0.###"),
+                    x.Source.DeadDays.ToString(), string.Empty
+                ]).ToList());
+            StatusText.Text = $"清仓单已导出：{dialog.FileName}";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"导出失败（文件可能正被 Excel 占用）：{ex.Message}";
+        }
     }
 
     // ---------- 手工改库存（D-024） ----------
@@ -660,9 +682,21 @@ public partial class InventoryManagementWindow : Window
             return;
         }
 
-        await RunAsync(() => _service.ManualAdjustAsync(new ManualAdjustRequest(
-            _manualGoods.Id, target, ManualReasonBox.Text)), InventoryUiText.ManualAdjustSuccess);
-        ManualReasonBox.Clear();
-        await QueryLogsAsync();
+        if (sender is Button btn) btn.IsEnabled = false;
+        try
+        {
+            await RunAsync(() => _service.ManualAdjustAsync(new ManualAdjustRequest(
+                _manualGoods.Id, target, ManualReasonBox.Text)), InventoryUiText.ManualAdjustSuccess);
+            ManualReasonBox.Clear();
+            await QueryLogsAsync();
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"手工改库存失败：{ex.Message}";
+        }
+        finally
+        {
+            if (sender is Button btn2) btn2.IsEnabled = CanEdit;
+        }
     }
 }
