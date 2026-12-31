@@ -62,7 +62,13 @@ public partial class ProductEditorWindow : Window
             StockBox.Text = FormatDecimal(original.Stock);
             UnitBox.Text = original.Unit ?? string.Empty;
             SizeBox.Text = original.Size ?? string.Empty;
+            DescriptionBox.Text = original.Description ?? string.Empty;
             IsComboCheck.IsChecked = original.IsCombo;
+            if (original.IsCombo)
+            {
+                // DEF-004: 曾经是套餐永远是套餐，界面同步锁定防止降级
+                IsComboCheck.IsEnabled = false;
+            }
             IsDiscountCheck.IsChecked = original.IsDiscountParticipable;
         }
 

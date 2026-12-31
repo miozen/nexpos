@@ -1,10 +1,13 @@
 using System.Globalization;
+using System.Text.Json;
 using NexPOS.Application.Abstractions;
+using NexPOS.Application.System;
 using NexPOS.Domain.Finance;
 using NexPOS.Domain.Inventory;
 using NexPOS.Domain.Members;
 using NexPOS.Domain.Pos;
 using NexPOS.Domain.Shared;
+using NexPOS.Domain.System;
 
 namespace NexPOS.Application.Finance;
 
@@ -14,16 +17,39 @@ namespace NexPOS.Application.Finance;
 public sealed class FinanceAnalyticsService
 {
     private readonly IPersistenceSessionFactory _sessionFactory;
+    private readonly CurrentUserSession? _currentUser;
 
-    public FinanceAnalyticsService(IPersistenceSessionFactory sessionFactory)
+    public FinanceAnalyticsService(IPersistenceSessionFactory sessionFactory, CurrentUserSession? currentUser = null)
     {
         _sessionFactory = sessionFactory;
+        _currentUser = currentUser;
+    }
+
+    /// <summary>DEF-029: Application 层财务访问权限二次校验（允许 OrderList 或 PosCashier 查交接班）。</summary>
+    private void EnsureFinancePermission(bool allowCashier = false)
+    {
+        if (_currentUser is null)
+        {
+            return;
+        }
+
+        _currentUser.EnsureAuthenticated();
+
+        if (_currentUser.Current!.IsAdmin ||
+            _currentUser.HasPermission(PermissionCatalog.OrderList) ||
+            (allowCashier && _currentUser.HasPermission(PermissionCatalog.PosCashier)))
+        {
+            return;
+        }
+
+        throw new BusinessException(BizErrorCode.Forbidden, "当前账号没有查看财务报表的权限。");
     }
 
     // ==================== 1. 首页仪表盘（1:1 对齐 dashboard/index.vue） ====================
 
     public async Task<DashboardSummaryDto> GetDashboardSummaryAsync(string timeRange = "today", CancellationToken ct = default)
     {
+        EnsureFinancePermission(allowCashier: true);
         var range = (timeRange ?? "today").Trim().ToLowerInvariant();
         if (range is not ("today" or "month" or "year" or "total")) range = "today";
 
@@ -154,6 +180,7 @@ public sealed class FinanceAnalyticsService
 
     public async Task<FinanceTodayDto> GetFinanceTodayAsync(DateTime dateLocal, CancellationToken ct = default)
     {
+        EnsureFinancePermission();
         var day = dateLocal.Date;
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
         var orders = await db.ListSalesOrdersAsync(ct);
@@ -177,7 +204,8 @@ public sealed class FinanceAnalyticsService
         var grossProfit = PosMath.RoundHalfUp(netIncome - costAmount);
 
         var dayPays = pays.Where(p => dayEffectiveNos.Contains(p.OrderNo)).ToList();
-        var externalSales = dayPays.Where(p => !IsCode(p.PayMethodCode, "BALANCE")).Sum(p => p.PayAmount);
+        // DEF-034: 统一使用扣找零后的 NetAmount，落实 D-01
+        var externalSales = dayPays.Where(p => !IsCode(p.PayMethodCode, "BALANCE")).Sum(p => p.NetAmount);
         var dayRechargeCash = recharges
             .Where(r => r.Status == RechargeOrder.StatusPaid && r.Amount > 0m && r.CreateTime.ToLocalTime().Date == day)
             .Sum(r => r.RealAmount);
@@ -201,6 +229,7 @@ public sealed class FinanceAnalyticsService
         string? cashierName = null,
         CancellationToken ct = default)
     {
+        EnsureFinancePermission(allowCashier: true);
         var endLocal = shiftEndLocal ?? DateTime.Now;
         var filterCashier = string.IsNullOrWhiteSpace(cashierName) ? null : cashierName.Trim();
 
@@ -216,25 +245,44 @@ public sealed class FinanceAnalyticsService
             .ToList();
 
         var recharges = await db.ListRechargeOrdersAsync(ct);
+        var memberLogs = filterCashier is not null ? await db.ListMemberLogsAsync(ct) : [];
+        var rechargeOperatorByNo = memberLogs
+            .Where(l => !string.IsNullOrWhiteSpace(l.OrderNo) && !string.IsNullOrWhiteSpace(l.CreateBy))
+            .GroupBy(l => l.OrderNo!, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First().CreateBy!, StringComparer.Ordinal);
+
+        // DEF-029: 按收银员筛选交接班时，同步按操作人过滤储值充值单
         var shiftRecharges = recharges
             .Where(r => r.Status == RechargeOrder.StatusPaid && r.Amount > 0m)
             .Where(r => { var t = r.CreateTime.ToLocalTime(); return t >= shiftStartLocal && t <= endLocal; })
+            .Where(r => filterCashier is null ||
+                        (rechargeOperatorByNo.TryGetValue(r.OrderNo, out var op) &&
+                         op.Contains(filterCashier, StringComparison.OrdinalIgnoreCase)))
             .ToList();
+
+        // DEF-035: 纳入当班金额权益提货外部补差实收（保留批次全部行，防止多品首行 MakeupPayAmount=0 但携整单 PaymentsJson 被误滤）
+        var shiftPickups = (await db.ListMemberAmountPickupsAsync(null, ct))
+            .Where(p => p.Status != MemberAmountPickup.StatusRefunded)
+            .Where(p => { var t = p.CreateTime.ToLocalTime(); return t >= shiftStartLocal && t <= endLocal; })
+            .Where(p => filterCashier is null || (!string.IsNullOrWhiteSpace(p.OperatorName) && p.OperatorName.Contains(filterCashier, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        var (pickupMakeupCash, pickupMakeupScan) = ExtractExternalMakeupPay(shiftPickups);
 
         var shiftOrderNos = shiftOrders.Select(o => o.OrderNo).ToHashSet(StringComparer.Ordinal);
         var shiftEffective = shiftOrders.Where(o => IsEffective(o.Status)).ToList();
         var shiftPays = pays.Where(p => shiftOrderNos.Contains(p.OrderNo)).ToList();
 
-        var cashPay = PosMath.RoundHalfUp(shiftPays.Where(p => IsCode(p.PayMethodCode, "CASH")).Sum(p => p.PayAmount));
-        var balancePay = PosMath.RoundHalfUp(shiftPays.Where(p => IsCode(p.PayMethodCode, "BALANCE")).Sum(p => p.PayAmount));
+        // DEF-034: 交接班统一按扣找零后的 NetAmount 统计，避免将现金找零误判为退款或虚增应结存现金
+        var cashPay = PosMath.RoundHalfUp(shiftPays.Where(p => IsCode(p.PayMethodCode, "CASH")).Sum(p => p.NetAmount));
+        var balancePay = PosMath.RoundHalfUp(shiftPays.Where(p => IsCode(p.PayMethodCode, "BALANCE")).Sum(p => p.NetAmount));
         var scanPays = shiftPays.Where(p => IsCode(p.PayMethodCode, "AGGREGATE")).ToList();
-        var scanPay = PosMath.RoundHalfUp(scanPays.Sum(p => p.PayAmount));
+        var scanPay = PosMath.RoundHalfUp(scanPays.Sum(p => p.NetAmount));
 
         var scanBreakdown = scanPays
             .GroupBy(p => string.IsNullOrWhiteSpace(p.PayTag) ? "OTHER" : p.PayTag.Trim().ToUpperInvariant())
             .Select(g =>
             {
-                var amt = PosMath.RoundHalfUp(g.Sum(x => x.PayAmount));
+                var amt = PosMath.RoundHalfUp(g.Sum(x => x.NetAmount));
                 var pct = scanPay > 0m ? PosMath.RoundHalfUp(amt / scanPay * 100m, 1) : 0m;
                 return new PayChannelItemDto(g.Key, ResolvePayTagName(g.Key), amt, pct, g.Count());
             })
@@ -242,8 +290,38 @@ public sealed class FinanceAnalyticsService
             .ToList();
 
         var grossReceived = PosMath.RoundHalfUp(cashPay + scanPay + balancePay);
-        var netIncome = PosMath.RoundHalfUp(shiftEffective.Sum(o => o.FinalSalesAmount));
-        var refundAmount = PosMath.RoundHalfUp(Math.Max(0m, grossReceived - netIncome));
+        var allPaysByOrder = pays.GroupBy(p => p.OrderNo, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+
+        // DEF-036: 交接班退款严格按退款发生时间（UpdateTime）归属当班，既纳入跨日退款，也不再污染原下单历史班次
+        var shiftRefundedOrders = orders
+            .Where(o => o.Status is SalesOrder.StatusRefunded or SalesOrder.StatusPartialRefunded or SalesOrder.StatusReturn)
+            .Where(o =>
+            {
+                var refundLocal = ResolveRefundTimeLocal(o);
+                var inShift = refundLocal >= shiftStartLocal && refundLocal <= endLocal;
+                return inShift && (filterCashier is null || (!string.IsNullOrWhiteSpace(o.CreateBy) && o.CreateBy.Contains(filterCashier, StringComparison.OrdinalIgnoreCase)));
+            })
+            .ToList();
+
+        decimal refundAmount = 0m;
+        decimal cashRefund = 0m;
+        foreach (var ord in shiftRefundedOrders)
+        {
+            var ordRefund = ord.Status is SalesOrder.StatusRefunded or SalesOrder.StatusReturn
+                ? ord.PayAmount
+                : Math.Max(0m, ord.PayAmount - ord.FinalSalesAmount);
+            if (ordRefund <= 0m) continue;
+            refundAmount = PosMath.RoundHalfUp(refundAmount + ordRefund);
+            if (!allPaysByOrder.TryGetValue(ord.OrderNo, out var oPays) || oPays.Count == 0) continue;
+            var oCash = oPays.Where(p => IsCode(p.PayMethodCode, "CASH")).Sum(p => p.NetAmount);
+            var oTot = oPays.Sum(p => p.NetAmount);
+            if (oCash > 0m && oTot > 0m)
+            {
+                cashRefund += PosMath.RoundHalfUp(ordRefund * (oCash / oTot));
+            }
+        }
+        cashRefund = PosMath.RoundHalfUp(cashRefund);
+        var netIncome = PosMath.RoundHalfUp(grossReceived - refundAmount);
 
         // 现金退款估算（按退款单中现金支付占比或整单现金退回）与当班储值收款
         var rechargeCash = PosMath.RoundHalfUp(shiftRecharges
@@ -253,24 +331,7 @@ public sealed class FinanceAnalyticsService
         var rechargeTotal = PosMath.RoundHalfUp(shiftRecharges.Sum(r => r.RealAmount));
         var rechargeScan = PosMath.RoundHalfUp(Math.Max(0m, rechargeTotal - rechargeCash));
 
-        decimal cashRefund = 0m;
-        var shiftPaysByOrder = shiftPays.GroupBy(p => p.OrderNo, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
-        foreach (var ord in shiftOrders)
-        {
-            var ordRefund = ord.Status is SalesOrder.StatusRefunded or SalesOrder.StatusReturn
-                ? ord.PayAmount
-                : Math.Max(0m, ord.PayAmount - ord.FinalSalesAmount);
-            if (ordRefund <= 0m) continue;
-            if (!shiftPaysByOrder.TryGetValue(ord.OrderNo, out var oPays) || oPays.Count == 0) continue;
-            var oCash = oPays.Where(p => IsCode(p.PayMethodCode, "CASH")).Sum(p => p.PayAmount);
-            var oTot = oPays.Sum(p => p.PayAmount);
-            if (oCash > 0m && oTot > 0m)
-            {
-                cashRefund += PosMath.RoundHalfUp(ordRefund * (oCash / oTot));
-            }
-        }
-        cashRefund = PosMath.RoundHalfUp(cashRefund);
-        var expectedCashDrawer = PosMath.RoundHalfUp(cashPay + rechargeCash - cashRefund);
+        var expectedCashDrawer = PosMath.RoundHalfUp(cashPay + rechargeCash + pickupMakeupCash - cashRefund);
 
         var memberCouponPay = PosMath.RoundHalfUp(shiftEffective.Sum(o => o.ActualCouponDeduct));
         var voucherDiscount = PosMath.RoundHalfUp(shiftEffective.Sum(o => o.UseVoucherAmount));
@@ -291,6 +352,7 @@ public sealed class FinanceAnalyticsService
 
     public async Task<List<ProfitRankingItemDto>> GetProfitRankingAsync(DateTime startDateLocal, DateTime endDateLocal, CancellationToken ct = default)
     {
+        EnsureFinancePermission();
         var report = await GetProductProfitReportAsync(startDateLocal, endDateLocal, page: 1, pageSize: 50, ct: ct);
         return report.Top50Ranking
             .Select((x, idx) => new ProfitRankingItemDto(idx + 1, x.GoodsId, x.GoodsName, x.GoodsBarcode, x.NetQuantity, x.NetSales, x.Cost, x.Profit, x.MarginPercent))
@@ -301,6 +363,7 @@ public sealed class FinanceAnalyticsService
 
     public async Task<GrossMarginAuditPageDto> GetGrossMarginAuditAsync(string? keyword, bool anomalyOnly, int page = 1, int pageSize = 50, CancellationToken ct = default)
     {
+        EnsureFinancePermission();
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
         var orders = (await db.ListSalesOrdersAsync(ct)).ToDictionary(x => x.OrderNo, StringComparer.Ordinal);
         var items = await db.ListSalesOrderItemsAsync(ct);
@@ -344,6 +407,7 @@ public sealed class FinanceAnalyticsService
 
     public async Task<PayChannelAnalysisDto> GetPayChannelAnalysisAsync(DateTime startDateLocal, DateTime endDateLocal, CancellationToken ct = default)
     {
+        EnsureFinancePermission();
         var startDay = startDateLocal.Date;
         var endDay = endDateLocal.Date < startDay ? startDay : endDateLocal.Date;
 
@@ -380,6 +444,7 @@ public sealed class FinanceAnalyticsService
 
     public async Task<RiskRadarDto> GetRiskRadarAsync(DateTime startDateLocal, DateTime endDateLocal, CancellationToken ct = default)
     {
+        EnsureFinancePermission();
         var startDay = startDateLocal.Date;
         var endDay = endDateLocal.Date < startDay ? startDay : endDateLocal.Date;
 
@@ -430,6 +495,7 @@ public sealed class FinanceAnalyticsService
 
     public async Task<SalesOverviewDto> GetSalesOverviewAsync(DateTime startDateLocal, DateTime endDateLocal, CancellationToken ct = default)
     {
+        EnsureFinancePermission();
         var startDay = startDateLocal.Date;
         var endDay = endDateLocal.Date < startDay ? startDay : endDateLocal.Date;
 
@@ -477,6 +543,7 @@ public sealed class FinanceAnalyticsService
 
     public async Task<PerformanceReportDto> GetPerformanceReportAsync(DateTime startDateLocal, DateTime endDateLocal, string dimension = "DAILY", CancellationToken ct = default)
     {
+        EnsureFinancePermission();
         var startDay = startDateLocal.Date;
         var endDay = endDateLocal.Date < startDay ? startDay : endDateLocal.Date;
         var dim = (dimension ?? "DAILY").Trim().ToUpperInvariant();
@@ -535,6 +602,7 @@ public sealed class FinanceAnalyticsService
 
     public async Task<List<SalesOrderDrillRowDto>> ListOrdersInPeriodAsync(DateTime startDateLocal, DateTime endDateLocal, CancellationToken ct = default)
     {
+        EnsureFinancePermission();
         var startDay = startDateLocal.Date;
         var endDay = endDateLocal.Date < startDay ? startDay : endDateLocal.Date;
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
@@ -560,6 +628,7 @@ public sealed class FinanceAnalyticsService
 
     public async Task<List<TrafficBucketDto>> GetTrafficAnalysisAsync(int? dayOfWeekIso = null, CancellationToken ct = default)
     {
+        EnsureFinancePermission();
         var windowStart = DateTime.Today.AddDays(-27);
         var filterDow = dayOfWeekIso.HasValue && dayOfWeekIso.Value is >= 1 and <= 7 ? dayOfWeekIso.Value : (int?)null;
         var sampleDays = filterDow.HasValue ? 4m : 28m;
@@ -598,6 +667,7 @@ public sealed class FinanceAnalyticsService
 
     public async Task<TideAnalysisDto> GetTideAnalysisAsync(CancellationToken ct = default)
     {
+        EnsureFinancePermission();
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
         var strategy = await db.GetBusinessStrategyAsync(ct);
         var weeklyDays = strategy?.WeeklyAnalysisDays ?? 180;
@@ -657,6 +727,7 @@ public sealed class FinanceAnalyticsService
 
     public async Task<FinanceOverviewDto> GetFinanceOverviewAsync(DateTime startDateLocal, DateTime endDateLocal, CancellationToken ct = default)
     {
+        EnsureFinancePermission();
         var startDay = startDateLocal.Date;
         var endDay = endDateLocal.Date < startDay ? startDay : endDateLocal.Date;
 
@@ -710,13 +781,27 @@ public sealed class FinanceAnalyticsService
             .Where(r => r.Status == RechargeOrder.StatusPaid && r.Amount > 0m)
             .Where(r => { var d = r.CreateTime.ToLocalTime().Date; return d >= startDay && d <= endDay; })
             .Sum(r => r.RealAmount));
+        // DEF-030: 排除已作废权益包，并剔除余额支付仅统计外部实收
         var equityPackageAmount = PosMath.RoundHalfUp(amountRights
-            .Where(r => r.PayAmount > 0m)
+            .Where(r => r.Status != MemberAmountRight.StatusCancelled && r.PayAmount > 0m)
             .Where(r => { var d = r.CreateTime.ToLocalTime().Date; return d >= startDay && d <= endDay; })
-            .Sum(r => r.PayAmount));
+            .Sum(ExtractExternalAmountRightPay));
 
-        var externalInflow = PosMath.RoundHalfUp(salesExternalInflow + rechargeAmount + equityPackageAmount);
-        var externalRefund = ComputeExternalRefund(rangeOrders, allRangePays);
+        // DEF-035: 纳入金额权益提货外部补差实收（保留批次全部行以免丢弃首行 PaymentsJson）
+        var rangePickups = (await db.ListMemberAmountPickupsAsync(null, ct))
+            .Where(p => p.Status != MemberAmountPickup.StatusRefunded)
+            .Where(p => { var d = p.CreateTime.ToLocalTime().Date; return d >= startDay && d <= endDay; })
+            .ToList();
+        var (makeupCash, makeupScan) = ExtractExternalMakeupPay(rangePickups);
+        var pickupExternalMakeup = PosMath.RoundHalfUp(makeupCash + makeupScan);
+
+        var externalInflow = PosMath.RoundHalfUp(salesExternalInflow + rechargeAmount + equityPackageAmount + pickupExternalMakeup);
+        // DEF-036: 外部资金退款按实际退款发生日归属当期（涵盖跨日退款，不再污染原下单历史期间）
+        var rangeRefundOrders = orders
+            .Where(o => o.Status is SalesOrder.StatusRefunded or SalesOrder.StatusPartialRefunded or SalesOrder.StatusReturn)
+            .Where(o => { var d = ResolveRefundTimeLocal(o).Date; return d >= startDay && d <= endDay; })
+            .ToList();
+        var externalRefund = ComputeExternalRefund(rangeRefundOrders, pays);
         var externalNetInflow = PosMath.RoundHalfUp(externalInflow - externalRefund);
 
         var (endingBalance, isHistorical) = ComputeEndingMemberBalance(members, memberLogs, endDay);
@@ -749,6 +834,7 @@ public sealed class FinanceAnalyticsService
         string? channelFilter = null,
         CancellationToken ct = default)
     {
+        EnsureFinancePermission();
         var startDay = startDateLocal.Date;
         var endDay = endDateLocal.Date < startDay ? startDay : endDateLocal.Date;
 
@@ -770,9 +856,13 @@ public sealed class FinanceAnalyticsService
         var allRangePays = pays.Where(p => allNos.Contains(p.OrderNo)).ToList();
         var effectivePays = pays.Where(p => effectiveNos.Contains(p.OrderNo)).ToList();
 
-        // Tab 1: 外部资金流水（按业务来源 + 支付渠道分组，会员余额消费属于内部核销不计入）
+        // Tab 1: 外部资金流水（按业务来源 + 支付渠道分组，会员余额消费属于内部核销不计入；DEF-036 外部退款按退款日归属）
         var flowRows = new List<ExternalFundFlowRowDto>();
-        var refundByChannel = ComputeExternalRefundByChannel(rangeOrders, allRangePays, payTagMap);
+        var rangeRefundOrders = orders
+            .Where(o => o.Status is SalesOrder.StatusRefunded or SalesOrder.StatusPartialRefunded or SalesOrder.StatusReturn)
+            .Where(o => { var d = ResolveRefundTimeLocal(o).Date; return d >= startDay && d <= endDay; })
+            .ToList();
+        var refundByChannel = ComputeExternalRefundByChannel(rangeRefundOrders, pays, payTagMap);
 
         var externalSalesGroups = allRangePays
             .Where(p => !IsCode(p.PayMethodCode, "BALANCE"))
@@ -784,6 +874,16 @@ public sealed class FinanceAnalyticsService
                 return new ExternalFundFlowRowDto(g.Key.Code, g.Key.Name, "商品销售收款", inflow, outflow, PosMath.RoundHalfUp(inflow - outflow), g.Count());
             })
             .ToList();
+        // 若存在仅发生跨日退款、当日无收款的外部渠道，补充纯流出流水行避免遗漏
+        var existingSaleChannels = externalSalesGroups.Select(x => x.SourceCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var (chCode, chOutflow) in refundByChannel)
+        {
+            if (chOutflow > 0m && !existingSaleChannels.Contains(chCode))
+            {
+                var chName = payTagMap.TryGetValue(chCode, out var lbl) ? lbl : ResolvePayTagName(chCode);
+                externalSalesGroups.Add(new ExternalFundFlowRowDto(chCode, chName, "商品销售收款", 0m, chOutflow, -chOutflow, 0));
+            }
+        }
         flowRows.AddRange(externalSalesGroups);
 
         // 会员储值充值（外部资金流入，单列不混入销售收款）
@@ -800,18 +900,30 @@ public sealed class FinanceAnalyticsService
             }
         }
 
-        // 品牌权益包售卖收款（外部资金流入，单列透明）
+        // DEF-030: 品牌权益包售卖收款（排除已作废与内部余额支付）
         var rangeEquity = amountRights
-            .Where(r => r.PayAmount > 0m)
+            .Where(r => r.Status != MemberAmountRight.StatusCancelled && r.PayAmount > 0m)
             .Where(r => { var d = r.CreateTime.ToLocalTime().Date; return d >= startDay && d <= endDay; })
             .ToList();
         if (rangeEquity.Count > 0)
         {
-            var eqAmt = PosMath.RoundHalfUp(rangeEquity.Sum(x => x.PayAmount));
+            var eqAmt = PosMath.RoundHalfUp(rangeEquity.Sum(ExtractExternalAmountRightPay));
             if (eqAmt > 0m)
             {
                 flowRows.Add(new ExternalFundFlowRowDto("EQUITY_PKG", "品牌权益包售卖", "权益包售卖", eqAmt, 0m, eqAmt, rangeEquity.Count));
             }
+        }
+
+        // DEF-035: 金额权益提货外部补差收款（保留批次全部行以免丢弃首行 PaymentsJson）
+        var rangePickups = (await db.ListMemberAmountPickupsAsync(null, ct))
+            .Where(p => p.Status != MemberAmountPickup.StatusRefunded)
+            .Where(p => { var d = p.CreateTime.ToLocalTime().Date; return d >= startDay && d <= endDay; })
+            .ToList();
+        var (makeupCashFlow, makeupScanFlow) = ExtractExternalMakeupPay(rangePickups);
+        var totalMakeupExt = PosMath.RoundHalfUp(makeupCashFlow + makeupScanFlow);
+        if (totalMakeupExt > 0m)
+        {
+            flowRows.Add(new ExternalFundFlowRowDto("EQUITY_MAKEUP", "权益提货外部补差", "权益提货补差", totalMakeupExt, 0m, totalMakeupExt, rangePickups.Count));
         }
 
         // 过滤
@@ -864,6 +976,7 @@ public sealed class FinanceAnalyticsService
         int pageSize = 50,
         CancellationToken ct = default)
     {
+        EnsureFinancePermission();
         var startDay = startDateLocal.Date;
         var endDay = endDateLocal.Date < startDay ? startDay : endDateLocal.Date;
 
@@ -1014,6 +1127,7 @@ public sealed class FinanceAnalyticsService
 
     public async Task<OperatingProfitReportDto> GetOperatingProfitReportAsync(DateTime startDateLocal, DateTime endDateLocal, CancellationToken ct = default)
     {
+        EnsureFinancePermission();
         var startDay = startDateLocal.Date;
         var endDay = endDateLocal.Date < startDay ? startDay : endDateLocal.Date;
         var (prevStart, prevEnd) = ResolvePreviousPeriod(startDay, endDay);
@@ -1098,8 +1212,8 @@ public sealed class FinanceAnalyticsService
                 .Select(i =>
                 {
                     var netQty = Math.Max(0m, i.Quantity - i.ReturnQuantity);
-                    var unitCoupon = i.Quantity > 0m && order.CouponAmount > 0m ? i.Coupon / i.Quantity : 0m;
-                    var rawNet = Math.Max(0m, PosMath.RoundHalfUp((i.GoodsPrice - unitCoupon) * netQty));
+                    // DEF-033: GoodsPrice 已是扣券后的会员实付单价，分摊权重禁止再减 unitCoupon
+                    var rawNet = Math.Max(0m, PosMath.RoundHalfUp(i.GoodsPrice * netQty));
                     var cost = PosMath.RoundHalfUp(i.PurchasePrice * netQty);
                     return (Item: i, NetQty: netQty, RawNet: rawNet, Cost: cost);
                 })
@@ -1397,8 +1511,8 @@ public sealed class FinanceAnalyticsService
             rechargeByDay.TryGetValue(d, out var rec);
 
             var dayPays = eff.SelectMany(o => paysByOrder.TryGetValue(o.OrderNo, out var list) ? list : []).ToList();
-            var scanPay = PosMath.RoundHalfUp(dayPays.Where(p => IsCode(p.PayMethodCode, "AGGREGATE")).Sum(p => p.PayAmount));
-            var cashPay = PosMath.RoundHalfUp(dayPays.Where(p => IsCode(p.PayMethodCode, "CASH")).Sum(p => p.PayAmount));
+            var scanPay = PosMath.RoundHalfUp(dayPays.Where(p => IsCode(p.PayMethodCode, "AGGREGATE")).Sum(p => p.NetAmount));
+            var cashPay = PosMath.RoundHalfUp(dayPays.Where(p => IsCode(p.PayMethodCode, "CASH")).Sum(p => p.NetAmount));
             var totalInflow = PosMath.RoundHalfUp(scanPay + cashPay + rec);
 
             return new DailyFinancePointDto(d.ToString("MM-dd"), netSales, PosMath.RoundHalfUp(netSales - cost), rec, refund, eff.Count, scanPay, cashPay, totalInflow);
@@ -1441,7 +1555,7 @@ public sealed class FinanceAnalyticsService
                 var tag = string.IsNullOrWhiteSpace(p.PayTag) ? "AGGREGATE" : p.PayTag.Trim().ToUpperInvariant();
                 return (tag, ResolvePayTagName(tag));
             })
-            .Select(g => (Code: g.Key.Item1, Name: g.Key.Item2, Amount: PosMath.RoundHalfUp(g.Sum(x => x.PayAmount)), Count: g.Count()))
+            .Select(g => (Code: g.Key.Item1, Name: g.Key.Item2, Amount: PosMath.RoundHalfUp(g.Sum(x => x.NetAmount)), Count: g.Count()))
             .ToList();
 
         if (rechargeCash > 0m)
@@ -1468,6 +1582,79 @@ public sealed class FinanceAnalyticsService
     private static int ToIsoDayOfWeek(DayOfWeek dow) => dow == DayOfWeek.Sunday ? 7 : (int)dow;
     private static bool IsEffective(string? s) => (s ?? "").Trim().ToUpperInvariant() is SalesOrder.StatusPaid or SalesOrder.StatusPartialRefunded;
     private static bool IsCode(string? a, string b) => string.Equals(a?.Trim(), b, StringComparison.OrdinalIgnoreCase);
+
+    private sealed record StoredFinancePayment(string? PayMethodCode, decimal Amount);
+
+    /// <summary>DEF-030: 从金额权益包 PaymentsJson 中剔除内部 BALANCE 支付，仅计外部资金流入。</summary>
+    private static decimal ExtractExternalAmountRightPay(MemberAmountRight right)
+    {
+        if (string.IsNullOrWhiteSpace(right.PaymentsJson))
+        {
+            return PosMath.RoundHalfUp(right.PayAmount);
+        }
+
+        try
+        {
+            var pays = JsonSerializer.Deserialize<List<StoredFinancePayment>>(right.PaymentsJson);
+            if (pays is { Count: > 0 })
+            {
+                return PosMath.RoundHalfUp(pays
+                    .Where(p => !IsCode(p.PayMethodCode, "BALANCE") && p.Amount > 0m)
+                    .Sum(p => p.Amount));
+            }
+        }
+        catch { /* ignore malformed json */ }
+
+        return PosMath.RoundHalfUp(right.PayAmount);
+    }
+
+    private static DateTime ResolveRefundTimeLocal(SalesOrder order)
+        => (order.UpdateTime ?? order.PaymentTime).ToLocalTime();
+
+    private static string ExtractBasePickupNo(string pickupNo)
+    {
+        var dash = pickupNo.LastIndexOf('-');
+        return dash > 0 && int.TryParse(pickupNo[(dash + 1)..], out _) ? pickupNo[..dash] : pickupNo;
+    }
+
+    /// <summary>DEF-035: 按提货批次号分组汇总外部补差收款（优先读取批次首个 PaymentsJson 避免多品提货重复统计，剔除内部 BALANCE）。</summary>
+    private static (decimal Cash, decimal Scan) ExtractExternalMakeupPay(IReadOnlyList<MemberAmountPickup> pickups)
+    {
+        decimal cash = 0m;
+        decimal scan = 0m;
+        foreach (var group in pickups.GroupBy(p => ExtractBasePickupNo(p.PickupNo), StringComparer.OrdinalIgnoreCase))
+        {
+            var batchJson = group.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.PaymentsJson))?.PaymentsJson;
+            if (!string.IsNullOrWhiteSpace(batchJson))
+            {
+                try
+                {
+                    var pays = JsonSerializer.Deserialize<List<StoredFinancePayment>>(batchJson);
+                    if (pays is { Count: > 0 })
+                    {
+                        foreach (var item in pays.Where(x => x.Amount > 0m && !IsCode(x.PayMethodCode, "BALANCE")))
+                        {
+                            if (IsCode(item.PayMethodCode, "CASH")) cash += item.Amount;
+                            else scan += item.Amount;
+                        }
+                        continue;
+                    }
+                }
+                catch { /* ignore malformed json */ }
+            }
+
+            foreach (var p in group)
+            {
+                if (p.MakeupPayAmount > 0m && !IsCode(p.MakeupPayMethod, "BALANCE"))
+                {
+                    if (IsCode(p.MakeupPayMethod, "CASH")) cash += p.MakeupPayAmount;
+                    else scan += p.MakeupPayAmount;
+                }
+            }
+        }
+
+        return (PosMath.RoundHalfUp(cash), PosMath.RoundHalfUp(scan));
+    }
 
     private static string ResolvePayTagName(string tag) => tag.ToUpperInvariant() switch
     {

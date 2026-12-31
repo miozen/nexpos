@@ -135,6 +135,9 @@ public interface IPersistenceSession : IAsyncDisposable
     Task<int> DeductStockAtomicallyAsync(long goodsId, decimal qty, CancellationToken ct = default);
     /// <summary>原子加回库存（退货/会员退回），返回受影响行数。</summary>
     Task<int> AddStockAtomicallyAsync(long goodsId, decimal qty, CancellationToken ct = default);
+    /// <summary>DEF-032：原子增减商品累计销量（最小为 0）。</summary>
+    Task<int> AdjustProductSalesAtomicallyAsync(long goodsId, long delta, CancellationToken ct = default);
+    Task<TurnoverWarningSnapshot?> FindTurnoverWarningSnapshotByDateAsync(DateTime snapshotDate, CancellationToken ct = default);
 
     // P3 普通收银交易闭环
     Task<SalesOrder?> FindSalesOrderByNoAsync(string orderNo, CancellationToken ct = default);
@@ -163,7 +166,7 @@ public interface IPersistenceSession : IAsyncDisposable
     /// <summary>原子回补会员消费统计、单品会员券额与取消次数（对应旧版 UmsMemberMapper.processReturnAsset）。</summary>
     Task<int> RestoreMemberAssetAtomicallyAsync(long memberId, decimal refundSales, decimal refundCoupon, bool increaseCancelTimes, DateTime utcNow, CancellationToken ct = default);
     /// <summary>把某订单未使用的满减券数量（ruleId=1）原子核销指定张数并记录 orderNo/useTime，返回受影响行数。</summary>
-    Task<int> ConsumeMemberCouponsAsync(long memberId, string orderNo, int count, DateTime utcNow, CancellationToken ct = default);
+    Task<int> ConsumeMemberCouponsAsync(long memberId, string orderNo, int count, DateTime utcNow, long? ruleId = null, int validDays = 0, CancellationToken ct = default);
     /// <summary>整单退款按 orderNo 精确还原已核销满减券为 UNUSED（清空 orderNo/useTime），返回还原张数。</summary>
     Task<int> RestoreMemberCouponsForOrderAsync(long memberId, string orderNo, CancellationToken ct = default);
     /// <summary>统计会员当前未使用满减券数量（用于 MemberLog.AfterAmount）。</summary>

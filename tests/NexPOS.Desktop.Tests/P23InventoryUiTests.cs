@@ -6,8 +6,10 @@ using System.Windows.Media;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using NexPOS.Application.Abstractions;
+using NexPOS.Application.Goods;
 using NexPOS.Application.Inventory;
 using NexPOS.Application.System;
+using NexPOS.Desktop.Goods;
 using NexPOS.Desktop.Inventory;
 using NexPOS.Desktop.Shell;
 using NexPOS.Domain.System;
@@ -16,6 +18,7 @@ using Xunit;
 
 namespace NexPOS.Desktop.Tests;
 
+[Collection("WpfSta")]
 public sealed class P23InventoryUiTests
 {
     // D-025：以下为当前界面文案稳定性快照，不再要求与旧版 Vue 逐字一致。
@@ -75,6 +78,7 @@ public sealed class P23InventoryUiTests
                 {
                     var application = System.Windows.Application.Current ?? new System.Windows.Application();
                     application.Resources["DefaultFont"] = new FontFamily("Microsoft YaHei UI, Segoe UI");
+                    EnsureNebulaResourcesMerged(application);
                     var window = new InventoryManagementWindow(
                         provider.GetRequiredService<InventoryManagementService>(),
                         provider.GetRequiredService<CurrentUserSession>());
@@ -157,5 +161,67 @@ public sealed class P23InventoryUiTests
             Permissions: new HashSet<string>([PermissionCatalog.GoodsView], StringComparer.Ordinal)));
         Assert.True(MenuPermissionPolicy.CanManageInventory(session));
         Assert.False(MenuPermissionPolicy.CanManageInventory(new CurrentUserSession()));
+    }
+
+    [Fact]
+    public void Def002_GoodsXlsx_WriteAndReadImportRows_RoundTripsDynamicMatrixColumns()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"wx_goods_xlsx_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            var exportView = new GoodsExportView(
+                "商品资料导出",
+                ["条码", "商品名称", "品牌", "分类", "单位", "规格", "进价", "零售价", "状态", "参与满减", "描述", "[金卡会员] 会员价", "[金卡会员] 用券额"],
+                [
+                    ["690123456", "绿叶洗手液", "绿叶", "日化", "瓶", "500ml", 12.50m, 29.90m, "在售", "是", "测试描述", 24.00m, 5.00m],
+                    ["690654321", "普通纸巾", "清风", "纸品", "包", "100抽", 3.00m, 6.00m, "下架", "否", "", 5.50m, ""]
+                ],
+                ["绿叶", "清风"],
+                ["日化", "纸品"],
+                ["在售", "售罄", "下架"]);
+
+            GoodsXlsx.Write(path, exportView, includeDropdowns: true);
+            var imported = GoodsXlsx.ReadImportRows(path);
+
+            Assert.Equal(2, imported.Count);
+            Assert.Equal("690123456", imported[0].Barcode);
+            Assert.Equal("绿叶洗手液", imported[0].Name);
+            Assert.Equal("绿叶", imported[0].BrandName);
+            Assert.Equal("日化", imported[0].CategoryName);
+            Assert.Equal(12.50m, imported[0].PurchasePrice);
+            Assert.Equal(29.90m, imported[0].SalePrice);
+            Assert.True(imported[0].IsDiscountParticipable);
+            Assert.True(imported[0].LevelPrices.TryGetValue("金卡会员", out var lp0));
+            Assert.Equal(24.00m, lp0.MemberPrice);
+            Assert.Equal(5.00m, lp0.MemberCoupon);
+
+            Assert.Equal("690654321", imported[1].Barcode);
+            Assert.False(imported[1].IsDiscountParticipable);
+            Assert.True(imported[1].LevelPrices.TryGetValue("金卡会员", out var lp1));
+            Assert.Equal(5.50m, lp1.MemberPrice);
+            Assert.Equal(0m, lp1.MemberCoupon);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    private static void EnsureNebulaResourcesMerged(System.Windows.Application app)
+    {
+        if (app.Resources.MergedDictionaries.Any(d =>
+                d.Source is not null && d.Source.OriginalString.Contains("Themes/Controls.xaml", StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/NexPOS;component/Themes/Colors.xaml", UriKind.Absolute)
+        });
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/NexPOS;component/Themes/Controls.xaml", UriKind.Absolute)
+        });
     }
 }

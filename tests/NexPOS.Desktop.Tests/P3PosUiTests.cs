@@ -16,6 +16,7 @@ namespace NexPOS.Desktop.Tests;
 /// P3 桌面 UI 测试：客显三态切换（D-027 #6）、扫码防抖（useScanner.js 复刻）、
 /// 收银/订单菜单权限联动。
 /// </summary>
+[Collection("WpfSta")]
 public sealed class P3PosUiTests
 {
     // ---------- 客显三态 ----------
@@ -316,6 +317,20 @@ public sealed class P3PosUiTests
         {
             try
             {
+                var app = System.Windows.Application.Current ?? new System.Windows.Application();
+                if (!app.Resources.MergedDictionaries.Any(d =>
+                        d.Source is not null && d.Source.OriginalString.Contains("Themes/Controls.xaml", StringComparison.OrdinalIgnoreCase)))
+                {
+                    app.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+                    {
+                        Source = new Uri("pack://application:,,,/NexPOS;component/Themes/Colors.xaml", UriKind.Absolute)
+                    });
+                    app.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+                    {
+                        Source = new Uri("pack://application:,,,/NexPOS;component/Themes/Controls.xaml", UriKind.Absolute)
+                    });
+                }
+
                 var source = new System.Windows.Interop.HwndSource(
                     new System.Windows.Interop.HwndSourceParameters("P3ScanTest"));
                 _staSource = source;

@@ -60,10 +60,21 @@ public static class PaymentNormalizer
         ArgumentNullException.ThrowIfNull(payments);
         finalPay = PosMath.RoundHalfUp(finalPay);
 
-        // 过滤 payAmount <= 0（旧版 :55）
+        // 过滤 payAmount <= 0（旧版 :55）；DEF-026：当最终应付为 0 且无支付项时，允许零元结算落单
         var positives = payments.Where(p => p.OriginalAmount > 0m).ToList();
         if (positives.Count == 0)
         {
+            if (finalPay == 0m)
+            {
+                return new Result
+                {
+                    Payments = [],
+                    TotalPaid = 0m,
+                    ChangeAmount = 0m,
+                    NetReceived = 0m
+                };
+            }
+
             throw new BusinessException(BizErrorCode.PaymentNotEnough, "支付方式不能为空或无有效支付金额。");
         }
 

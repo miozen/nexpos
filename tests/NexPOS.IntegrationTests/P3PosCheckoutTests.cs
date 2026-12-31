@@ -385,8 +385,10 @@ public sealed class P3PosCheckoutTests : IDisposable
             null, null, "P3-CMB-1", "组合套餐", 40m, 70m, null, null, null, true, true));
         await goods.AddComboItemAsync(comboId, subId, 2);
 
+        // DEF-011: 组合套餐不可直接执行仓储入库单，子商品通过入库单备货，套餐可售配额通过审计手工调整设置
         await inventory.InboundAsync(new CreateInboundRequest(
-            [new InventoryLineInput(subId, 10, 20m), new InventoryLineInput(comboId, 5, 40m)], "备货"));
+            [new InventoryLineInput(subId, 10, 20m)], "备货"));
+        await inventory.ManualAdjustAsync(new ManualAdjustRequest(comboId, 5m, "设置套餐可售配额"));
 
         var checkout = await cashier.CheckoutAsync(new CheckoutRequest(
             "REQ-P3-COMBO-1",
@@ -450,14 +452,17 @@ public sealed class P3PosCheckoutTests : IDisposable
             await cmd.ExecuteNonQueryAsync();
         }
 
-        var productId = await AddProductAsync(goods, "P3-MBR-1", "会员商品", 50m, 100m);
+        var couponBrandId = await goods.AddBrandAsync(new CreateProductBrandRequest("绿叶用券品牌", null, null));
+        await goods.SetBrandPricingAsync(couponBrandId, new SetBrandPricingRequest(true, "VIP"));
+        var productId = await goods.AddProductAsync(new CreateProductRequest(
+            couponBrandId, null, "P3-MBR-1", "会员商品", 50m, 100m, null, null, null, true, false));
         await inventory.InboundAsync(new CreateInboundRequest([new InventoryLineInput(productId, 10, 50m)], "备货"));
 
         // 订单 A：2 件×100（会员价 90，单品券 10）+ 1 张满减券（门槛 100 减 20）+ 余额 60 + 现金 100 → 应付 160
         var orderA = await cashier.CheckoutAsync(new CheckoutRequest(
             "REQ-P3-MBR-A",
             new TrialRequest(
-                Items: [new CartLineRequest(productId, "会员商品", null, "P3-MBR-1", 2m, 90m, 10m, true, false, null, null)],
+                Items: [new CartLineRequest(productId, "会员商品", couponBrandId, "P3-MBR-1", 2m, 90m, 10m, true, false, null, null)],
                 MemberId: memberId, VoucherCount: 1, VoucherRule: new VoucherRuleRequest(100m, 20m),
                 ManualDeduct: 0m, WaiveCoupon: false,
                 Payments: [new PaymentRequest(PaymentMethod.Balance, null, 60m), new PaymentRequest(PaymentMethod.Cash, null, 100m)]),
@@ -475,7 +480,7 @@ public sealed class P3PosCheckoutTests : IDisposable
             Assert.Equal(1L, QueryScalarLong(conn, "SELECT COUNT(*) FROM member_coupon WHERE member_id=$id AND status='USED' AND order_no=$no", memberId, orderA.OrderNo));
         }
 
-        // 部分退 1 件：仅退消费额 (90-10=80) 与单品券 (10)；不退余额、不退满减券、不加 cancel_times
+        // 部分退 1 件（DEF-027 修复后）：退消费额 GoodsPrice*1=90（160-90=70）与单品券 10；不退余额、不退满减券、不加 cancel_times
         var detailA = await query.GetDetailAsync(orderA.OrderNo);
         var lineIdA = Assert.Single(detailA!.Lines).Id;
         await refund.RefundAsync(new RefundRequest(orderA.OrderNo, "REQ-P3-MBR-PARTIAL", false, [new RefundLineRequest(lineIdA, 1m)], "部分退"));
@@ -486,7 +491,7 @@ public sealed class P3PosCheckoutTests : IDisposable
             Assert.Equal(4000L, QueryScalarLong(conn, "SELECT balance FROM member_profile WHERE id=$id", memberId)); // 余额不变
             Assert.Equal(4000L, QueryScalarLong(conn, "SELECT coupon FROM member_profile WHERE id=$id", memberId)); // 单品券 +10
             Assert.Equal(1000L, QueryScalarLong(conn, "SELECT consume_coupon FROM member_profile WHERE id=$id", memberId));
-            Assert.Equal(8000L, QueryScalarLong(conn, "SELECT consume_amount FROM member_profile WHERE id=$id", memberId));
+            Assert.Equal(7000L, QueryScalarLong(conn, "SELECT consume_amount FROM member_profile WHERE id=$id", memberId));
             Assert.Equal(0L, QueryScalarLong(conn, "SELECT cancel_times FROM member_profile WHERE id=$id", memberId));
             Assert.Equal(1L, QueryScalarLong(conn, "SELECT COUNT(*) FROM member_coupon WHERE member_id=$id AND status='USED' AND order_no=$no", memberId, orderA.OrderNo)); // 满减券未退
         }

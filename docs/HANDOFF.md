@@ -2,14 +2,14 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2026-12-30（R4.2 已推送 `origin/dev` @ `93ea384`；已完成财务管理全套重构 **FM-01 ~ FM-08**（D-041）及全系统菜单与 UI 精修：新增增量迁移 `20261230100000_FinanceOperatingLedger`、修正商品利润与毛利快照审计口径、同步更新 `sys_permission` 权限种子与自动升级逻辑（全系统菜单统一 ≤4 字专业命名、保留 `返回收银台` 默认隐藏可配置、云同步菜单名定为 `云端同步`）、3 个 Tab 页统一 `NebulaTabItem`、右上角 `?` 公式提示升级为点击即弹+12 秒超时/点外部关闭的 `FormulaHelpButton`、毛利贡献 Top 50 左侧商品名修正为黑色且负毛利标红；Release 0 警告 0 错误，207/207 通过，已发布 UAT 程序待验收）
-**当前阶段**：`FM_01_08_FINANCE_RESTRUCTURE_READY_FOR_UAT` — R4.2 已推送 `origin/dev` @ `93ea384`；FM-01 ~ FM-08 财务重构在本地完成全量测试并发布 UAT，待人工验收后提交推送
+**快照时间**：2026-12-31（完成 NexPOS Windows 原生迁移 **S1–S5 业务一致性全周期审查与整改**，结论 **`PASS_WITH_LIMITATIONS`**；全部 **3/3 P0** 与 **20/20 P1** 缺陷 100% 整改闭环并通过独立复核，新增 **D-042** 裁决及统一台账 `docs/CONSISTENCY_DEFECT_LEDGER.md`；Release 0 警告 0 错误，全量自动化测试 **215/215 全部通过**，提交并推送 `origin/dev`）
+**当前阶段**：`S5_CONSISTENCY_VERIFIED_READY_FOR_RELEASE` — S1–S5 业务一致性审查与定向复核通过（`PASS_WITH_LIMITATIONS`），满足正式使用准入条件；待宿主机执行 `Category=RealBackup` 专项复跑与实体外设/云端真网冒烟验收
 **当前分支与提交**：
-- 分支：`dev`（基于 `93ea384`，FM-01 ~ FM-08 改动在本地工作区，待验收通过后提交推送）。
+- 分支：`dev`（本轮 S1–S5 整改与台账更新即将提交并推送 `origin/dev`，以 `git log -1 --format=%H` 为准）。
 **权威旧版只读参考仓（D-038 强制锁定）**：
 - **唯一只读对照基线：`D:\20_Projects\nexpos\money-pos`（万象收银 V1.0.14 完整源码，严格只读）**。
 - **严禁再将 `D:\20_Projects\money-pos`（及历史路径 `D:\20_Projects\wanxiang-pos\money-pos`）作为任何 1:1 迁移对照参考**（已写入 `AGENTS.md` 与 `docs/DECISIONS.md` D-038）。
-**代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **207/207 通过**（Domain 72 / Desktop 60 / Integration 75，`Category!=RealBackup`）；最新迁移 `20261230100000_FinanceOperatingLedger`；全局契约已更新至 `D-041`；统一发布程序 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-publish\NexPOS.exe`，持久复用 UAT 数据目录 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-uat`（账号 `admin`/`123`）。
+**代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **215/215 通过**（Domain 72 / Integration 82 含 S4/S4-R2 专项回归 / Desktop 61 含 `GoodsXlsx` 往返与全量 STA 修复，`Category!=RealBackup`）；全局决策已更新至 **D-042**；剩余非阻断 P2 尾项：`DEF-021`（权益写用例 `request_no` 持久化列，涉 Schema 变更）、`DEF-006`/`DEF-007` 局部弹窗 UI 优化。
 
 ### V1.0.14 1:1 缺口清单状态（全部 6 项已完成编码、测试与人工验收）
 

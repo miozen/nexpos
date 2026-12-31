@@ -118,7 +118,17 @@ public sealed class OrderRefundService
             .Where(x => x.ReturnQty > 0m)
             .ToList();
 
-        if (returnLines.Count > 0)
+        // DEF-028: QDP 商品寄存单结算时未扣实体库存，退款禁止回补实体库存，改为校验未提货并原子作废寄存权益
+        var isDeferredQuantityOrder = order.OrderNo.StartsWith("QDP", StringComparison.OrdinalIgnoreCase);
+        if (isDeferredQuantityOrder)
+        {
+            await RevokeDeferredQuantityRightsAsync(session, order.OrderNo, operatorName, utcNow, ct);
+            foreach (var (detail, returnQty) in returnLines)
+            {
+                detail.AddReturn(returnQty);
+            }
+        }
+        else if (returnLines.Count > 0)
         {
             await RestoreRefundInventoryAsync(session, order.OrderNo, returnLines, operatorName, utcNow, ct);
         }
@@ -126,6 +136,39 @@ public sealed class OrderRefundService
         await RestoreFullOrderAssetsAsync(session, order, operatorName, utcNow, ct);
         order.ApplyFullRefund(utcNow);
         return refundAmount;
+    }
+
+    private static async Task RevokeDeferredQuantityRightsAsync(
+        IPersistenceSession session, string orderNo, string operatorName, DateTime utcNow, CancellationToken ct)
+    {
+        var prefix = $"{orderNo}-RIGHT-";
+        var allRights = await session.ListMemberQuantityRightsAsync(ct);
+        var orderRights = allRights
+            .Where(r => !string.IsNullOrWhiteSpace(r.RequestNo) &&
+                        r.RequestNo.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        foreach (var right in orderRights)
+        {
+            if (right.RemainingQty < right.TotalQty)
+            {
+                throw new BusinessException(BizErrorCode.StateConflict, $"商品寄存单「{orderNo}」关联的寄存项【{right.TierName}】已发生提货，不可整单退款。");
+            }
+        }
+
+        foreach (var right in orderRights)
+        {
+            var tracked = await session.FindMemberQuantityRightByIdAsync(right.Id, ct);
+            if (tracked is null || tracked.Status == MemberQuantityRight.StatusCancelled)
+            {
+                continue;
+            }
+
+            tracked.Cancel($"寄存订单 {orderNo} 整单退款作废", utcNow);
+            await session.AddMemberQuantityRightLogAsync(MemberQuantityRightLog.Create(
+                tracked.Id, tracked.MemberId, "CANCEL", -tracked.TotalQty, 0m,
+                orderNo, operatorName, $"寄存订单 {orderNo} 整单退款作废", utcNow), ct);
+        }
     }
 
     /// <summary>
@@ -136,6 +179,12 @@ public sealed class OrderRefundService
         IPersistenceSession session, SalesOrder order, List<SalesOrderItem> details,
         RefundRequest request, string operatorName, DateTime utcNow, CancellationToken ct)
     {
+        // DEF-028: QDP 寄存单不支持部分退货（须整单作废未提寄存权益）
+        if (order.OrderNo.StartsWith("QDP", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException(BizErrorCode.StateConflict, "商品寄存单不支持部分退货，请使用整单退款。");
+        }
+
         if (request.Lines is null || request.Lines.Count == 0)
         {
             throw new BusinessException(BizErrorCode.RefundQtyInvalid, "部分退必须提供退货明细。");
@@ -160,7 +209,8 @@ public sealed class OrderRefundService
             var unitCoupon = detail.Quantity > 0m && totalDetailCoupon > 0m
                 ? PosMath.RoundHalfUp(totalDetailCoupon / detail.Quantity, 4)
                 : 0m;
-            refundAmount += PosMath.RoundHalfUp((detail.GoodsPrice - unitCoupon) * line.ReturnQty);
+            // DEF-027: 对齐旧版 OmsOrderRefundServiceImpl.returnGoods:107，GoodsPrice 已是扣券后会员实付单价，禁止再减 unitCoupon
+            refundAmount += PosMath.RoundHalfUp(detail.GoodsPrice * line.ReturnQty);
             costDelta += PosMath.RoundHalfUp(detail.PurchasePrice * line.ReturnQty);
             couponDelta += PosMath.RoundHalfUp(unitCoupon * line.ReturnQty);
 
@@ -292,6 +342,13 @@ public sealed class OrderRefundService
                     intQty, cost, latestStock - intQty, latestStock, utcNow), ct);
             }
 
+            // DEF-032: 退货同步扣减商品累计销量
+            var salesDec = (long)Math.Truncate(returnQty);
+            if (salesDec > 0)
+            {
+                await session.AdjustProductSalesAtomicallyAsync(detail.GoodsId, -salesDec, ct);
+            }
+
             detail.AddReturn(returnQty);
         }
 
@@ -332,9 +389,10 @@ public sealed class OrderRefundService
             }
         }
 
-        // 余额支付回补（订单实付中 BALANCE 部分）
+        // 余额支付回补（DEF-028：以订单剩余可退 FinalSalesAmount 封顶，防止部分退后再整单退超退余额）
         var pays = await session.ListSalesOrderPaysByNoAsync(order.OrderNo, ct);
-        var balanceRefund = pays.Where(x => x.PayMethodCode == PaymentMethod.Balance).Sum(x => x.NetAmount);
+        var rawBalancePaid = pays.Where(x => x.PayMethodCode == PaymentMethod.Balance).Sum(x => x.NetAmount);
+        var balanceRefund = PosMath.RoundHalfUp(Math.Min(rawBalancePaid, Math.Max(0m, order.FinalSalesAmount)));
         if (balanceRefund > 0m)
         {
             await session.AdjustMemberBalanceAtomicallyAsync(order.MemberId, balanceRefund, ct);

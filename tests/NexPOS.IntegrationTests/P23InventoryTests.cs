@@ -189,12 +189,13 @@ public sealed class P23InventoryTests : IDisposable
         Assert.Equal(5, row.InboundQty);
         Assert.Equal(2, row.ReturnQty);
         Assert.Equal(3, row.SaleQty);
-        Assert.Equal(1, row.ScrapQty);
+        // D-042 / DEF-010: OUTBOUND 与 SCRAP 统一计入报损出库（1 + 4 = 5），与财务净损益口径对齐
+        Assert.Equal(5, row.ScrapQty);
         Assert.Equal(-2, row.CheckQty);
         Assert.Equal(-3, row.NetChangeQty);
         Assert.Equal(10m, row.PurchasePrice);
-        Assert.Equal(30m, row.LossAmount);
-        Assert.Equal(30m, report.TotalLossAmount);
+        Assert.Equal(70m, row.LossAmount);
+        Assert.Equal(70m, report.TotalLossAmount);
     }
 
     [Fact]

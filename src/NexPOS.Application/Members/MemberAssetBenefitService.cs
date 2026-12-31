@@ -7,6 +7,7 @@ using NexPOS.Domain.Inventory;
 using NexPOS.Domain.Members;
 using NexPOS.Domain.Pos;
 using NexPOS.Domain.Shared;
+using NexPOS.Domain.System;
 
 namespace NexPOS.Application.Members;
 
@@ -42,10 +43,23 @@ public sealed class MemberAssetBenefitService
         return _session.Current?.Username ?? "system";
     }
 
+    private void EnsureAnyPermission(params string[] perms)
+    {
+        _session.EnsureAuthenticated();
+
+        if (_session.Current!.IsAdmin || perms.Any(_session.HasPermission))
+        {
+            return;
+        }
+
+        throw new BusinessException(BizErrorCode.Forbidden, "当前账号没有执行该操作的权限。");
+    }
+
     // ==================== 1. 满减券规则辅助 ====================
 
     public async Task<List<CouponRuleDto>> ListCouponRulesAsync(bool onlyEnabled = false, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberView, PermissionCatalog.PosCashier, PermissionCatalog.OrderList);
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
         var rules = await db.ListCouponRulesAsync(ct);
         if (onlyEnabled)
@@ -58,6 +72,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task<CouponRuleDto> CreateCouponRuleAsync(string name, decimal thresholdAmount, decimal discountAmount, int validDays = 365, string? remark = null, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberEdit);
         return await _writeCoordinator.ExecuteWriteAsync(async token =>
         {
             await using var db = await _sessionFactory.CreateSessionAsync(token);
@@ -72,6 +87,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task<MemberRechargeResult> RechargeAsync(MemberRechargeRequest request, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberEdit, PermissionCatalog.PosCashier);
         ArgumentNullException.ThrowIfNull(request);
         var type = (request.Type ?? string.Empty).Trim().ToUpperInvariant();
         if (type is not (RechargeOrder.TypeBalance or RechargeOrder.TypeCoupon or RechargeOrder.TypeVoucher))
@@ -292,6 +308,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task<RechargeOrderAuditDto> GetRechargeOrderAsync(string orderNo, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberView, PermissionCatalog.PosCashier);
         if (string.IsNullOrWhiteSpace(orderNo))
         {
             throw new BusinessException(BizErrorCode.ValidationFailed, "充值单号不能为空。");
@@ -342,9 +359,17 @@ public sealed class MemberAssetBenefitService
 
     public async Task<RechargeOrderAuditDto> VoidRechargeAsync(string orderNo, string? reason, string? operatorName = null, CancellationToken ct = default)
     {
+        // DEF-016: Application 层权限校验
+        _session.EnsurePermission(PermissionCatalog.MemberEdit);
         if (string.IsNullOrWhiteSpace(orderNo))
         {
             throw new BusinessException(BizErrorCode.ValidationFailed, "充值单号不能为空。");
+        }
+
+        // DEF-018: 对齐旧版强制红冲原因非空
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "红冲原因不能为空。");
         }
 
         var op = ResolveOperator(operatorName);
@@ -369,15 +394,22 @@ public sealed class MemberAssetBenefitService
 
                 var member = await db.FindMemberByIdAsync(order.MemberId, token)
                     ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到关联会员。");
+                // DEF-018: 拦截已删除/已合并会员
+                if (member.Deleted)
+                {
+                    throw new BusinessException(BizErrorCode.StateConflict, "会员已删除或已合并，不可执行充值红冲。");
+                }
+
                 var now = DateTime.UtcNow;
-                var voidNote = string.IsNullOrWhiteSpace(reason) ? $"充值单红冲（{order.OrderNo}）" : $"红冲：{reason.Trim()}";
+                var voidNote = $"【充值撤销】{reason.Trim()}";
 
                 if (order.Type == RechargeOrder.TypeBalance)
                 {
                     member.ApplyBalanceDelta(-order.Amount, op, now);
+                    // DEF-017: 统一使用旧版 REVERSAL 流水操作码
                     await db.AddMemberLogAsync(MemberLog.Create(
                         member.Id, member.Name, member.Phone,
-                        "BALANCE", "VOID", -order.Amount, member.Balance,
+                        "BALANCE", "REVERSAL", -order.Amount, member.Balance,
                         voidNote, op, now, order.OrderNo, -order.RealAmount), token);
 
                     if (order.GiftCoupon > 0m)
@@ -385,16 +417,18 @@ public sealed class MemberAssetBenefitService
                         member.ApplyCouponDelta(-order.GiftCoupon, op, now);
                         await db.AddMemberLogAsync(MemberLog.Create(
                             member.Id, member.Name, member.Phone,
-                            "COUPON", "VOID", -order.GiftCoupon, member.Coupon,
+                            "COUPON", "REVERSAL", -order.GiftCoupon, member.Coupon,
                             $"红冲收回赠券（{order.OrderNo}）", op, now, order.OrderNo, null), token);
                     }
                 }
                 else if (order.Type == RechargeOrder.TypeCoupon)
                 {
-                    member.ApplyCouponDelta(-order.Amount, op, now);
+                    // DEF-017: 兼容 V1.0.14 历史迁移 COUPON 单（amount 存实收现金，gift_coupon 存发放券面额）
+                    var couponToDeduct = order.GiftCoupon > 0m ? order.GiftCoupon : order.Amount;
+                    member.ApplyCouponDelta(-couponToDeduct, op, now);
                     await db.AddMemberLogAsync(MemberLog.Create(
                         member.Id, member.Name, member.Phone,
-                        "COUPON", "VOID", -order.Amount, member.Coupon,
+                        "COUPON", "REVERSAL", -couponToDeduct, member.Coupon,
                         voidNote, op, now, order.OrderNo, -order.RealAmount), token);
                 }
                 else if (order.Type == RechargeOrder.TypeVoucher)
@@ -403,7 +437,7 @@ public sealed class MemberAssetBenefitService
                     var coupons = await db.ListMemberCouponsBySourceOrderNoAsync(order.OrderNo, token);
                     if (coupons.Count == 0)
                     {
-                        throw new BusinessException(BizErrorCode.StateConflict, "未找到该单对应的满减券发放记录，无法执行精准红冲。");
+                        throw new BusinessException(BizErrorCode.StateConflict, "未找到该单对应的满减券发放记录（历史迁移单据不含单号追溯），请改用「负数扣减」收回对应规则未用券。");
                     }
 
                     if (coupons.Any(c => c.Status != "UNUSED"))
@@ -420,7 +454,7 @@ public sealed class MemberAssetBenefitService
                     var afterUnused = await db.CountUnusedMemberCouponsAsync(member.Id, token);
                     await db.AddMemberLogAsync(MemberLog.Create(
                         member.Id, member.Name, member.Phone,
-                        "VOUCHER", "VOID", -coupons.Count, afterUnused,
+                        "VOUCHER", "REVERSAL", -coupons.Count, afterUnused,
                         voidNote, op, now, order.OrderNo, -order.RealAmount), token);
                 }
 
@@ -443,6 +477,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task<List<BrandBenefitTierDto>> ListBenefitTiersAsync(string? keyword = null, long? brandId = null, string? benefitType = null, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberView, PermissionCatalog.PosCashier, PermissionCatalog.OrderList);
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
         var tiers = await db.ListBrandBenefitTiersAsync(ct);
         var brands = (await db.ListProductBrandsAsync(ct)).ToDictionary(x => x.Id, x => x.Name);
@@ -488,6 +523,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task<long> SaveBenefitTierAsync(SaveBenefitTierRequest request, CancellationToken ct = default)
     {
+        _session.EnsurePermission(PermissionCatalog.MemberEdit);
         ArgumentNullException.ThrowIfNull(request);
         return await _writeCoordinator.ExecuteWriteAsync(async token =>
         {
@@ -515,6 +551,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task DeleteBenefitTierAsync(long id, CancellationToken ct = default)
     {
+        _session.EnsurePermission(PermissionCatalog.MemberEdit);
         await _writeCoordinator.ExecuteWriteAsync(async token =>
         {
             await using var db = await _sessionFactory.CreateSessionAsync(token);
@@ -529,6 +566,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task<List<BrandAmountPackageDto>> ListAmountPackagesAsync(string? keyword = null, long? brandId = null, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberView, PermissionCatalog.PosCashier, PermissionCatalog.OrderList);
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
         var pkgs = await db.ListBrandAmountPackagesAsync(ct);
         var brands = (await db.ListProductBrandsAsync(ct)).ToDictionary(x => x.Id, x => x.Name);
@@ -559,6 +597,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task<long> SaveAmountPackageAsync(SaveAmountPackageRequest request, CancellationToken ct = default)
     {
+        _session.EnsurePermission(PermissionCatalog.MemberEdit);
         ArgumentNullException.ThrowIfNull(request);
         return await _writeCoordinator.ExecuteWriteAsync(async token =>
         {
@@ -584,6 +623,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task DeleteAmountPackageAsync(long id, CancellationToken ct = default)
     {
+        _session.EnsurePermission(PermissionCatalog.MemberEdit);
         await _writeCoordinator.ExecuteWriteAsync(async token =>
         {
             await using var db = await _sessionFactory.CreateSessionAsync(token);
@@ -598,6 +638,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task<List<MemberQuantityRightDto>> ListQuantityRightsAsync(string? keyword = null, long? memberId = null, long? brandId = null, string? status = null, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberView, PermissionCatalog.PosCashier, PermissionCatalog.OrderList);
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
         var list = await db.ListMemberQuantityRightsAsync(ct);
         var members = (await db.ListMembersAsync(ct)).ToDictionary(x => x.Id);
@@ -635,6 +676,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task<long> PurchaseQuantityRightAsync(PurchaseQuantityRightRequest request, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberEdit, PermissionCatalog.PosCashier);
         ArgumentNullException.ThrowIfNull(request);
         var op = ResolveOperator(request.OperatorName);
 
@@ -693,6 +735,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task<MemberQuantityPickupDto> PickupQuantityRightAsync(PickupQuantityRightRequest request, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberEdit, PermissionCatalog.PosCashier);
         ArgumentNullException.ThrowIfNull(request);
         var op = ResolveOperator(request.OperatorName);
 
@@ -713,23 +756,19 @@ public sealed class MemberAssetBenefitService
                 var qty = PosMath.RoundHalfUp(request.Quantity, PosMath.QuantityScale);
                 right.Pickup(qty, now);
 
-                // 原子扣减商品库存 + 写 MEMBER_PICKUP 库存流水
-                var deducted = await db.DeductStockAtomicallyAsync(goods.Id, qty, token);
-                if (deducted == 0)
-                {
-                    throw new BusinessException(BizErrorCode.InsufficientStock, $"商品【{goods.Name}】库存不足（当前 {goods.Stock:0.##}，需提货 {qty:0.##}）。");
-                }
-
-                var afterStock = PosMath.RoundHalfUp(goods.Stock - qty, PosMath.QuantityScale);
                 var localNow = DateTime.Now;
                 var seq = await db.NextDocumentSequenceAsync("QP", localNow.ToString("yyyyMMdd"), now, token);
                 var pickupNo = DocumentSequence.ComposeOrderNo("QP", localNow, seq);
 
-                await db.AddStockLogAsync(StockLog.Create(
-                    goods.Id, goods.Name, goods.Barcode, "MEMBER_PICKUP",
-                    -qty, afterStock, pickupNo,
-                    string.IsNullOrWhiteSpace(request.Remark) ? $"会员数量权益提货（{member.Name}）" : request.Remark,
-                    op, goods.AvgCostPrice, PosMath.RoundHalfUp(-qty * goods.AvgCostPrice), now), token);
+                // DEF-019: 统一写入 MP- 库存单据并展开组合套餐子品
+                var mpDocNo = $"MP-{pickupNo}";
+                var mpDoc = InventoryDoc.Create(mpDocNo, "MEMBER_PICKUP", op,
+                    string.IsNullOrWhiteSpace(request.Remark) ? $"会员数量权益提货（{member.Name}）" : request.Remark, now);
+                var (mpQty, mpCost) = await DeductBenefitPickupStockAsync(
+                    db, mpDocNo, pickupNo, goods, qty, op,
+                    string.IsNullOrWhiteSpace(request.Remark) ? $"会员数量权益提货（{member.Name}）" : request.Remark, now, token);
+                mpDoc.SetTotals(mpQty, -mpCost, now);
+                await db.AddInventoryDocAsync(mpDoc, token);
 
                 var pickup = MemberQuantityPickup.Create(
                     pickupNo, right.Id, member.Id, goods.Id, goods.Name, goods.Barcode,
@@ -760,6 +799,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task ReturnQuantityPickupAsync(ReturnQuantityPickupRequest request, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberEdit, PermissionCatalog.PosCashier);
         ArgumentNullException.ThrowIfNull(request);
         var op = ResolveOperator(request.OperatorName);
 
@@ -781,13 +821,17 @@ public sealed class MemberAssetBenefitService
                 pickup.ApplyReturn(retQty, now);
                 right.ReturnQty(retQty, now);
 
-                await db.AddStockAtomicallyAsync(goods.Id, retQty, token);
-                var afterStock = PosMath.RoundHalfUp(goods.Stock + retQty, PosMath.QuantityScale);
-                await db.AddStockLogAsync(StockLog.Create(
-                    goods.Id, goods.Name, goods.Barcode, "MEMBER_PICKUP_RETURN",
-                    retQty, afterStock, pickup.PickupNo,
-                    string.IsNullOrWhiteSpace(request.Remark) ? "会员数量权益提货退回" : request.Remark,
-                    op, goods.AvgCostPrice, PosMath.RoundHalfUp(retQty * goods.AvgCostPrice), now), token);
+                // DEF-019: 统一写入 MPR- 退回单据并展开组合套餐子品回库（使用单据序列避免超 32 字符与同单多次退回冲突）
+                var localNow = DateTime.Now;
+                var retSeq = await db.NextDocumentSequenceAsync("MPR", localNow.ToString("yyyyMMdd"), now, token);
+                var retDocNo = DocumentSequence.ComposeOrderNo("MPR", localNow, retSeq);
+                var retDoc = InventoryDoc.Create(retDocNo, "MEMBER_PICKUP_RETURN", op,
+                    string.IsNullOrWhiteSpace(request.Remark) ? "会员数量权益提货退回" : request.Remark, now);
+                var (retDocQty, retDocCost) = await RestoreBenefitPickupStockAsync(
+                    db, retDocNo, pickup.PickupNo, goods, retQty, op,
+                    string.IsNullOrWhiteSpace(request.Remark) ? "会员数量权益提货退回" : request.Remark, now, token);
+                retDoc.SetTotals(retDocQty, retDocCost, now);
+                await db.AddInventoryDocAsync(retDoc, token);
 
                 await db.AddMemberQuantityRightLogAsync(MemberQuantityRightLog.Create(
                     right.Id, right.MemberId, "RETURN", retQty, right.RemainingQty,
@@ -807,6 +851,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task CancelQuantityRightAsync(long rightId, string? reason, string? operatorName = null, CancellationToken ct = default)
     {
+        _session.EnsurePermission(PermissionCatalog.MemberEdit);
         var op = ResolveOperator(operatorName);
         await _writeCoordinator.ExecuteWriteAsync(async token =>
         {
@@ -824,6 +869,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task<List<MemberQuantityPickupDto>> ListQuantityPickupsAsync(long? rightId = null, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberView, PermissionCatalog.PosCashier, PermissionCatalog.OrderList);
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
         var list = await db.ListMemberQuantityPickupsAsync(rightId, ct);
         var members = (await db.ListMembersAsync(ct)).ToDictionary(x => x.Id, x => x.Name);
@@ -840,6 +886,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task<List<MemberAmountRightDto>> ListAmountRightsAsync(string? keyword = null, long? memberId = null, long? brandId = null, string? status = null, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberView, PermissionCatalog.PosCashier, PermissionCatalog.OrderList);
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
         var list = await db.ListMemberAmountRightsAsync(ct);
         var members = (await db.ListMembersAsync(ct)).ToDictionary(x => x.Id);
@@ -876,6 +923,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task<long> PurchaseAmountRightAsync(PurchaseAmountRightRequest request, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberEdit, PermissionCatalog.PosCashier);
         ArgumentNullException.ThrowIfNull(request);
         var op = ResolveOperator(request.OperatorName);
 
@@ -969,6 +1017,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task<MemberAmountPickupDto> PickupAmountRightAsync(PickupAmountRightRequest request, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberEdit, PermissionCatalog.PosCashier);
         ArgumentNullException.ThrowIfNull(request);
         var op = ResolveOperator(request.OperatorName);
 
@@ -998,22 +1047,19 @@ public sealed class MemberAssetBenefitService
 
                 right.Consume(deductRight, now);
 
-                var stockDeducted = await db.DeductStockAtomicallyAsync(goods.Id, qty, token);
-                if (stockDeducted == 0)
-                {
-                    throw new BusinessException(BizErrorCode.InsufficientStock, $"商品【{goods.Name}】库存不足（当前 {goods.Stock:0.##}，需提货 {qty:0.##}）。");
-                }
-
-                var afterStock = PosMath.RoundHalfUp(goods.Stock - qty, PosMath.QuantityScale);
                 var localNow = DateTime.Now;
                 var seq = await db.NextDocumentSequenceAsync("AP", localNow.ToString("yyyyMMdd"), now, token);
                 var pickupNo = DocumentSequence.ComposeOrderNo("AP", localNow, seq);
 
-                await db.AddStockLogAsync(StockLog.Create(
-                    goods.Id, goods.Name, goods.Barcode, "MEMBER_PICKUP",
-                    -qty, afterStock, pickupNo,
-                    string.IsNullOrWhiteSpace(request.Remark) ? $"会员金额权益提货（{member.Name}）" : request.Remark,
-                    op, goods.AvgCostPrice, PosMath.RoundHalfUp(-qty * goods.AvgCostPrice), now), token);
+                // DEF-019: 写入 MP- 库存单据并展开套餐子品
+                var mpDocNo = $"MP-{pickupNo}";
+                var mpDoc = InventoryDoc.Create(mpDocNo, "MEMBER_PICKUP", op,
+                    string.IsNullOrWhiteSpace(request.Remark) ? $"会员金额权益提货（{member.Name}）" : request.Remark, now);
+                var (mpQty, mpCost) = await DeductBenefitPickupStockAsync(
+                    db, mpDocNo, pickupNo, goods, qty, op,
+                    string.IsNullOrWhiteSpace(request.Remark) ? $"会员金额权益提货（{member.Name}）" : request.Remark, now, token);
+                mpDoc.SetTotals(mpQty, -mpCost, now);
+                await db.AddInventoryDocAsync(mpDoc, token);
 
                 var pickup = MemberAmountPickup.Create(
                     pickupNo, right.Id, member.Id, goods.Id, goods.Name, goods.Barcode,
@@ -1045,9 +1091,10 @@ public sealed class MemberAssetBenefitService
         }, ct);
     }
 
-    /// <summary>AMOUNT 提货单仅支持整单退回，重复退回返回 RefundRepeat (POS_REFUND_REPEAT)。</summary>
+    /// <summary>DEF-019 / DEF-020: AMOUNT 提货单整单退回（按整张提货单号原子回滚全部明细、权益抵扣、补差余额及库存单据 MPR-）。</summary>
     public async Task RefundAmountPickupAsync(long pickupId, string? reason, string? operatorName = null, CancellationToken ct = default)
     {
+        _session.EnsurePermission(PermissionCatalog.MemberEdit);
         var op = ResolveOperator(operatorName);
         await _writeCoordinator.ExecuteWriteAsync(async token =>
         {
@@ -1055,28 +1102,101 @@ public sealed class MemberAssetBenefitService
             await db.BeginTransactionAsync(token);
             try
             {
-                var pickup = await db.FindMemberAmountPickupByIdAsync(pickupId, token)
+                var anchor = await db.FindMemberAmountPickupByIdAsync(pickupId, token)
                     ?? throw new BusinessException(BizErrorCode.RefundNotFound, "未找到该金额权益提货单。");
-                var right = await db.FindMemberAmountRightByIdAsync(pickup.RightId, token)
+                var basePickupNo = ExtractBasePickupNo(anchor.PickupNo);
+                var batchPickups = await db.ListMemberAmountPickupsByBatchNoAsync(basePickupNo, token);
+                if (batchPickups.Count == 0)
+                {
+                    batchPickups = [anchor];
+                }
+
+                var right = await db.FindMemberAmountRightByIdAsync(anchor.RightId, token)
                     ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到关联的金额权益包。");
-                var goods = await db.FindProductByIdAsync(pickup.GoodsId, token)
-                    ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到关联商品。");
+                var member = await db.FindMemberByIdAsync(right.MemberId, token);
 
                 var now = DateTime.UtcNow;
-                pickup.MarkFullRefunded(reason, now); // 重复退回抛 RefundRepeat
-                right.RestoreAmount(pickup.DeductedRightAmount, now);
+                var returnDocNo = $"MPR-{basePickupNo}";
+                var returnDoc = InventoryDoc.Create(returnDocNo, "MEMBER_PICKUP_RETURN", op,
+                    string.IsNullOrWhiteSpace(reason) ? $"金额权益提货整单退回({basePickupNo})" : reason, now);
+                decimal totalDocCost = 0m;
+                int totalDocQty = 0;
+                decimal totalRightRestore = 0m;
+                var trackedBatch = new List<MemberAmountPickup>(batchPickups.Count);
 
-                await db.AddStockAtomicallyAsync(goods.Id, pickup.Quantity, token);
-                var afterStock = PosMath.RoundHalfUp(goods.Stock + pickup.Quantity, PosMath.QuantityScale);
-                await db.AddStockLogAsync(StockLog.Create(
-                    goods.Id, goods.Name, goods.Barcode, "MEMBER_PICKUP_RETURN",
-                    pickup.Quantity, afterStock, pickup.PickupNo,
-                    string.IsNullOrWhiteSpace(reason) ? "金额权益提货整单退回" : reason,
-                    op, goods.AvgCostPrice, PosMath.RoundHalfUp(pickup.Quantity * goods.AvgCostPrice), now), token);
+                foreach (var item in batchPickups)
+                {
+                    var tracked = item.Id == anchor.Id ? anchor : await db.FindMemberAmountPickupByIdAsync(item.Id, token);
+                    if (tracked is null) continue;
+                    tracked.MarkFullRefunded(reason, now); // 重复退回抛 RefundRepeat
+                    trackedBatch.Add(tracked);
+                    totalRightRestore = PosMath.RoundHalfUp(totalRightRestore + tracked.DeductedRightAmount);
+
+                    var goods = await db.FindProductByIdAsync(tracked.GoodsId, token)
+                        ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到关联商品。");
+                    var (lineQty, lineCost) = await RestoreBenefitPickupStockAsync(
+                        db, returnDocNo, basePickupNo, goods, tracked.Quantity, op,
+                        string.IsNullOrWhiteSpace(reason) ? "金额权益提货整单退回" : reason, now, token);
+                    totalDocQty += lineQty;
+                    totalDocCost = PosMath.RoundHalfUp(totalDocCost + lineCost);
+                }
+
+                // DEF-020: 按整批提货单去重解析补差余额支付（多品批次仅首行存整单 PaymentsJson，禁止逐行重复累加）
+                decimal balanceRefund = 0m;
+                var batchPaymentsJson = trackedBatch.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x.PaymentsJson))?.PaymentsJson;
+                if (!string.IsNullOrWhiteSpace(batchPaymentsJson))
+                {
+                    try
+                    {
+                        var pays = JsonSerializer.Deserialize<List<StoredBenefitPayment>>(batchPaymentsJson);
+                        if (pays is not null)
+                        {
+                            balanceRefund = PosMath.RoundHalfUp(pays
+                                .Where(p => string.Equals(p.PayMethodCode, PaymentMethod.Balance, StringComparison.OrdinalIgnoreCase))
+                                .Sum(p => p.Amount));
+                        }
+                    }
+                    catch { /* ignore malformed json */ }
+                }
+                else
+                {
+                    foreach (var tracked in trackedBatch)
+                    {
+                        if (tracked.MakeupPayAmount > 0m && string.Equals(tracked.MakeupPayMethod, PaymentMethod.Balance, StringComparison.OrdinalIgnoreCase))
+                        {
+                            balanceRefund = PosMath.RoundHalfUp(balanceRefund + tracked.MakeupPayAmount);
+                        }
+                    }
+                }
+
+                returnDoc.SetTotals(totalDocQty, totalDocCost, now);
+                await db.AddInventoryDocAsync(returnDoc, token);
+
+                if (totalRightRestore > 0m)
+                {
+                    right.RestoreAmount(totalRightRestore, now);
+                }
+
+                // DEF-020: 退回提货时扣除的会员余额补差资金
+                if (balanceRefund > 0m)
+                {
+                    await db.AdjustMemberBalanceAtomicallyAsync(right.MemberId, balanceRefund, token);
+                    var balAfter = await db.GetMemberBalanceAsync(right.MemberId, token);
+                    await db.AddMemberTransactionAsync(MemberTransaction.Create(
+                        right.MemberId, MemberTransaction.TypeRefund, balanceRefund, balAfter,
+                        basePickupNo, "金额权益提货整单退回返还余额补差", now), token);
+                    if (member is not null)
+                    {
+                        await db.AddMemberLogAsync(MemberLog.Create(
+                            member.Id, member.Name, member.Phone, "BALANCE", "REFUND",
+                            balanceRefund, balAfter, $"金额权益提货整单退回（{basePickupNo}）返还补差余额",
+                            op, now, basePickupNo, 0m), token);
+                    }
+                }
 
                 await db.AddMemberAmountRightLogAsync(MemberAmountRightLog.Create(
-                    right.Id, right.MemberId, "REFUND", pickup.DeductedRightAmount, right.RemainingAmount,
-                    pickup.PickupNo, op, reason ?? $"金额权益提货整单退回（返还¥{pickup.DeductedRightAmount:0.00}）", now), token);
+                    right.Id, right.MemberId, "REFUND", totalRightRestore, right.RemainingAmount,
+                    basePickupNo, op, reason ?? $"金额权益提货整单退回（返还权益¥{totalRightRestore:0.00}，返还余额¥{balanceRefund:0.00}）", now), token);
 
                 await db.MarkCloudSyncOutboxAsync(right.MemberId, CloudMemberSyncOutbox.OpUpsert, now, token);
                 await db.SaveChangesAsync(token);
@@ -1090,8 +1210,106 @@ public sealed class MemberAssetBenefitService
         }, ct);
     }
 
+    private static string ExtractBasePickupNo(string pickupNo)
+    {
+        var dash = pickupNo.LastIndexOf('-');
+        return dash > 0 && int.TryParse(pickupNo[(dash + 1)..], out _) ? pickupNo[..dash] : pickupNo;
+    }
+
+    /// <summary>DEF-019: 统一会员权益提货扣库（支持组合套餐展开 + 写 MP- 库存单据明细与流水）。</summary>
+    private static async Task<(int Qty, decimal Cost)> DeductBenefitPickupStockAsync(
+        IPersistenceSession db, string docNo, string pickupNo, Domain.Goods.Product goods, decimal qty,
+        string op, string remark, DateTime utcNow, CancellationToken ct)
+    {
+        var deducted = await db.DeductStockAtomicallyAsync(goods.Id, qty, ct);
+        if (deducted == 0)
+        {
+            throw new BusinessException(BizErrorCode.InsufficientStock, $"商品【{goods.Name}】库存不足（当前 {goods.Stock:0.##}，需提货 {qty:0.##}）。");
+        }
+
+        var afterStock = PosMath.RoundHalfUp(goods.Stock - qty, PosMath.QuantityScale);
+        var intQty = Math.Max(1, (int)Math.Truncate(qty));
+        var cost = goods.AvgCostPrice > 0m ? goods.AvgCostPrice : goods.PurchasePrice;
+        await db.AddStockLogAsync(StockLog.Create(
+            goods.Id, goods.Name, goods.Barcode, "MEMBER_PICKUP",
+            -qty, afterStock, pickupNo, remark, op, cost, PosMath.RoundHalfUp(-qty * cost), utcNow), ct);
+        await db.AddInventoryDocItemAsync(InventoryDocItem.Create(
+            docNo, goods.Id, goods.Name, goods.Barcode, -intQty, cost, (long)goods.Stock, (long)afterStock, utcNow), ct);
+
+        var totalQty = intQty;
+        var totalCost = PosMath.RoundHalfUp(cost * qty);
+
+        if (goods.IsCombo)
+        {
+            var combos = await db.ListCombosByGoodsIdAsync(goods.Id, ct);
+            foreach (var combo in combos)
+            {
+                var sub = await db.FindProductByIdAsync(combo.SubGoodsId, ct)
+                    ?? throw new BusinessException(BizErrorCode.ValidationFailed, $"套餐子商品不存在：{combo.SubGoodsId}");
+                var subQty = PosMath.RoundHalfUp(qty * combo.SubGoodsQty, PosMath.QuantityScale);
+                var subDed = await db.DeductStockAtomicallyAsync(sub.Id, subQty, ct);
+                if (subDed == 0)
+                {
+                    throw new BusinessException(BizErrorCode.InsufficientStock, $"套餐子商品【{sub.Name}】库存不足。");
+                }
+                var subAfter = PosMath.RoundHalfUp(sub.Stock - subQty, PosMath.QuantityScale);
+                var subCost = sub.AvgCostPrice > 0m ? sub.AvgCostPrice : sub.PurchasePrice;
+                var subInt = Math.Max(1, (int)Math.Truncate(subQty));
+                await db.AddStockLogAsync(StockLog.Create(
+                    sub.Id, sub.Name, sub.Barcode, "MEMBER_PICKUP",
+                    -subQty, subAfter, pickupNo, $"{remark}（套餐子品）", op, subCost, PosMath.RoundHalfUp(-subQty * subCost), utcNow), ct);
+                await db.AddInventoryDocItemAsync(InventoryDocItem.Create(
+                    docNo, sub.Id, sub.Name, sub.Barcode, -subInt, subCost, (long)sub.Stock, (long)subAfter, utcNow), ct);
+            }
+        }
+
+        return (totalQty, totalCost);
+    }
+
+    /// <summary>DEF-019: 统一会员权益提货退货回库（支持组合套餐展开 + 写 MPR- 库存单据明细与流水）。</summary>
+    private static async Task<(int Qty, decimal Cost)> RestoreBenefitPickupStockAsync(
+        IPersistenceSession db, string docNo, string pickupNo, Domain.Goods.Product goods, decimal qty,
+        string op, string remark, DateTime utcNow, CancellationToken ct)
+    {
+        await db.AddStockAtomicallyAsync(goods.Id, qty, ct);
+        var afterStock = PosMath.RoundHalfUp(goods.Stock + qty, PosMath.QuantityScale);
+        var intQty = Math.Max(1, (int)Math.Truncate(qty));
+        var cost = goods.AvgCostPrice > 0m ? goods.AvgCostPrice : goods.PurchasePrice;
+        await db.AddStockLogAsync(StockLog.Create(
+            goods.Id, goods.Name, goods.Barcode, "MEMBER_PICKUP_RETURN",
+            qty, afterStock, pickupNo, remark, op, cost, PosMath.RoundHalfUp(qty * cost), utcNow), ct);
+        await db.AddInventoryDocItemAsync(InventoryDocItem.Create(
+            docNo, goods.Id, goods.Name, goods.Barcode, intQty, cost, (long)goods.Stock, (long)afterStock, utcNow), ct);
+
+        var totalQty = intQty;
+        var totalCost = PosMath.RoundHalfUp(cost * qty);
+
+        if (goods.IsCombo)
+        {
+            var combos = await db.ListCombosByGoodsIdAsync(goods.Id, ct);
+            foreach (var combo in combos)
+            {
+                var sub = await db.FindProductByIdAsync(combo.SubGoodsId, ct);
+                if (sub is null) continue;
+                var subQty = PosMath.RoundHalfUp(qty * combo.SubGoodsQty, PosMath.QuantityScale);
+                await db.AddStockAtomicallyAsync(sub.Id, subQty, ct);
+                var subAfter = PosMath.RoundHalfUp(sub.Stock + subQty, PosMath.QuantityScale);
+                var subCost = sub.AvgCostPrice > 0m ? sub.AvgCostPrice : sub.PurchasePrice;
+                var subInt = Math.Max(1, (int)Math.Truncate(subQty));
+                await db.AddStockLogAsync(StockLog.Create(
+                    sub.Id, sub.Name, sub.Barcode, "MEMBER_PICKUP_RETURN",
+                    subQty, subAfter, pickupNo, $"{remark}（套餐子品）", op, subCost, PosMath.RoundHalfUp(subQty * subCost), utcNow), ct);
+                await db.AddInventoryDocItemAsync(InventoryDocItem.Create(
+                    docNo, sub.Id, sub.Name, sub.Barcode, subInt, subCost, (long)sub.Stock, (long)subAfter, utcNow), ct);
+            }
+        }
+
+        return (totalQty, totalCost);
+    }
+
     public async Task CancelAmountRightAsync(long rightId, string? reason, string? operatorName = null, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberEdit);
         var op = ResolveOperator(operatorName);
         await _writeCoordinator.ExecuteWriteAsync(async token =>
         {
@@ -1109,6 +1327,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task<List<MemberAmountPickupDto>> ListAmountPickupsAsync(long? rightId = null, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberView, PermissionCatalog.PosCashier, PermissionCatalog.OrderList);
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
         var list = await db.ListMemberAmountPickupsAsync(rightId, ct);
         var members = (await db.ListMembersAsync(ct)).ToDictionary(x => x.Id, x => x.Name);
@@ -1125,6 +1344,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task<List<MemberTargetPlanDto>> ListTargetPlansAsync(string? keyword = null, long? memberId = null, long? brandId = null, string? status = null, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberView, PermissionCatalog.PosCashier, PermissionCatalog.OrderList);
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
         var list = await db.ListMemberTargetPlansAsync(ct);
         var members = (await db.ListMembersAsync(ct)).ToDictionary(x => x.Id);
@@ -1166,6 +1386,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task<long> CreateTargetPlanAsync(CreateTargetPlanRequest request, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberEdit, PermissionCatalog.PosCashier);
         ArgumentNullException.ThrowIfNull(request);
         var op = ResolveOperator(request.OperatorName);
 
@@ -1218,6 +1439,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task<TargetContributionResult> RecordTargetContributionAsync(RecordTargetContributionRequest request, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberEdit, PermissionCatalog.PosCashier);
         ArgumentNullException.ThrowIfNull(request);
         var op = ResolveOperator(request.OperatorName);
 
@@ -1268,6 +1490,7 @@ public sealed class MemberAssetBenefitService
 
     public async Task CancelTargetPlanAsync(long planId, string? reason, CancellationToken ct = default)
     {
+        _session.EnsurePermission(PermissionCatalog.MemberEdit);
         if (string.IsNullOrWhiteSpace(reason))
         {
             throw new BusinessException(BizErrorCode.ValidationFailed, "请填写取消原因。");
@@ -1311,6 +1534,7 @@ public sealed class MemberAssetBenefitService
         IReadOnlyList<QuantityPickupLineInput> lines,
         CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberView, PermissionCatalog.PosCashier, PermissionCatalog.OrderList);
         if (memberId <= 0 || lines is null || lines.Count == 0)
         {
             throw new BusinessException(BizErrorCode.ValidationFailed, "请至少填写一项提货数量。");
@@ -1370,6 +1594,7 @@ public sealed class MemberAssetBenefitService
         BatchPickupQuantityRequest request,
         CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberEdit, PermissionCatalog.PosCashier);
         ArgumentNullException.ThrowIfNull(request);
         var validLines = (request.Lines ?? []).Where(l => l.Quantity > 0m).ToList();
         if (request.MemberId <= 0 || validLines.Count == 0)
@@ -1392,7 +1617,13 @@ public sealed class MemberAssetBenefitService
                 var seq = await db.NextDocumentSequenceAsync("QP", localNow.ToString("yyyyMMdd"), now, token);
                 var batchPickupNo = DocumentSequence.ComposeOrderNo("QP", localNow, seq);
 
-                var results = new List<MemberQuantityPickupDto>(validLines.Count);
+                var mpDocNo = $"MP-{batchPickupNo}";
+                var mpDoc = InventoryDoc.Create(mpDocNo, "MEMBER_PICKUP", op,
+                    string.IsNullOrWhiteSpace(request.Remark) ? $"会员商品寄存批量提货（{member.Name}）" : request.Remark, now);
+                int mpTotalQty = 0;
+                decimal mpTotalCost = 0m;
+
+                var createdPickups = new List<MemberQuantityPickup>(validLines.Count);
                 for (var i = 0; i < validLines.Count; i++)
                 {
                     var line = validLines[i];
@@ -1412,40 +1643,37 @@ public sealed class MemberAssetBenefitService
                     }
 
                     right.Pickup(qty, now);
-                    var deducted = await db.DeductStockAtomicallyAsync(goods.Id, qty, token);
-                    if (deducted == 0)
-                    {
-                        throw new BusinessException(BizErrorCode.InsufficientStock, $"商品【{goods.Name}】库存不足（当前 {goods.Stock:0.##}，需提货 {qty:0.##}）。");
-                    }
-
-                    var afterStock = PosMath.RoundHalfUp(goods.Stock - qty, PosMath.QuantityScale);
                     var rowPickupNo = validLines.Count == 1 ? batchPickupNo : $"{batchPickupNo}-{i + 1}";
-
-                    await db.AddStockLogAsync(StockLog.Create(
-                        goods.Id, goods.Name, goods.Barcode, "MEMBER_PICKUP",
-                        -qty, afterStock, batchPickupNo,
-                        string.IsNullOrWhiteSpace(request.Remark) ? $"会员商品寄存批量提货（{member.Name}）" : request.Remark,
-                        op, goods.AvgCostPrice, PosMath.RoundHalfUp(-qty * goods.AvgCostPrice), now), token);
+                    var (lQty, lCost) = await DeductBenefitPickupStockAsync(
+                        db, mpDocNo, batchPickupNo, goods, qty, op,
+                        string.IsNullOrWhiteSpace(request.Remark) ? $"会员商品寄存批量提货（{member.Name}）" : request.Remark, now, token);
+                    mpTotalQty += lQty;
+                    mpTotalCost = PosMath.RoundHalfUp(mpTotalCost + lCost);
 
                     var pickup = MemberQuantityPickup.Create(
                         rowPickupNo, right.Id, member.Id, goods.Id, goods.Name, goods.Barcode,
                         qty, op, request.Remark, now);
                     await db.AddMemberQuantityPickupAsync(pickup, token);
+                    createdPickups.Add(pickup);
 
                     await db.AddMemberQuantityRightLogAsync(MemberQuantityRightLog.Create(
                         right.Id, member.Id, "PICKUP", -qty, right.RemainingQty,
                         batchPickupNo, op, $"提货 {goods.Name} ×{qty:0.##}", now), token);
-
-                    results.Add(new MemberQuantityPickupDto(
-                        pickup.Id, pickup.PickupNo, pickup.RightId, pickup.MemberId, member.Name,
-                        pickup.GoodsId, pickup.GoodsName, pickup.GoodsBarcode,
-                        pickup.Quantity, 0m, pickup.Quantity,
-                        pickup.Status, "已提货", pickup.OperatorName, pickup.Remark, pickup.CreateTime));
                 }
+
+                mpDoc.SetTotals(mpTotalQty, -mpTotalCost, now);
+                await db.AddInventoryDocAsync(mpDoc, token);
 
                 await db.MarkCloudSyncOutboxAsync(member.Id, CloudMemberSyncOutbox.OpUpsert, now, token);
                 await db.SaveChangesAsync(token);
                 await db.CommitAsync(token);
+
+                var results = createdPickups.Select(pickup => new MemberQuantityPickupDto(
+                    pickup.Id, pickup.PickupNo, pickup.RightId, pickup.MemberId, member.Name,
+                    pickup.GoodsId, pickup.GoodsName, pickup.GoodsBarcode,
+                    pickup.Quantity, 0m, pickup.Quantity,
+                    pickup.Status, "已提货", pickup.OperatorName, pickup.Remark, pickup.CreateTime)).ToList();
+
                 return new BatchPickupQuantityResult(batchPickupNo, results);
             }
             catch
@@ -1463,6 +1691,7 @@ public sealed class MemberAssetBenefitService
         IReadOnlyList<AmountPickupLineInput> lines,
         CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberView, PermissionCatalog.PosCashier, PermissionCatalog.OrderList);
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
         return await BuildAmountPickupPreviewAsync(db, memberId, amountRightId, lines, ct);
     }
@@ -1472,6 +1701,7 @@ public sealed class MemberAssetBenefitService
         BatchPickupAmountRequest request,
         CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberEdit, PermissionCatalog.PosCashier);
         ArgumentNullException.ThrowIfNull(request);
         var op = ResolveOperator(request.OperatorName);
 
@@ -1541,25 +1771,24 @@ public sealed class MemberAssetBenefitService
                     right.Consume(preview.RightDeductAmount, now);
                 }
 
+                var mpDocNo = $"MP-{batchPickupNo}";
+                var mpDoc = InventoryDoc.Create(mpDocNo, "MEMBER_PICKUP", op,
+                    string.IsNullOrWhiteSpace(request.Remark) ? $"会员金额权益提货（{member.Name}）" : request.Remark, now);
+                int mpTotalQty = 0;
+                decimal mpTotalCost = 0m;
+
                 var remainingDeductToAllocate = preview.RightDeductAmount;
-                var results = new List<MemberAmountPickupDto>(preview.Lines.Count);
+                var createdPickups = new List<MemberAmountPickup>(preview.Lines.Count);
                 for (var i = 0; i < preview.Lines.Count; i++)
                 {
                     var line = preview.Lines[i];
                     var goods = await db.FindProductByIdAsync(line.GoodsId, token)
                         ?? throw new BusinessException(BizErrorCode.ValidationFailed, $"未找到商品 #{line.GoodsId}。");
-                    var deductedStock = await db.DeductStockAtomicallyAsync(goods.Id, line.Quantity, token);
-                    if (deductedStock == 0)
-                    {
-                        throw new BusinessException(BizErrorCode.InsufficientStock, $"商品【{goods.Name}】库存不足（当前 {goods.Stock:0.##}，需提货 {line.Quantity:0.##}）。");
-                    }
-
-                    var afterStock = PosMath.RoundHalfUp(goods.Stock - line.Quantity, PosMath.QuantityScale);
-                    await db.AddStockLogAsync(StockLog.Create(
-                        goods.Id, goods.Name, goods.Barcode, "MEMBER_PICKUP",
-                        -line.Quantity, afterStock, batchPickupNo,
-                        string.IsNullOrWhiteSpace(request.Remark) ? $"会员金额权益提货（{member.Name}）" : request.Remark,
-                        op, goods.AvgCostPrice, PosMath.RoundHalfUp(-line.Quantity * goods.AvgCostPrice), now), token);
+                    var (lQty, lCost) = await DeductBenefitPickupStockAsync(
+                        db, mpDocNo, batchPickupNo, goods, line.Quantity, op,
+                        string.IsNullOrWhiteSpace(request.Remark) ? $"会员金额权益提货（{member.Name}）" : request.Remark, now, token);
+                    mpTotalQty += lQty;
+                    mpTotalCost = PosMath.RoundHalfUp(mpTotalCost + lCost);
 
                     var lineDeduct = Math.Min(remainingDeductToAllocate, line.LineAmount);
                     remainingDeductToAllocate = PosMath.RoundHalfUp(remainingDeductToAllocate - lineDeduct);
@@ -1573,14 +1802,11 @@ public sealed class MemberAssetBenefitService
                         op, request.Remark, now,
                         i == 0 ? paymentsJson : null);
                     await db.AddMemberAmountPickupAsync(pickup, token);
-
-                    results.Add(new MemberAmountPickupDto(
-                        pickup.Id, pickup.PickupNo, pickup.RightId, pickup.MemberId, member.Name,
-                        pickup.GoodsId, pickup.GoodsName, pickup.GoodsBarcode,
-                        pickup.Quantity, pickup.GoodsAmount, pickup.DeductedRightAmount,
-                        pickup.MakeupPayAmount, pickup.MakeupPayMethod,
-                        pickup.Status, "已提货", pickup.OperatorName, pickup.Remark, pickup.CreateTime));
+                    createdPickups.Add(pickup);
                 }
+
+                mpDoc.SetTotals(mpTotalQty, -mpTotalCost, now);
+                await db.AddInventoryDocAsync(mpDoc, token);
 
                 await db.AddMemberAmountRightLogAsync(MemberAmountRightLog.Create(
                     right.Id, member.Id, "PICKUP", -preview.RightDeductAmount, right.RemainingAmount,
@@ -1590,6 +1816,13 @@ public sealed class MemberAssetBenefitService
                 await db.MarkCloudSyncOutboxAsync(member.Id, CloudMemberSyncOutbox.OpUpsert, now, token);
                 await db.SaveChangesAsync(token);
                 await db.CommitAsync(token);
+
+                var results = createdPickups.Select(pickup => new MemberAmountPickupDto(
+                    pickup.Id, pickup.PickupNo, pickup.RightId, pickup.MemberId, member.Name,
+                    pickup.GoodsId, pickup.GoodsName, pickup.GoodsBarcode,
+                    pickup.Quantity, pickup.GoodsAmount, pickup.DeductedRightAmount,
+                    pickup.MakeupPayAmount, pickup.MakeupPayMethod,
+                    pickup.Status, "已提货", pickup.OperatorName, pickup.Remark, pickup.CreateTime)).ToList();
 
                 return new BatchPickupAmountResult(
                     batchPickupNo, preview.GoodsAmount, preview.RightDeductAmount,
@@ -1693,6 +1926,7 @@ public sealed class MemberAssetBenefitService
         IReadOnlyCollection<long> brandIds,
         CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberView, PermissionCatalog.PosCashier, PermissionCatalog.OrderList);
         if (memberId <= 0 || brandIds is null || brandIds.Count == 0)
         {
             return [];
@@ -1728,6 +1962,7 @@ public sealed class MemberAssetBenefitService
     /// <summary>前后台统一会员权益工作区首页总览（对齐 V1.0.14 MemberBenefitWorkspace.vue）。</summary>
     public async Task<MemberBenefitWorkspaceOverviewDto> GetMemberWorkspaceOverviewAsync(long memberId, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberView, PermissionCatalog.PosCashier, PermissionCatalog.OrderList);
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
         var member = await db.FindMemberByIdAsync(memberId, ct)
             ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到指定会员。");
@@ -1751,6 +1986,7 @@ public sealed class MemberAssetBenefitService
         int limit = 10,
         CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberView, PermissionCatalog.PosCashier, PermissionCatalog.OrderList);
         if (memberId <= 0)
         {
             return [];
@@ -1884,6 +2120,7 @@ public sealed class MemberAssetBenefitService
     /// <summary>直查数量权益提货单详情（QUANTITY_PICKUP，支持一单多品聚合展示）。</summary>
     public async Task<BenefitPickupReceiptDto> GetQuantityPickupReceiptAsync(string pickupNo, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberView, PermissionCatalog.PosCashier, PermissionCatalog.OrderList);
         if (string.IsNullOrWhiteSpace(pickupNo))
         {
             throw new BusinessException(BizErrorCode.ValidationFailed, "提货单号不能为空。");
@@ -1922,6 +2159,7 @@ public sealed class MemberAssetBenefitService
     /// <summary>直查金额权益提货单详情（AMOUNT_PICKUP，支持同品牌多品聚合与补差支付字典中文展示）。</summary>
     public async Task<BenefitPickupReceiptDto> GetAmountPickupReceiptAsync(string pickupNo, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberView, PermissionCatalog.PosCashier, PermissionCatalog.OrderList);
         if (string.IsNullOrWhiteSpace(pickupNo))
         {
             throw new BusinessException(BizErrorCode.ValidationFailed, "提货单号不能为空。");
@@ -1975,6 +2213,7 @@ public sealed class MemberAssetBenefitService
     /// <summary>直查会员权益凭证详情（AMOUNT_RECEIPT / TARGET_RECEIPT，含支付方式与支付渠道字典中文）。</summary>
     public async Task<BenefitReceiptDetailDto> GetBenefitReceiptDetailAsync(string receiptKind, string receiptNo, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberView, PermissionCatalog.PosCashier, PermissionCatalog.OrderList);
         if (string.IsNullOrWhiteSpace(receiptNo))
         {
             throw new BusinessException(BizErrorCode.ValidationFailed, "凭证号不能为空。");

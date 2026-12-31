@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using NexPOS.Application.Abstractions;
 using NexPOS.Application.System;
@@ -103,12 +104,21 @@ public sealed class InventoryManagementService
                 var totalQty = 0;
                 var totalAmount = 0m;
 
+                var runningStockByGoodsId = new Dictionary<long, decimal>();
                 foreach (var line in lines)
                 {
                     var product = await session.FindProductByIdAsync(line.GoodsId, token)
                         ?? throw new BusinessException(BizErrorCode.ValidationFailed, $"商品不存在，ID: {line.GoodsId}");
+                    // DEF-011: 服务端拦截组合套餐直接执行入库/盘点/报损
+                    if (product.IsCombo)
+                    {
+                        throw new BusinessException(BizErrorCode.ValidationFailed, $"组合套餐「{product.Name}」不可直接执行库存单据，请操作其子商品库存。");
+                    }
 
-                    var preStockTrunc = (long)product.Stock;
+                    var currentStock = runningStockByGoodsId.TryGetValue(line.GoodsId, out var trackedStock)
+                        ? trackedStock
+                        : product.Stock;
+                    var preStockTrunc = (long)currentStock;
                     var preAvg = product.AvgCostPrice;
                     int changeQty;
                     decimal actionCost;
@@ -128,6 +138,7 @@ public sealed class InventoryManagementService
                             changeQty = line.Qty;
                             actionCost = PosMath.RoundHalfUp(line.CostPrice, PosMath.MoneyScale);
                             product.ApplyInbound(changeQty, actionCost, DateTime.UtcNow);
+                            runningStockByGoodsId[line.GoodsId] = product.Stock;
                             afterStockTrunc = (long)product.Stock;
                             break;
 
@@ -145,8 +156,9 @@ public sealed class InventoryManagementService
                             {
                                 throw new BusinessException(BizErrorCode.ValidationFailed, "当前库存不足，无法报损！");
                             }
-                            // 旧版 CAS 后回读库存再强转 int；库存非负时 (int)after == (int)before - qty，等价且避免
-                            // ExecuteUpdate 绕过变更跟踪导致 tracked 实体仍为旧值的问题。
+                            // DEF-011: 同步更新本事务内存库存表，防止同单重复商品行使用陈旧 preStock
+                            var nextStock = PosMath.RoundHalfUp(currentStock - line.Qty, PosMath.QuantityScale);
+                            runningStockByGoodsId[line.GoodsId] = nextStock;
                             afterStockTrunc = preStockTrunc - line.Qty;
                             changeQty = -line.Qty;
                             actionCost = preAvg;
@@ -160,6 +172,7 @@ public sealed class InventoryManagementService
                             }
                             var target = PosMath.RoundHalfUp(line.Qty, PosMath.QuantityScale);
                             product.SetStockManually(target, DateTime.UtcNow);
+                            runningStockByGoodsId[line.GoodsId] = product.Stock;
                             afterStockTrunc = (long)product.Stock;
                             actionCost = preAvg;
                             break;
@@ -221,11 +234,15 @@ public sealed class InventoryManagementService
             {
                 var product = await session.FindProductByIdAsync(request.GoodsId, token)
                     ?? throw new BusinessException(BizErrorCode.ValidationFailed, $"商品不存在，ID: {request.GoodsId}");
+                // DEF-011: 仓储单据（入库/盘点/报损）已在 ExecuteDocAsync 禁止直接操作套餐；
+                // D-024 手工改库存保留用于调整普通商品库存或套餐可售配额（均强制写入 MANUAL 审计流水）。
+
                 var preStock = product.Stock;
                 product.SetStockManually(request.TargetStock, DateTime.UtcNow);
                 var delta = PosMath.RoundHalfUp(product.Stock - preStock, PosMath.QuantityScale);
                 var cost = product.AvgCostPrice;
-                var orderNo = $"SG{DateTime.UtcNow:yyyyMMddHHmmss}";
+                // DEF-012: 使用门店本地时间 + 4位随机数防止同秒冲突
+                var orderNo = $"SG{DateTime.Now:yyyyMMddHHmmss}{Random.Shared.Next(1000, 10000)}";
                 await session.AddStockLogAsync(StockLog.Create(
                     product.Id, product.Name, product.Barcode, InventoryDoc.TypeManual,
                     delta, (long)product.Stock, orderNo, request.Reason, CurrentOperator(), cost,
@@ -313,7 +330,8 @@ public sealed class InventoryManagementService
                 var inbound = (int)Math.Abs(g.Where(x => x.Type == InventoryDoc.TypeInbound).Sum(x => Math.Abs(x.Quantity)));
                 var returns = (int)Math.Abs(g.Where(x => x.Type == InventoryDoc.TypeReturn).Sum(x => Math.Abs(x.Quantity)));
                 var sale = (int)Math.Abs(g.Where(x => x.Type == InventoryDoc.TypeSale).Sum(x => Math.Abs(x.Quantity)));
-                var scrap = (int)Math.Abs(g.Where(x => x.Type == "SCRAP").Sum(x => Math.Abs(x.Quantity)));
+                // DEF-010 (D-042 批准修复): 同时纳入 OUTBOUND 与 SCRAP，消除与财务库存净损失矛盾
+                var scrap = (int)Math.Abs(g.Where(x => x.Type is "SCRAP" or InventoryDoc.TypeOutbound).Sum(x => Math.Abs(x.Quantity)));
                 var check = (int)g.Where(x => x.Type == InventoryDoc.TypeCheck).Sum(x => x.Quantity);
                 var net = (int)g.Sum(x => x.Quantity);
                 var price = productById.TryGetValue(g.Key, out var p) ? p.PurchasePrice : 0m;
@@ -333,23 +351,36 @@ public sealed class InventoryManagementService
     public Task<TurnoverWarningView> GetTurnoverWarningsAsync(CancellationToken ct = default)
     {
         _currentUser.EnsurePermission(PermissionCatalog.GoodsView);
+        return RefreshTodayTurnoverSnapshotCoreAsync(ct);
+    }
+
+    /// <summary>DEF-008 / DEF-031：供后台调度器定时刷新今日周转预警快照（无用户会话限制）。</summary>
+    public Task RefreshTodayTurnoverSnapshotAsync(CancellationToken ct = default)
+        => RefreshTodayTurnoverSnapshotCoreAsync(ct);
+
+    private Task<TurnoverWarningView> RefreshTodayTurnoverSnapshotCoreAsync(CancellationToken ct)
+    {
         return _writeCoordinator.ExecuteWriteAsync(async token =>
         {
             await using var session = await _sessionFactory.CreateSessionAsync(token);
             var view = await ComputeWarningsAsync(session, token);
 
-            // 旧版 GmsTurnoverServiceImpl 在查询今日预警时静默保存快照，供趋势与高频黑榜使用。
+            // DEF-008: 每次刷新均更新当日快照（不存在则插入），确保当日预警趋势反映最新销售与入库
             var today = DateTime.Today;
-            var snapshots = await session.ListTurnoverWarningSnapshotsAsync(token);
-            if (!snapshots.Any(x => x.SnapshotDate == today))
+            var topReplenish = string.Join(';', view.TopReplenish.Select(x => x.GoodsName));
+            var topDead = string.Join(';', view.TopDeadStock.Select(x => x.GoodsName));
+            var existing = await session.FindTurnoverWarningSnapshotByDateAsync(today, token);
+            if (existing is not null)
             {
-                var topReplenish = string.Join(';', view.TopReplenish.Select(x => x.GoodsName));
-                var topDead = string.Join(';', view.TopDeadStock.Select(x => x.GoodsName));
+                existing.Update(view.Replenish.Count, view.DeadStock.Count, topReplenish, topDead, DateTime.UtcNow);
+            }
+            else
+            {
                 await session.AddTurnoverWarningSnapshotAsync(
                     TurnoverWarningSnapshot.Create(today, view.Replenish.Count, view.DeadStock.Count,
                         topReplenish, topDead, DateTime.UtcNow), token);
-                await session.SaveChangesAsync(token);
             }
+            await session.SaveChangesAsync(token);
 
             return view;
         }, ct);
@@ -384,6 +415,11 @@ public sealed class InventoryManagementService
             .Where(x => x.Status is Product.StatusSale or "SOLD_OUT" && !x.IsCombo)
             .ToList();
         var logs = await session.ListStockLogsAsync(ct);
+        // DEF-008: 动态读取门店策略 BusinessStrategy 中的周转参数（缺省回退 3 / 14 / 60 天）
+        var strategy = await session.GetBusinessStrategyAsync(ct);
+        var leadTimeDays = strategy?.TurnoverLeadTime is > 0 ? strategy.TurnoverLeadTime : 3;
+        var targetStockDays = strategy?.TurnoverTargetDays is > 0 ? strategy.TurnoverTargetDays : 14;
+        var deadStockThreshold = strategy?.DeadStockDays is > 0 ? strategy.DeadStockDays : 60;
         var today = DateTime.Today;
         var rows = new List<TurnoverWarningRow>();
 
@@ -400,8 +436,9 @@ public sealed class InventoryManagementService
 
             if (p.Stock > 0m && sales90 == 0m)
             {
-                var deadDays = lastSale.HasValue ? (int)(today - lastSale.Value.Date).TotalDays : 999;
-                if (deadDays >= 60)
+                // DEF-012: 统一按门店本地日期计算呆滞天数
+                var deadDays = lastSale.HasValue ? Math.Max(0, (int)(today - lastSale.Value.ToLocalTime().Date).TotalDays) : 999;
+                if (deadDays >= deadStockThreshold)
                 {
                     rows.Add(new TurnoverWarningRow(p.Id, p.Name, p.Stock, (int)sales30, (int)sales90,
                         lastSale, deadDays, "DEAD_STOCK", 0m));
@@ -411,10 +448,10 @@ public sealed class InventoryManagementService
             if (sales30 > 0m)
             {
                 var velocity = (decimal)sales30 / 30m;
-                var safety = velocity * 3m;
+                var safety = velocity * leadTimeDays;
                 if (p.Stock <= safety)
                 {
-                    var suggested = Math.Max(1m, Math.Ceiling(velocity * 14m - p.Stock));
+                    var suggested = Math.Max(1m, Math.Ceiling(velocity * targetStockDays - p.Stock));
                     rows.Add(new TurnoverWarningRow(p.Id, p.Name, p.Stock, (int)sales30, (int)sales90,
                         lastSale, 0, "REPLENISH", suggested));
                 }
@@ -426,10 +463,51 @@ public sealed class InventoryManagementService
         return new TurnoverWarningView(replenish, dead, replenish.Take(20).ToList(), dead.Take(20).ToList());
     }
 
+    /// <summary>DEF-009: 同时兼容 V1.0.14 迁移的 JSON 数组（提取 goodsName）与分号分隔格式。</summary>
     private static IEnumerable<string> SplitNames(string? value)
-        => string.IsNullOrWhiteSpace(value)
-            ? Array.Empty<string>()
-            : value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return Array.Empty<string>();
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.StartsWith('['))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(trimmed);
+                if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                {
+                    var list = new List<string>();
+                    foreach (var el in doc.RootElement.EnumerateArray())
+                    {
+                        if (el.ValueKind == JsonValueKind.String)
+                        {
+                            var s = el.GetString()?.Trim();
+                            if (!string.IsNullOrWhiteSpace(s)) list.Add(s);
+                        }
+                        else if (el.ValueKind == JsonValueKind.Object)
+                        {
+                            if ((el.TryGetProperty("goodsName", out var prop) || el.TryGetProperty("GoodsName", out prop) || el.TryGetProperty("name", out prop)) &&
+                                prop.ValueKind == JsonValueKind.String)
+                            {
+                                var s = prop.GetString()?.Trim();
+                                if (!string.IsNullOrWhiteSpace(s)) list.Add(s);
+                            }
+                        }
+                    }
+                    return list;
+                }
+            }
+            catch
+            {
+                // 非法 JSON 回退分号拆分
+            }
+        }
+
+        return trimmed.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
 
     private static IReadOnlyList<string> BuildTopFrequency(IEnumerable<string> names)
         => names.GroupBy(x => x, StringComparer.Ordinal)
@@ -441,8 +519,9 @@ public sealed class InventoryManagementService
 
     // ---------- 辅助 ----------
 
+    // DEF-012: 使用门店本地时间构造库存单号
     private static string BuildDocNo(string docType)
-        => $"{InventoryDoc.PrefixFor(docType)}{DateTime.UtcNow:yyyyMMddHHmmss}{Random.Shared.Next(1000, 10000)}";
+        => $"{InventoryDoc.PrefixFor(docType)}{DateTime.Now:yyyyMMddHHmmss}{Random.Shared.Next(1000, 10000)}";
 
     private string? CurrentOperator() => _currentUser.Current?.Username;
 

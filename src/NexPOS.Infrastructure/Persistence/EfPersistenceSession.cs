@@ -423,6 +423,25 @@ internal sealed class EfPersistenceSession : IPersistenceSession
                 .SetProperty(x => x.UpdatedAtUtc, nowUtc), ct);
     }
 
+    public Task<int> AdjustProductSalesAtomicallyAsync(long goodsId, long delta, CancellationToken ct = default)
+    {
+        if (delta == 0)
+        {
+            return Task.FromResult(0);
+        }
+
+        return _dbContext.Products
+            .Where(x => x.Id == goodsId)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.Sales, x => x.Sales + delta < 0 ? 0 : x.Sales + delta), ct);
+    }
+
+    public Task<TurnoverWarningSnapshot?> FindTurnoverWarningSnapshotByDateAsync(DateTime snapshotDate, CancellationToken ct = default)
+    {
+        var date = snapshotDate.Date;
+        return _dbContext.TurnoverWarningSnapshots.FirstOrDefaultAsync(x => x.SnapshotDate == date, ct);
+    }
+
     // ===== P3 普通收银交易闭环 =====
     public Task<SalesOrder?> FindSalesOrderByNoAsync(string orderNo, CancellationToken ct = default)
         => _dbContext.SalesOrders.FirstOrDefaultAsync(x => x.OrderNo == orderNo, ct);
@@ -556,16 +575,24 @@ internal sealed class EfPersistenceSession : IPersistenceSession
                 .SetProperty(x => x.UpdateTime, utcNow), ct);
     }
 
-    public async Task<int> ConsumeMemberCouponsAsync(long memberId, string orderNo, int count, DateTime utcNow, CancellationToken ct = default)
+    public async Task<int> ConsumeMemberCouponsAsync(long memberId, string orderNo, int count, DateTime utcNow, long? ruleId = null, int validDays = 0, CancellationToken ct = default)
     {
         if (count <= 0)
         {
             return 0;
         }
 
-        // 按 get_time 顺序核销未使用券（旧版 SQL LIMIT count 语义，限定 ruleId=1 满减券，并写 order_no/use_time）
-        var ids = await _dbContext.MemberCoupons
-            .Where(x => x.MemberId == memberId && x.Status == "UNUSED" && x.RuleId == 1)
+        // DEF-025 / DEF-023：按选定 ruleId 精准核销（兼容旧调用缺省 ruleId=1），并在 validDays > 0 时过滤过期券
+        var effectiveRuleId = ruleId ?? 1L;
+        var query = _dbContext.MemberCoupons
+            .Where(x => x.MemberId == memberId && x.Status == "UNUSED" && x.RuleId == effectiveRuleId);
+        if (validDays > 0)
+        {
+            var cutoff = utcNow.AddDays(-validDays);
+            query = query.Where(x => x.GetTime >= cutoff);
+        }
+
+        var ids = await query
             .OrderBy(x => x.GetTime).ThenBy(x => x.Id)
             .Take(count)
             .Select(x => x.Id)

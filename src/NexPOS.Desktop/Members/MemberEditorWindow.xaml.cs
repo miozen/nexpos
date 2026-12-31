@@ -66,6 +66,12 @@ public partial class MemberEditorWindow : Window
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
 
+            if (string.IsNullOrWhiteSpace(existingDisplay) && !string.IsNullOrWhiteSpace(existingCode))
+            {
+                // DEF-014: 历史等级码不在当前字典/开放列表时以保留标签呈现，避免编辑保存时回退空选项误删
+                existingDisplay = $"{existingCode}（历史保留）";
+            }
+
             if (!string.IsNullOrWhiteSpace(existingDisplay) && !optionNames.Contains(existingDisplay, StringComparer.Ordinal))
             {
                 optionNames.Add(existingDisplay);
@@ -77,6 +83,7 @@ public partial class MemberEditorWindow : Window
                 {
                     BrandId = brand.Id,
                     BrandName = brand.Name,
+                    OriginalCode = existingCode,
                     LevelOptions = [NoOpenLevelsLabel],
                     SelectedLevel = NoOpenLevelsLabel,
                     HasOptions = false,
@@ -91,6 +98,7 @@ public partial class MemberEditorWindow : Window
             {
                 BrandId = brand.Id,
                 BrandName = brand.Name,
+                OriginalCode = existingCode,
                 LevelOptions = options,
                 SelectedLevel = existingDisplay ?? MemberUiText.NoLevelSelection,
                 HasOptions = true,
@@ -120,10 +128,18 @@ public partial class MemberEditorWindow : Window
         var brandLevels = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var row in (IEnumerable<MemberBrandLevelEditRow>)BrandLevelsItems.ItemsSource)
         {
-            if (!row.HasOptions ||
-                string.IsNullOrWhiteSpace(row.SelectedLevel) ||
-                string.Equals(row.SelectedLevel, MemberUiText.NoLevelSelection, StringComparison.Ordinal) ||
-                string.Equals(row.SelectedLevel, NoOpenLevelsLabel, StringComparison.Ordinal))
+            if (!row.HasOptions || string.Equals(row.SelectedLevel, NoOpenLevelsLabel, StringComparison.Ordinal))
+            {
+                // DEF-014: 品牌暂未开放等级时保留会员原有的历史等级码，不静默清空
+                if (!string.IsNullOrWhiteSpace(row.OriginalCode))
+                {
+                    brandLevels[row.BrandId] = row.OriginalCode;
+                }
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(row.SelectedLevel) ||
+                string.Equals(row.SelectedLevel, MemberUiText.NoLevelSelection, StringComparison.Ordinal))
             {
                 continue;
             }
@@ -133,6 +149,11 @@ public partial class MemberEditorWindow : Window
             if (level is not null)
             {
                 brandLevels[row.BrandId] = level.Code;
+            }
+            else if (!string.IsNullOrWhiteSpace(row.OriginalCode))
+            {
+                // DEF-014: 字典外历史等级码原样保留
+                brandLevels[row.BrandId] = row.OriginalCode;
             }
         }
 
@@ -163,6 +184,7 @@ public partial class MemberEditorWindow : Window
     {
         public string BrandId { get; init; } = string.Empty;
         public string BrandName { get; init; } = string.Empty;
+        public string? OriginalCode { get; init; }
         public IReadOnlyList<string> LevelOptions { get; init; } = Array.Empty<string>();
         public string? SelectedLevel { get; set; }
         public bool HasOptions { get; init; } = true;

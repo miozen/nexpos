@@ -152,7 +152,8 @@ public partial class CheckoutDialog : Window
             var maxUsable = Math.Min(c.OwnedCount, (int)Math.Floor(ctx.ParticipatingAmount / c.ThresholdAmount));
             if (maxUsable <= 0) continue;
             var label = $"{c.Name}（满{c.ThresholdAmount:0.##}减{c.DiscountAmount:0.##}，可用{c.OwnedCount}张）";
-            voucherOptions.Add(new VoucherOption(label, maxUsable, new VoucherRuleRequest(c.ThresholdAmount, c.DiscountAmount), c.DiscountAmount));
+            // DEF-025: 传递选定满减券规则 RuleId 供后端查库权威校验并精准核销
+            voucherOptions.Add(new VoucherOption(label, maxUsable, new VoucherRuleRequest(c.ThresholdAmount, c.DiscountAmount, c.RuleId), c.DiscountAmount));
         }
         VoucherCombo.ItemsSource = voucherOptions;
         VoucherCombo.SelectedIndex = 0;

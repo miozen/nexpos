@@ -44,6 +44,20 @@ public sealed class TurnoverWarningSnapshot
         };
     }
 
+    public void Update(int replenishCount, int deadStockCount, string? topReplenishGoods, string? topDeadStockGoods, DateTime utcNow)
+    {
+        if (replenishCount < 0 || deadStockCount < 0)
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "周转预警快照计数不能为负数。");
+        }
+
+        ReplenishCount = replenishCount;
+        DeadStockCount = deadStockCount;
+        TopReplenishGoods = Cut(topReplenishGoods, 512) ?? string.Empty;
+        TopDeadStockGoods = Cut(topDeadStockGoods, 512) ?? string.Empty;
+        CreatedAtUtc = utcNow;
+    }
+
     private static string? Cut(string? value, int max)
     {
         if (string.IsNullOrWhiteSpace(value))

@@ -80,9 +80,9 @@ public sealed class MemberManagementService
             var desc = !string.Equals(query.OrderDirection, "asc", StringComparison.OrdinalIgnoreCase);
             members = field switch
             {
-                "consumeAmount" => (desc ? members.OrderByDescending(x => x.ConsumeAmount) : members.OrderBy(x => x.ConsumeAmount)).ToList(),
-                "consumeTimes" => (desc ? members.OrderByDescending(x => x.ConsumeTimes) : members.OrderBy(x => x.ConsumeTimes)).ToList(),
-                "cancelTimes" => (desc ? members.OrderByDescending(x => x.CancelTimes) : members.OrderBy(x => x.CancelTimes)).ToList(),
+                "consumeamount" => (desc ? members.OrderByDescending(x => x.ConsumeAmount) : members.OrderBy(x => x.ConsumeAmount)).ToList(),
+                "consumetimes" => (desc ? members.OrderByDescending(x => x.ConsumeTimes) : members.OrderBy(x => x.ConsumeTimes)).ToList(),
+                "canceltimes" => (desc ? members.OrderByDescending(x => x.CancelTimes) : members.OrderBy(x => x.CancelTimes)).ToList(),
                 _ => (desc ? members.OrderByDescending(x => x.UpdateTime) : members.OrderBy(x => x.UpdateTime)).ToList()
             };
 
@@ -162,7 +162,7 @@ public sealed class MemberManagementService
             var members = (await session.ListMembersAsync(ct)).Where(x => !x.Deleted).ToList();
             return kind.ToLowerInvariant() switch
             {
-                "consumeAmount" => members.OrderByDescending(x => x.ConsumeAmount).Take(50)
+                "consumeamount" => members.OrderByDescending(x => x.ConsumeAmount).Take(50)
                     .Select(x => new MemberRankView(x.Id, x.Name, x.Phone, x.ConsumeAmount, x.ConsumeTimes)).ToList(),
                 "balance" => members.OrderByDescending(x => x.Balance).Take(50)
                     .Select(x => new MemberRankView(x.Id, x.Name, x.Phone, x.Balance, x.ConsumeTimes)).ToList(),
@@ -353,7 +353,15 @@ public sealed class MemberManagementService
             try
             {
                 var levels = await session.ListMemberLevelsAsync(token);
-                var reverseLevelMap = levels.ToDictionary(x => x.DisplayName, x => x.LevelCode, StringComparer.Ordinal);
+                // DEF-015: 容错构建等级反查映射，避免同名 DisplayName 抛 ArgumentException
+                var reverseLevelMap = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var lv in levels.OrderBy(x => x.SortOrder).ThenBy(x => x.Id))
+                {
+                    if (!string.IsNullOrWhiteSpace(lv.DisplayName))
+                    {
+                        reverseLevelMap.TryAdd(lv.DisplayName, lv.LevelCode);
+                    }
+                }
                 var validRows = new List<MemberImportRow>();
                 var skipped = 0;
                 foreach (var row in rows)

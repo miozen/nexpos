@@ -225,21 +225,24 @@ public sealed class PosCashierService
                             "订单自动抵扣会员券", operatorName, nowUtc, orderNo, 0m), token);
                     }
 
-                    // 扣满减券（ruleId=1，按张数，写入 order_no 与 use_time）
+                    // DEF-025 / DEF-023：按选定规则 ID 精准核销未过期满减券，写入 order_no 与 use_time
                     if (request.Trial.VoucherCount > 0)
                     {
+                        var effectiveRuleId = request.Trial.VoucherRule?.RuleId ?? DefaultVoucherRuleId;
+                        var dbRule = await session.FindCouponRuleByIdAsync(effectiveRuleId, token);
+                        var validDays = dbRule?.ValidDays ?? 0;
                         var consumed = await session.ConsumeMemberCouponsAsync(
-                            memberId, orderNo, request.Trial.VoucherCount, nowUtc, token);
+                            memberId, orderNo, request.Trial.VoucherCount, nowUtc, effectiveRuleId, validDays, token);
                         if (consumed < request.Trial.VoucherCount)
                         {
-                            throw new BusinessException(BizErrorCode.CouponNotEnough, "会员满减券不足。");
+                            throw new BusinessException(BizErrorCode.CouponNotEnough, "会员满减券不足或已过期。");
                         }
 
                         var remainingVouchers = await session.CountUnusedMemberCouponsAsync(memberId, token);
                         await session.AddMemberLogAsync(MemberLog.Create(
                             memberId, member.Name, member.Phone, "VOUCHER", "CONSUME",
                             -request.Trial.VoucherCount, remainingVouchers,
-                            $"核销满减券 | 规则ID:{DefaultVoucherRuleId} | 张数:{request.Trial.VoucherCount}",
+                            $"核销满减券 | 规则ID:{effectiveRuleId} | 张数:{request.Trial.VoucherCount}",
                             operatorName, nowUtc, orderNo, null), token);
                     }
 
@@ -341,9 +344,10 @@ public sealed class PosCashierService
         {
             productMap.TryGetValue(cart.GoodsId, out var product);
             var effectiveBrandId = product?.BrandId ?? cart.BrandId;
-            var brandAllowsCoupon = !effectiveBrandId.HasValue
-                || !brandCouponMap.TryGetValue(effectiveBrandId.Value, out var ce)
-                || ce;
+            // DEF-024 (D-04): 仅当商品归属品牌存在且 CouponEnabled == true 时允许扣券，无品牌或未配置一律归零
+            var brandAllowsCoupon = effectiveBrandId.HasValue
+                && brandCouponMap.TryGetValue(effectiveBrandId.Value, out var ce)
+                && ce;
 
             var retailPrice = product?.SalePrice ?? cart.MemberPrice ?? 0m;
             decimal? memberPrice = hasMember ? cart.MemberPrice : retailPrice;
@@ -379,11 +383,29 @@ public sealed class PosCashierService
             });
         }
 
-        var rule = request.VoucherRule is null ? null : new PosCalculationEngine.VoucherRule
+        // DEF-025: 若指定 RuleId 则回查数据库 CouponRule 权威门槛与减免额，防止前端篡改
+        PosCalculationEngine.VoucherRule? rule = null;
+        if (request.VoucherRule is not null)
         {
-            ThresholdAmount = request.VoucherRule.ThresholdAmount,
-            DiscountAmount = request.VoucherRule.DiscountAmount
-        };
+            if (request.VoucherRule.RuleId is > 0)
+            {
+                var dbRule = await session.FindCouponRuleByIdAsync(request.VoucherRule.RuleId.Value, ct)
+                    ?? throw new BusinessException(BizErrorCode.ValidationFailed, "所选满减券规则不存在。");
+                rule = new PosCalculationEngine.VoucherRule
+                {
+                    ThresholdAmount = dbRule.ThresholdAmount,
+                    DiscountAmount = dbRule.DiscountAmount
+                };
+            }
+            else
+            {
+                rule = new PosCalculationEngine.VoucherRule
+                {
+                    ThresholdAmount = request.VoucherRule.ThresholdAmount,
+                    DiscountAmount = request.VoucherRule.DiscountAmount
+                };
+            }
+        }
         var priced = PosCalculationEngine.Calculate(new PosCalculationEngine.Request
         {
             Items = engineItems,
@@ -636,16 +658,55 @@ public sealed class PosCashierService
         foreach (var cart in cartItems)
         {
             itemProducts.TryGetValue(cart.GoodsId, out var goods);
-            var cost = goods is null ? 0m : (goods.AvgCostPrice > 0m ? goods.AvgCostPrice : goods.PurchasePrice);
+            var isCombo = cart.IsCombo || (goods?.IsCombo ?? false);
             var intQty = (int)cart.Quantity;
-            totalCost += cost * intQty;
-            totalQty -= intQty;
 
-            var afterStock = latestProducts.TryGetValue(cart.GoodsId, out var latest) ? (long)(int)latest.Stock : 0L;
-            var preStock = afterStock + intQty;
-            await session.AddInventoryDocItemAsync(InventoryDocItem.Create(
-                docNo, cart.GoodsId, goods?.Name ?? cart.GoodsName, goods?.Barcode ?? cart.Barcode,
-                -intQty, cost, preStock, afterStock, utcNow), ct);
+            // DEF-032: 统一 InventoryDoc.TotalQty 为正数绝对件数，并同步累加商品销量 Product.Sales
+            if (intQty > 0)
+            {
+                await session.AdjustProductSalesAtomicallyAsync(cart.GoodsId, intQty, ct);
+            }
+
+            if (isCombo)
+            {
+                var afterComboStock = latestProducts.TryGetValue(cart.GoodsId, out var latestCombo) ? (long)(int)latestCombo.Stock : 0L;
+                var preComboStock = afterComboStock + intQty;
+                totalQty += Math.Abs(intQty);
+                // DEF-032: 与 OrderRefundService 套餐退货回库对称，套餐主品单据成本记 0，实物成本按子品累加
+                await session.AddInventoryDocItemAsync(InventoryDocItem.Create(
+                    docNo, cart.GoodsId, goods?.Name ?? cart.GoodsName, goods?.Barcode ?? cart.Barcode,
+                    -intQty, 0m, preComboStock, afterComboStock, utcNow), ct);
+
+                if (comboMap.TryGetValue(cart.GoodsId, out var combos))
+                {
+                    foreach (var combo in combos)
+                    {
+                        if (!subProducts.TryGetValue(combo.SubGoodsId, out var subGoods)) continue;
+                        var subIntQty = (int)PosMath.RoundHalfUp(cart.Quantity * combo.SubGoodsQty, PosMath.QuantityScale);
+                        var subCost = subGoods.AvgCostPrice > 0m ? subGoods.AvgCostPrice : subGoods.PurchasePrice;
+                        totalCost = PosMath.RoundHalfUp(totalCost + subCost * subIntQty);
+                        totalQty += Math.Abs(subIntQty);
+
+                        var afterSubStock = latestProducts.TryGetValue(subGoods.Id, out var latestSub) ? (long)(int)latestSub.Stock : 0L;
+                        var preSubStock = afterSubStock + subIntQty;
+                        await session.AddInventoryDocItemAsync(InventoryDocItem.Create(
+                            docNo, subGoods.Id, subGoods.Name, subGoods.Barcode,
+                            -subIntQty, subCost, preSubStock, afterSubStock, utcNow), ct);
+                    }
+                }
+            }
+            else
+            {
+                var cost = goods is null ? 0m : (goods.AvgCostPrice > 0m ? goods.AvgCostPrice : goods.PurchasePrice);
+                totalCost = PosMath.RoundHalfUp(totalCost + cost * intQty);
+                totalQty += Math.Abs(intQty);
+
+                var afterStock = latestProducts.TryGetValue(cart.GoodsId, out var latest) ? (long)(int)latest.Stock : 0L;
+                var preStock = afterStock + intQty;
+                await session.AddInventoryDocItemAsync(InventoryDocItem.Create(
+                    docNo, cart.GoodsId, goods?.Name ?? cart.GoodsName, goods?.Barcode ?? cart.Barcode,
+                    -intQty, cost, preStock, afterStock, utcNow), ct);
+            }
         }
 
         doc.SetTotals(totalQty, -totalCost, utcNow);

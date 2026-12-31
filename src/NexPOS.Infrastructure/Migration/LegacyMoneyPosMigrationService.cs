@@ -840,12 +840,18 @@ public sealed class LegacyMoneyPosMigrationService : ILegacyMigrationService
         // 21. 权益档位 / 金额包 / 三类权益及流水
         foreach (var r in Rows("ums_brand_benefit_tier"))
         {
+            // DEF-037: 按源表 benefit_type 读取（缺省回退 TARGET），不硬编码覆盖 QUANTITY 档位
+            var benefitType = GetStr(r, "benefit_type", "TARGET");
+            if (string.IsNullOrWhiteSpace(benefitType)) benefitType = "TARGET";
             Insert(conn, tx,
-                "INSERT INTO brand_benefit_tier (id, brand_id, benefit_type, name, target_quantity, target_amount, sale_price, upgrade_level_code, enabled, sort_order, remark, create_time, update_time) VALUES ($id,$bid,'TARGET',$n,0,$ta,0,$ulc,$en,$so,$rm,$ct,$ut)",
+                "INSERT INTO brand_benefit_tier (id, brand_id, benefit_type, name, target_quantity, target_amount, sale_price, upgrade_level_code, enabled, sort_order, remark, create_time, update_time) VALUES ($id,$bid,$bt,$n,$tq,$ta,$sp,$ulc,$en,$so,$rm,$ct,$ut)",
                 ("$id", GetLong(r, "id")),
                 ("$bid", GetLong(r, "brand_id", 0)),
+                ("$bt", benefitType.Trim().ToUpperInvariant()),
                 ("$n", GetStr(r, "tier_name", GetStr(r, "tier_code", string.Empty))),
+                ("$tq", ToQtyInt(r, "target_quantity", 0m)),
                 ("$ta", ToMoneyInt(r, "configured_amount", 0m)),
+                ("$sp", ToMoneyInt(r, "sale_price", 0m)),
                 ("$ulc", GetStrNull(r, "pricing_level_code")),
                 ("$en", GetBoolInt(r, "enabled", true)),
                 ("$so", GetInt(r, "sort_no", 0)),

@@ -9,6 +9,8 @@ namespace NexPOS.Domain.Goods;
 public sealed class Product
 {
     public const string StatusSale = "SALE";
+    public const string StatusSoldOut = "SOLD_OUT";
+    public const string StatusUnShelve = "UN_SHELVE";
     public const string StatusDisabled = "DISABLED";
 
     public long Id { get; private set; }
@@ -131,7 +133,11 @@ public sealed class Product
         Unit = NormalizeOptional(unit, 16);
         Size = NormalizeOptional(size, 32);
         Description = NormalizeOptional(description, 255);
-        MnemonicCode = NormalizeOptional(mnemonicCode, 50);
+        // DEF-006: 未显式提供助记码时自动按商品名称提取拼音首字母
+        var resolvedMnemonic = string.IsNullOrWhiteSpace(mnemonicCode)
+            ? ChinesePinyinHelper.GetInitials(Name, 50)
+            : mnemonicCode;
+        MnemonicCode = NormalizeOptional(resolvedMnemonic, 50);
         IsDiscountParticipable = isDiscountParticipable;
         IsCombo = isCombo;
         UpdatedAtUtc = utcNow;
@@ -139,12 +145,13 @@ public sealed class Product
 
     public void SetStatus(string status, DateTime utcNow)
     {
-        if (string.IsNullOrWhiteSpace(status) || (status.Trim() != StatusSale && status.Trim() != StatusDisabled))
+        var normalized = (status ?? string.Empty).Trim().ToUpperInvariant();
+        if (normalized is not (StatusSale or StatusSoldOut or StatusUnShelve or StatusDisabled))
         {
-            throw new BusinessException(BizErrorCode.ValidationFailed, "商品状态只能为在售（SALE）或停用（DISABLED）。");
+            throw new BusinessException(BizErrorCode.ValidationFailed, "商品状态只能为在售（SALE）、售罄（SOLD_OUT）、下架（UN_SHELVE）或停用（DISABLED）。");
         }
 
-        Status = status.Trim();
+        Status = normalized;
         UpdatedAtUtc = utcNow;
     }
 
@@ -168,7 +175,7 @@ public sealed class Product
         Stock = PosMath.RoundHalfUp(Stock + qty, PosMath.QuantityScale);
         AvgCostPrice = newAvg;
         LastPurchasePrice = cost;
-        if (Status == StatusDisabled)
+        if (Status is StatusDisabled or StatusSoldOut)
         {
             Status = StatusSale;
         }

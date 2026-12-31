@@ -22,8 +22,8 @@ public sealed record PaymentRequest(
     string? PayTag,
     decimal Amount);
 
-/// <summary>满减券规则输入。</summary>
-public sealed record VoucherRuleRequest(decimal ThresholdAmount, decimal DiscountAmount);
+/// <summary>满减券规则输入（DEF-025：支持指定 RuleId 由服务端查库权威校验）。</summary>
+public sealed record VoucherRuleRequest(decimal ThresholdAmount, decimal DiscountAmount, long? RuleId = null);
 
 /// <summary>试算请求。</summary>
 public sealed record TrialRequest(

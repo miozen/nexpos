@@ -3,6 +3,7 @@ using NexPOS.Application.System;
 using NexPOS.Domain.CloudSync;
 using NexPOS.Domain.Members;
 using NexPOS.Domain.Shared;
+using NexPOS.Domain.System;
 
 namespace NexPOS.Application.Marketing;
 
@@ -32,10 +33,23 @@ public sealed class MarketingCouponService
     private string ResolveOperator(string? op) =>
         !string.IsNullOrWhiteSpace(op) ? op.Trim() : (_session.Current?.Username ?? "system");
 
+    private void EnsureAnyPermission(params string[] perms)
+    {
+        _session.EnsureAuthenticated();
+
+        if (_session.Current!.IsAdmin || perms.Any(_session.HasPermission))
+        {
+            return;
+        }
+
+        throw new BusinessException(BizErrorCode.Forbidden, "当前账号没有执行该操作的权限。");
+    }
+
     // ==================== 1. 满减券规则 CRUD ====================
 
     public async Task<List<CouponRuleSummaryDto>> ListCouponRulesAsync(string? keyword = null, bool? enabledFilter = null, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.OrderList, PermissionCatalog.MemberView, PermissionCatalog.PosCashier);
         await using var db = await _sessionFactory.CreateSessionAsync(ct);
         var rules = await db.ListCouponRulesAsync(ct);
         var allCoupons = await db.ListMemberCouponsAsync(ct);
@@ -76,6 +90,7 @@ public sealed class MarketingCouponService
 
     public async Task<long> SaveCouponRuleAsync(SaveCouponRuleRequest request, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberEdit);
         ArgumentNullException.ThrowIfNull(request);
         return await _writeCoordinator.ExecuteWriteAsync(async token =>
         {
@@ -102,6 +117,7 @@ public sealed class MarketingCouponService
     /// <summary>删除守卫（用户确认选项 A）：存在关联发券记录时禁止物理删除，提示改用停用。</summary>
     public async Task DeleteCouponRuleAsync(long ruleId, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberEdit);
         await _writeCoordinator.ExecuteWriteAsync(async token =>
         {
             await using var db = await _sessionFactory.CreateSessionAsync(token);
@@ -125,6 +141,7 @@ public sealed class MarketingCouponService
 
     public async Task<BatchIssueVoucherResult> BatchIssueVouchersAsync(BatchIssueVoucherRequest request, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.MemberEdit);
         ArgumentNullException.ThrowIfNull(request);
         var distinctIds = request.MemberIds?.Where(id => id > 0).Distinct().ToList() ?? [];
         if (distinctIds.Count == 0)
@@ -203,6 +220,7 @@ public sealed class MarketingCouponService
 
     public async Task<List<MemberAvailableCouponDto>> GetMemberAvailableCouponsAsync(long memberId, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.PosCashier, PermissionCatalog.MemberView);
         if (memberId <= 0)
         {
             return [];
@@ -215,10 +233,19 @@ public sealed class MarketingCouponService
             return [];
         }
 
-        var countByRule = unused
+        var nowUtc = DateTime.UtcNow;
+        var allRules = (await db.ListCouponRulesAsync(ct)).ToDictionary(r => r.Id);
+        // DEF-023: 停用规则仅禁新发，已发券在 ValidDays(>0) 有效期内可用、超期过滤
+        var validUnused = unused.Where(c =>
+        {
+            if (!allRules.TryGetValue(c.RuleId, out var r)) return false;
+            return r.ValidDays <= 0 || c.GetTime.AddDays(r.ValidDays) >= nowUtc;
+        }).ToList();
+
+        var countByRule = validUnused
             .GroupBy(x => x.RuleId)
             .ToDictionary(g => g.Key, g => g.Count());
-        var rules = (await db.ListCouponRulesAsync(ct))
+        var rules = allRules.Values
             .Where(r => countByRule.ContainsKey(r.Id))
             .OrderBy(r => r.ThresholdAmount)
             .ThenByDescending(r => r.DiscountAmount)
@@ -232,6 +259,7 @@ public sealed class MarketingCouponService
 
     public async Task<MarketingBoardDto> GetMarketingBoardAsync(DateTime startDateLocal, DateTime endDateLocal, CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.OrderList, PermissionCatalog.MemberView);
         var startDay = startDateLocal.Date;
         var endDay = endDateLocal.Date < startDay ? startDay : endDateLocal.Date;
 
@@ -256,7 +284,8 @@ public sealed class MarketingCouponService
             .Select(i =>
             {
                 var netQty = Math.Max(0m, i.Quantity - i.ReturnQuantity);
-                var netAmount = PosMath.RoundHalfUp(i.SalePrice * netQty);
+                // DEF-022: 统一按实际成交单价 GoodsPrice 核算营销看板销售额
+                var netAmount = PosMath.RoundHalfUp(i.GoodsPrice * netQty);
                 long catId = i.CategoryId ?? (products.TryGetValue(i.GoodsId, out var p) ? p.CategoryId ?? 0L : 0L);
                 string catName = !string.IsNullOrWhiteSpace(i.CategoryName)
                     ? i.CategoryName!
@@ -316,6 +345,7 @@ public sealed class MarketingCouponService
         IReadOnlyList<long> goodsIds,
         CancellationToken ct = default)
     {
+        EnsureAnyPermission(PermissionCatalog.OrderList, PermissionCatalog.MemberView);
         var startDay = startDateLocal.Date;
         var endDay = endDateLocal.Date < startDay ? startDay : endDateLocal.Date;
         var targetIds = goodsIds.Where(id => id > 0).Distinct().Take(5).ToList();

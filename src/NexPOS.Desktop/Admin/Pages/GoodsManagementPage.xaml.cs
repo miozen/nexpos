@@ -2,10 +2,12 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using Microsoft.Win32;
 using NexPOS.Application.Goods;
 using NexPOS.Application.Inventory;
 using NexPOS.Application.System;
 using NexPOS.Desktop.Controls;
+using NexPOS.Desktop.Goods;
 using NexPOS.Domain.Goods;
 using NexPOS.Domain.Shared;
 using NexPOS.Domain.System;
@@ -118,8 +120,9 @@ public partial class GoodsManagementPage : UserControl, IAdminPage
 
     private void ApplyPermissions()
     {
-        SearchButton.IsEnabled = RefreshButton.IsEnabled = CanView;
-        AddProductButton.IsEnabled =
+        SearchButton.IsEnabled = RefreshButton.IsEnabled =
+            TemplateGoodsButton.IsEnabled = ExportGoodsButton.IsEnabled = CanView;
+        AddProductButton.IsEnabled = ImportGoodsButton.IsEnabled =
             AddCategoryButton.IsEnabled = EditCategoryButton.IsEnabled = DeleteCategoryButton.IsEnabled = CanEdit;
     }
 
@@ -207,7 +210,9 @@ public partial class GoodsManagementPage : UserControl, IAdminPage
 
         if (_selectedCategoryId.HasValue)
         {
-            query = query.Where(x => x.CategoryId == _selectedCategoryId.Value);
+            // DEF-005: 按父分类筛选时递归包含全部下级子分类商品（对齐旧版 getAllSubId）
+            var catIds = CollectSubCategoryIds(_selectedCategoryId.Value);
+            query = query.Where(x => x.CategoryId.HasValue && catIds.Contains(x.CategoryId.Value));
         }
 
         if (statusIndex == 1)
@@ -242,6 +247,25 @@ public partial class GoodsManagementPage : UserControl, IAdminPage
         {
             GridStateOverlay.Hide();
         }
+    }
+
+    private HashSet<long> CollectSubCategoryIds(long rootId)
+    {
+        var result = new HashSet<long> { rootId };
+        var queue = new Queue<long>();
+        queue.Enqueue(rootId);
+        while (queue.Count > 0)
+        {
+            var cur = queue.Dequeue();
+            foreach (var child in _catalog.Categories.Where(c => c.ParentId == cur))
+            {
+                if (result.Add(child.Id))
+                {
+                    queue.Enqueue(child.Id);
+                }
+            }
+        }
+        return result;
     }
 
     private void OnDropdownFilterChanged(object sender, SelectionChangedEventArgs e)
@@ -568,6 +592,94 @@ public partial class GoodsManagementPage : UserControl, IAdminPage
             await _goodsService.RemoveCategoryAsync(item.Category.Id);
             if (_selectedCategoryId == item.Category.Id) _selectedCategoryId = null;
         }, $"分类「{item.Category.Name}」已删除。");
+    }
+
+    private async void OnDownloadTemplateClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = "下载商品导入模板",
+            Filter = "Excel 工作簿 (*.xlsx)|*.xlsx",
+            FileName = $"商品导入模板_{DateTime.Now:yyyyMMdd}.xlsx"
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        try
+        {
+            GoodsExportView view;
+            using (_session.BeginAdminScope())
+            {
+                view = await _goodsService.BuildExportTemplateAsync();
+            }
+
+            GoodsXlsx.Write(dialog.FileName, view, includeDropdowns: true);
+            FeedbackBar.Show(FeedbackLevel.Success, "商品导入模板已保存。", autoHide: true);
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"模板导出失败：{ex.Message}");
+        }
+    }
+
+    private async void OnExportGoodsClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = "导出商品资料与价格矩阵",
+            Filter = "Excel 工作簿 (*.xlsx)|*.xlsx",
+            FileName = $"商品资料导出_{DateTime.Now:yyyyMMdd_HHmm}.xlsx"
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        try
+        {
+            GoodsExportView view;
+            using (_session.BeginAdminScope())
+            {
+                view = await _goodsService.ExportGoodsAsync();
+            }
+
+            GoodsXlsx.Write(dialog.FileName, view, includeDropdowns: false);
+            FeedbackBar.Show(FeedbackLevel.Success, $"已导出 {view.Rows.Count} 条商品资料。", autoHide: true);
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"商品导出失败：{ex.Message}");
+        }
+    }
+
+    private async void OnImportGoodsClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "选择商品导入 Excel 文件",
+            Filter = "Excel 工作簿 (*.xlsx)|*.xlsx"
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        try
+        {
+            var rows = GoodsXlsx.ReadImportRows(dialog.FileName);
+            if (rows.Count == 0)
+            {
+                FeedbackBar.Show(FeedbackLevel.Warning, "导入文件中没有有效商品数据。", autoHide: true);
+                return;
+            }
+
+            GoodsImportResult result;
+            using (_session.BeginAdminScope())
+            {
+                result = await _goodsService.ImportGoodsAsync(rows);
+            }
+
+            await LoadCatalogAsync();
+            var msg = $"导入完成：新增 {result.CreatedCount} 条，更新 {result.UpdatedCount} 条，跳过 {result.SkippedCount} 条。";
+            FeedbackBar.Show(result.Errors.Count > 0 ? FeedbackLevel.Warning : FeedbackLevel.Success, msg, autoHide: true);
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"商品导入失败：{ex.Message}");
+        }
     }
 
     private async Task ExecuteScopedAsync(Func<Task> action, string successMessage)

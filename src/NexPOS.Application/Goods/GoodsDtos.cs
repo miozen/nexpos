@@ -46,7 +46,8 @@ public sealed record ProductView(
     decimal Stock,
     string Status,
     bool IsCombo,
-    bool IsDiscountParticipable);
+    bool IsDiscountParticipable,
+    string? Description = null);
 
 public sealed record ProductComboItemView(
     long Id,
@@ -111,3 +112,34 @@ public sealed record PriceMatrixContext(
     IReadOnlyDictionary<string, LevelPriceView> ExistingPrices);
 
 public sealed record UpsertLevelPriceRequest(string LevelCode, decimal MemberPrice, decimal MemberCoupon);
+
+/// <summary>DEF-002: 商品导入模板/全量导出视图。</summary>
+public sealed record GoodsExportView(
+    string SheetName,
+    IReadOnlyList<string> Headers,
+    IReadOnlyList<IReadOnlyList<object?>> Rows,
+    IReadOnlyList<string> BrandNames,
+    IReadOnlyList<string> CategoryNames,
+    IReadOnlyList<string> StatusNames);
+
+/// <summary>DEF-002: 商品 Excel 批量导入行。</summary>
+public sealed record GoodsImportRow(
+    string Barcode,
+    string Name,
+    string? BrandName,
+    string? CategoryName,
+    string? Unit,
+    string? Size,
+    decimal PurchasePrice,
+    decimal SalePrice,
+    string? Status,
+    bool IsDiscountParticipable,
+    string? Description,
+    IReadOnlyDictionary<string, (decimal MemberPrice, decimal MemberCoupon)> LevelPrices);
+
+/// <summary>DEF-002: 商品 Excel 批量导入汇总结果。</summary>
+public sealed record GoodsImportResult(
+    int CreatedCount,
+    int UpdatedCount,
+    int SkippedCount,
+    IReadOnlyList<string> Errors);

@@ -77,6 +77,9 @@
                     </WrapPanel>
 
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                        <Button x:Name="TemplateGoodsButton" Content="模板" Style="{StaticResource OutlineButton}" Margin="0,0,6,0" Click="OnDownloadTemplateClick" />
+                        <Button x:Name="ImportGoodsButton" Content="导入" Style="{StaticResource OutlineButton}" Margin="0,0,6,0" Click="OnImportGoodsClick" />
+                        <Button x:Name="ExportGoodsButton" Content="导出" Style="{StaticResource OutlineButton}" Margin="0,0,8,0" Click="OnExportGoodsClick" />
                         <Button x:Name="AddProductButton" Content="新增" Style="{StaticResource SoftPrimaryButton}" Margin="0,0,8,0" Click="OnAddProductClick" />
                         <Button x:Name="RefreshButton" Content="刷新" Style="{StaticResource OutlineButton}" Click="OnRefreshClick" />
                     </StackPanel>

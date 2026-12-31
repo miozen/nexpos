@@ -107,7 +107,9 @@ public static class DesktopCompositionRoot
         {
             var state = sp.GetRequiredService<PosDisplayState>();
             var cloudSync = sp.GetRequiredService<MemberCloudSyncService>();
+            var inventory = sp.GetRequiredService<Application.Inventory.InventoryManagementService>();
             var logger = sp.GetRequiredService<ILogger<BackgroundSchedulerService>>();
+            var lastTurnoverRefreshUtc = DateTime.MinValue;
             return new BackgroundSchedulerService(
                 TimeSpan.FromSeconds(options.HeartbeatIntervalSeconds),
                 async ct =>
@@ -125,6 +127,24 @@ public static class DesktopCompositionRoot
                     catch (Exception ex)
                     {
                         logger.LogWarning(ex, "NexPos云同步后台周期调度执行失败，将在下个周期自动重试。");
+                    }
+
+                    // DEF-008 / DEF-031: 每 5 分钟定时刷新今日周转预警快照（对齐旧版 GmsTurnoverSnapshotRefreshTask）
+                    if ((DateTime.UtcNow - lastTurnoverRefreshUtc).TotalMinutes >= 5)
+                    {
+                        try
+                        {
+                            await inventory.RefreshTodayTurnoverSnapshotAsync(ct).ConfigureAwait(false);
+                            lastTurnoverRefreshUtc = DateTime.UtcNow;
+                        }
+                        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                        {
+                            // 正常退出
+                        }
+                        catch (Exception ex)
+                        {
+                            logger.LogWarning(ex, "周转预警快照定时刷新失败，将在下个周期重试。");
+                        }
                     }
                 },
                 logger);

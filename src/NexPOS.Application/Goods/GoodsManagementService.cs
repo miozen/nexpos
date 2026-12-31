@@ -17,17 +17,20 @@ public sealed class GoodsManagementService
     private readonly IWriteCoordinator _writeCoordinator;
     private readonly CurrentUserSession _currentUser;
     private readonly ILogger<GoodsManagementService> _logger;
+    private readonly IBackupService? _backupService;
 
     public GoodsManagementService(
         IPersistenceSessionFactory sessionFactory,
         IWriteCoordinator writeCoordinator,
         CurrentUserSession currentUser,
-        ILogger<GoodsManagementService> logger)
+        ILogger<GoodsManagementService> logger,
+        IBackupService? backupService = null)
     {
         _sessionFactory = sessionFactory;
         _writeCoordinator = writeCoordinator;
         _currentUser = currentUser;
         _logger = logger;
+        _backupService = backupService;
     }
 
     // ---------- 查询 ----------
@@ -60,7 +63,7 @@ public sealed class GoodsManagementService
                 .Select(p => new ProductView(
                     p.Id, p.BrandId, p.BrandId.HasValue && brandById.TryGetValue(p.BrandId.Value, out var b) ? b.Name : null,
                     p.CategoryId, p.CategoryId.HasValue && categoryById.TryGetValue(p.CategoryId.Value, out var c) ? c.Name : null,
-                    p.Barcode, p.Name, p.Unit, p.Size, p.PurchasePrice, p.SalePrice, p.Stock, p.Status, p.IsCombo, p.IsDiscountParticipable))
+                    p.Barcode, p.Name, p.Unit, p.Size, p.PurchasePrice, p.SalePrice, p.Stock, p.Status, p.IsCombo, p.IsDiscountParticipable, p.Description))
                 .ToList();
 
             return new GoodsCatalogView(brandViews, categoryViews, productViews);
@@ -87,7 +90,7 @@ public sealed class GoodsManagementService
             return query.OrderBy(x => x.Barcode, StringComparer.Ordinal)
                 .Select(p => new ProductView(
                     p.Id, p.BrandId, null, p.CategoryId, null, p.Barcode, p.Name, p.Unit, p.Size,
-                    p.PurchasePrice, p.SalePrice, p.Stock, p.Status, p.IsCombo, p.IsDiscountParticipable))
+                    p.PurchasePrice, p.SalePrice, p.Stock, p.Status, p.IsCombo, p.IsDiscountParticipable, p.Description))
                 .ToList();
         }, ct);
     }
@@ -397,6 +400,13 @@ public sealed class GoodsManagementService
             try
             {
                 await ValidateParentAsync(session, category.ParentId, token);
+                // DEF-005: 校验分类名称唯一（对齐旧版 GmsGoodsCategoryServiceImpl）
+                var allCategories = await session.ListProductCategoriesAsync(token);
+                if (allCategories.Any(c => string.Equals(c.Name, category.Name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new BusinessException(BizErrorCode.ValidationFailed, "商品类别已存在。");
+                }
+
                 await session.AddProductCategoryAsync(category, token);
                 await session.SaveChangesAsync(token);
                 await session.CommitAsync(token);
@@ -423,7 +433,14 @@ public sealed class GoodsManagementService
             {
                 var category = await session.FindProductCategoryByIdAsync(id, token)
                     ?? throw new BusinessException(BizErrorCode.ValidationFailed, "分类不存在。");
-                category.Update(request.Name, request.Icon, DateTime.UtcNow);
+                var cleanName = (request.Name ?? string.Empty).Trim();
+                var allCategories = await session.ListProductCategoriesAsync(token);
+                if (allCategories.Any(c => c.Id != id && string.Equals(c.Name, cleanName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new BusinessException(BizErrorCode.ValidationFailed, "商品类别已存在。");
+                }
+
+                category.Update(cleanName, request.Icon, DateTime.UtcNow);
                 await session.SaveChangesAsync(token);
                 await session.CommitAsync(token);
             }
@@ -528,12 +545,16 @@ public sealed class GoodsManagementService
                     throw new BusinessException(BizErrorCode.DuplicateBarcode, "商品条码已存在。");
                 }
 
+                // DEF-001: 保留原加权平均成本、最后采购价、图片、拼音、助记码及历史兼容字段，禁止编辑商品时清零。
+                // DEF-004: 套餐防降级守卫（旧版 GmsGoodsServiceImpl.update：曾经是套餐永远是套餐）。
+                var effectiveIsCombo = product.IsCombo ? true : request.IsCombo;
                 product.Update(
                     request.BrandId, request.CategoryId, request.Barcode, request.Name,
-                    request.PurchasePrice, request.SalePrice, pinyin: null, pic: null,
+                    request.PurchasePrice, request.SalePrice, pinyin: product.Pinyin, pic: product.Pic,
                     request.Unit, request.Size, request.Description,
-                    vipPrice: 0m, coupon: 0m, request.IsDiscountParticipable,
-                    mnemonicCode: null, request.IsCombo, avgCostPrice: 0m, lastPurchasePrice: 0m,
+                    vipPrice: product.VipPrice, coupon: product.Coupon, request.IsDiscountParticipable,
+                    mnemonicCode: null, effectiveIsCombo,
+                    avgCostPrice: product.AvgCostPrice, lastPurchasePrice: product.LastPurchasePrice,
                     DateTime.UtcNow);
                 product.SetStatus(request.Status, DateTime.UtcNow);
                 await ValidateProductRefsAsync(session, product, token);
@@ -584,9 +605,15 @@ public sealed class GoodsManagementService
                 var product = await session.FindProductByIdAsync(id, token)
                     ?? throw new BusinessException(BizErrorCode.ValidationFailed, "商品不存在。");
                 var combos = await session.ListProductCombosAsync(token);
-                if (combos.Any(c => c.ComboGoodsId == id || c.SubGoodsId == id))
+                // DEF-004: 对齐旧版仅拦截被其他套餐引用的子商品；删除套餐自身时级联清理其配方明细
+                if (combos.Any(c => c.SubGoodsId == id && c.ComboGoodsId != id))
                 {
-                    throw new BusinessException(BizErrorCode.GoodInUse, "商品被组合套餐引用，不能删除。");
+                    throw new BusinessException(BizErrorCode.GoodInUse, "商品仍被其他套餐引用，请先调整套餐配方。");
+                }
+
+                foreach (var ownCombo in combos.Where(c => c.ComboGoodsId == id))
+                {
+                    await session.RemoveProductComboAsync(ownCombo, token);
                 }
 
                 var levelPrices = await session.ListLevelPricesBySkuAsync(id, token);
@@ -627,6 +654,12 @@ public sealed class GoodsManagementService
                 if (!comboProduct.IsCombo)
                 {
                     throw new BusinessException(BizErrorCode.InvalidCombo, "主商品未标记为组合套餐。");
+                }
+
+                // DEF-007: 禁止将组合套餐作为其他套餐的子商品（防止嵌套套餐）
+                if (subProduct.IsCombo)
+                {
+                    throw new BusinessException(BizErrorCode.InvalidCombo, "不允许将组合套餐作为其他套餐的子商品。");
                 }
 
                 var existing = await session.ListCombosByGoodsIdAsync(comboGoodsId, token);
@@ -860,6 +893,361 @@ public sealed class GoodsManagementService
         {
             throw new BusinessException(BizErrorCode.ValidationFailed, "分类不存在。");
         }
+    }
+
+    // ---------- DEF-006: 媒体图片导入隔离 assets/ 目录 ----------
+
+    public string ImportMediaImage(string sourceFilePath, string subFolder = "goods")
+    {
+        _currentUser.EnsurePermission(PermissionCatalog.GoodsEdit);
+        if (_backupService is null)
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "未配置媒体资源目录。");
+        }
+
+        if (string.IsNullOrWhiteSpace(sourceFilePath) || !File.Exists(sourceFilePath))
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "所选图片文件不存在。");
+        }
+
+        var ext = Path.GetExtension(sourceFilePath).ToLowerInvariant();
+        if (ext is not (".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp"))
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "仅支持 PNG / JPG / WEBP / BMP 格式图片。");
+        }
+
+        var info = new FileInfo(sourceFilePath);
+        if (info.Length > 10L * 1024 * 1024)
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "单张图片大小不能超过 10 MB。");
+        }
+
+        var safeFolder = string.IsNullOrWhiteSpace(subFolder) ? "goods" : subFolder.Trim().ToLowerInvariant();
+        var targetDir = Path.Combine(_backupService.AssetsDirectoryPath, safeFolder);
+        Directory.CreateDirectory(targetDir);
+        var fileName = $"{DateTime.Now:yyyyMMddHHmmss}_{Guid.NewGuid():N}"[..24] + ext;
+        var destPath = Path.Combine(targetDir, fileName);
+        File.Copy(sourceFilePath, destPath, overwrite: true);
+        return Path.Combine(safeFolder, fileName).Replace('\\', '/');
+    }
+
+    // ---------- DEF-002: 商品 Excel 模板下载、矩阵批量导入与全量导出 ----------
+
+    public Task<GoodsExportView> BuildExportTemplateAsync(CancellationToken ct = default)
+    {
+        _currentUser.EnsurePermission(PermissionCatalog.GoodsView);
+        return ReadAsync(async session =>
+        {
+            var brands = (await session.ListProductBrandsAsync(ct)).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
+            var categories = (await session.ListProductCategoriesAsync(ct)).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
+            var levels = (await session.ListMemberLevelsAsync(ct))
+                .Where(x => x.Enabled)
+                .OrderBy(x => x.SortOrder).ThenBy(x => x.LevelCode, StringComparer.Ordinal)
+                .ToList();
+
+            var headers = BuildGoodsExcelHeaders(levels);
+            return new GoodsExportView(
+                "商品导入模板",
+                headers,
+                [],
+                brands.Select(x => x.Name).ToList(),
+                categories.Select(x => x.Name).ToList(),
+                ["在售", "售罄", "下架"]);
+        }, ct);
+    }
+
+    public Task<GoodsExportView> ExportGoodsAsync(CancellationToken ct = default)
+    {
+        _currentUser.EnsurePermission(PermissionCatalog.GoodsView);
+        return ReadAsync(async session =>
+        {
+            var brands = (await session.ListProductBrandsAsync(ct)).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
+            var categories = (await session.ListProductCategoriesAsync(ct)).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
+            var levels = (await session.ListMemberLevelsAsync(ct))
+                .Where(x => x.Enabled)
+                .OrderBy(x => x.SortOrder).ThenBy(x => x.LevelCode, StringComparer.Ordinal)
+                .ToList();
+            var products = (await session.ListProductsAsync(ct)).OrderBy(x => x.Barcode, StringComparer.Ordinal).ToList();
+
+            var brandById = brands.ToDictionary(x => x.Id, x => x.Name);
+            var catById = categories.ToDictionary(x => x.Id, x => x.Name);
+            var headers = BuildGoodsExcelHeaders(levels);
+            var rows = new List<IReadOnlyList<object?>>(products.Count);
+
+            foreach (var p in products)
+            {
+                var lpList = await session.ListLevelPricesBySkuAsync(p.Id, ct);
+                var lpMap = lpList.ToDictionary(x => x.LevelCode, StringComparer.OrdinalIgnoreCase);
+                var row = new List<object?>(headers.Count)
+                {
+                    p.Barcode,
+                    p.Name,
+                    p.BrandId.HasValue && brandById.TryGetValue(p.BrandId.Value, out var bn) ? bn : string.Empty,
+                    p.CategoryId.HasValue && catById.TryGetValue(p.CategoryId.Value, out var cn) ? cn : string.Empty,
+                    p.Unit ?? string.Empty,
+                    p.Size ?? string.Empty,
+                    p.PurchasePrice,
+                    p.SalePrice,
+                    FormatStatusText(p.Status),
+                    p.IsDiscountParticipable ? "是" : "否",
+                    p.Description ?? string.Empty
+                };
+
+                foreach (var lvl in levels)
+                {
+                    if (lpMap.TryGetValue(lvl.LevelCode, out var lp))
+                    {
+                        row.Add(lp.MemberPrice);
+                        row.Add(lp.MemberCoupon);
+                    }
+                    else
+                    {
+                        row.Add(string.Empty);
+                        row.Add(string.Empty);
+                    }
+                }
+
+                rows.Add(row);
+            }
+
+            return new GoodsExportView(
+                "商品资料导出",
+                headers,
+                rows,
+                brands.Select(x => x.Name).ToList(),
+                categories.Select(x => x.Name).ToList(),
+                ["在售", "售罄", "下架"]);
+        }, ct);
+    }
+
+    public Task<GoodsImportResult> ImportGoodsAsync(IReadOnlyList<GoodsImportRow> rows, CancellationToken ct = default)
+    {
+        _currentUser.EnsurePermission(PermissionCatalog.GoodsEdit);
+        ArgumentNullException.ThrowIfNull(rows);
+
+        return _writeCoordinator.ExecuteWriteAsync(async token =>
+        {
+            await using var session = await _sessionFactory.CreateSessionAsync(token);
+            await session.BeginTransactionAsync(token);
+            try
+            {
+                var now = DateTime.UtcNow;
+                var brands = (await session.ListProductBrandsAsync(token)).ToList();
+                var brandByName = new Dictionary<string, ProductBrand>(StringComparer.OrdinalIgnoreCase);
+                var brandById = new Dictionary<long, ProductBrand>();
+                foreach (var b in brands)
+                {
+                    brandByName.TryAdd(b.Name, b);
+                    brandById[b.Id] = b;
+                }
+
+                var categories = (await session.ListProductCategoriesAsync(token)).ToList();
+                var catByName = new Dictionary<string, ProductCategory>(StringComparer.OrdinalIgnoreCase);
+                foreach (var c in categories) catByName.TryAdd(c.Name, c);
+
+                var levels = await session.ListMemberLevelsAsync(token);
+                var levelByKey = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var l in levels)
+                {
+                    levelByKey.TryAdd(l.LevelCode, l.LevelCode);
+                    if (!string.IsNullOrWhiteSpace(l.DisplayName))
+                    {
+                        levelByKey.TryAdd(l.DisplayName, l.LevelCode);
+                    }
+                }
+
+                var created = 0;
+                var updated = 0;
+                var skipped = 0;
+                var errors = new List<string>();
+
+                for (var idx = 0; idx < rows.Count; idx++)
+                {
+                    var row = rows[idx];
+                    var rowNo = idx + 2;
+                    if (string.IsNullOrWhiteSpace(row.Barcode) || string.IsNullOrWhiteSpace(row.Name))
+                    {
+                        skipped++;
+                        errors.Add($"第 {rowNo} 行缺少条码或商品名称，已跳过。");
+                        continue;
+                    }
+
+                    if (row.PurchasePrice < 0m || row.SalePrice < 0m)
+                    {
+                        skipped++;
+                        errors.Add($"第 {rowNo} 行（{row.Barcode}）进价或零售价为负数，已跳过。");
+                        continue;
+                    }
+
+                    // 自动建档缺失品牌
+                    ProductBrand? brand = null;
+                    if (!string.IsNullOrWhiteSpace(row.BrandName))
+                    {
+                        var bn = row.BrandName.Trim();
+                        if (!brandByName.TryGetValue(bn, out brand))
+                        {
+                            brand = ProductBrand.Create(bn, null, null, now);
+                            await session.AddProductBrandAsync(brand, token);
+                            await session.SaveChangesAsync(token);
+                            brandByName[bn] = brand;
+                            brandById[brand.Id] = brand;
+                        }
+                    }
+
+                    // 自动建档缺失分类
+                    ProductCategory? category = null;
+                    if (!string.IsNullOrWhiteSpace(row.CategoryName))
+                    {
+                        var cn = row.CategoryName.Trim();
+                        if (!catByName.TryGetValue(cn, out category))
+                        {
+                            category = ProductCategory.Create(ProductCategory.RootParentId, cn, null, now);
+                            await session.AddProductCategoryAsync(category, token);
+                            await session.SaveChangesAsync(token);
+                            catByName[cn] = category;
+                        }
+                    }
+
+                    var statusCode = ParseStatusCode(row.Status);
+                    var existing = await session.FindProductByBarcodeAsync(row.Barcode.Trim(), token);
+                    Product product;
+                    if (existing is not null)
+                    {
+                        existing.Update(
+                            brand?.Id ?? existing.BrandId,
+                            category?.Id ?? existing.CategoryId,
+                            row.Barcode,
+                            row.Name,
+                            row.PurchasePrice,
+                            row.SalePrice,
+                            existing.Pinyin,
+                            existing.Pic,
+                            row.Unit ?? existing.Unit,
+                            row.Size ?? existing.Size,
+                            row.Description ?? existing.Description,
+                            existing.VipPrice,
+                            existing.Coupon,
+                            row.IsDiscountParticipable,
+                            mnemonicCode: null,
+                            existing.IsCombo,
+                            existing.AvgCostPrice,
+                            existing.LastPurchasePrice,
+                            now);
+                        if (statusCode is not null)
+                        {
+                            existing.SetStatus(statusCode, now);
+                        }
+
+                        product = existing;
+                        updated++;
+                    }
+                    else
+                    {
+                        product = Product.Create(
+                            brand?.Id,
+                            category?.Id,
+                            row.Barcode,
+                            row.Name,
+                            row.PurchasePrice,
+                            row.SalePrice,
+                            row.Unit,
+                            row.Size,
+                            row.Description,
+                            row.IsDiscountParticipable,
+                            isCombo: false,
+                            now);
+                        if (statusCode is not null)
+                        {
+                            product.SetStatus(statusCode, now);
+                        }
+
+                        await session.AddProductAsync(product, token);
+                        await session.SaveChangesAsync(token);
+                        created++;
+                    }
+
+                    // 写入/更新会员等级价矩阵（尊重有效品牌 coupon_enabled 开关：更新商品未填品牌列时继承原品牌开关）
+                    if (row.LevelPrices.Count > 0)
+                    {
+                        var effectiveBrand = brand
+                            ?? (product.BrandId.HasValue && brandById.TryGetValue(product.BrandId.Value, out var existingBrand)
+                                ? existingBrand
+                                : null);
+                        var couponAllowed = effectiveBrand?.CouponEnabled == true;
+                        foreach (var (rawKey, pair) in row.LevelPrices)
+                        {
+                            if (!levelByKey.TryGetValue(rawKey.Trim(), out var levelCode))
+                            {
+                                continue;
+                            }
+
+                            var memberPrice = PosMath.RoundHalfUp(Math.Max(0m, pair.MemberPrice), PosMath.MoneyScale);
+                            var memberCoupon = couponAllowed
+                                ? Math.Min(product.SalePrice, PosMath.RoundHalfUp(Math.Max(0m, pair.MemberCoupon), PosMath.MoneyScale))
+                                : 0m;
+
+                            var tracked = await session.FindLevelPriceAsync(product.Id, levelCode, token);
+                            if (tracked is not null)
+                            {
+                                tracked.Update(levelCode, memberPrice, memberCoupon, now);
+                            }
+                            else
+                            {
+                                await session.AddLevelPriceAsync(
+                                    SkuLevelPrice.Create(product.Id, levelCode, memberPrice, memberCoupon, now), token);
+                            }
+                        }
+                    }
+                }
+
+                await session.SaveChangesAsync(token);
+                await session.CommitAsync(token);
+                _logger.LogInformation("商品批量导入完成。Created={Created} Updated={Updated} Skipped={Skipped}", created, updated, skipped);
+                return new GoodsImportResult(created, updated, skipped, errors);
+            }
+            catch
+            {
+                await session.RollbackAsync(token);
+                throw;
+            }
+        }, ct);
+    }
+
+    private static List<string> BuildGoodsExcelHeaders(IReadOnlyList<MemberLevel> levels)
+    {
+        var headers = new List<string>
+        {
+            "条码", "商品名称", "品牌", "分类", "单位", "规格", "进价", "零售价", "状态", "参与满减", "描述"
+        };
+        foreach (var l in levels)
+        {
+            var label = string.IsNullOrWhiteSpace(l.DisplayName) ? l.LevelCode : l.DisplayName;
+            headers.Add($"[{label}] 会员价");
+            headers.Add($"[{label}] 用券额");
+        }
+
+        return headers;
+    }
+
+    private static string FormatStatusText(string status) => status.ToUpperInvariant() switch
+    {
+        Product.StatusSale => "在售",
+        Product.StatusSoldOut => "售罄",
+        Product.StatusUnShelve or Product.StatusDisabled => "下架",
+        _ => status
+    };
+
+    private static string? ParseStatusCode(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        return text.Trim().ToUpperInvariant() switch
+        {
+            "在售" or Product.StatusSale => Product.StatusSale,
+            "售罄" or Product.StatusSoldOut => Product.StatusSoldOut,
+            "下架" or "停售" or "停用" or Product.StatusUnShelve => Product.StatusUnShelve,
+            Product.StatusDisabled => Product.StatusDisabled,
+            _ => null
+        };
     }
 
     private async Task<T> ReadAsync<T>(Func<IPersistenceSession, Task<T>> action, CancellationToken ct)
