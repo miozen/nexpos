@@ -203,10 +203,17 @@ public partial class MemberRankPage : UserControl, IAdminPage
 
     private sealed class MemberRankRow(int rank, long id, string name, string phone, string metricText)
     {
-        private static readonly Brush GoldBrush = new SolidColorBrush(Color.FromRgb(220, 38, 38));
-        private static readonly Brush SilverBrush = new SolidColorBrush(Color.FromRgb(217, 119, 6));
-        private static readonly Brush BronzeBrush = new SolidColorBrush(Color.FromRgb(180, 83, 9));
-        private static readonly Brush NormalBrush = new SolidColorBrush(Color.FromRgb(148, 163, 184));
+        private static readonly Brush GoldBrush = Freeze(220, 38, 38);
+        private static readonly Brush SilverBrush = Freeze(217, 119, 6);
+        private static readonly Brush BronzeBrush = Freeze(180, 83, 9);
+        private static readonly Brush NormalBrush = Freeze(148, 163, 184);
+
+        private static Brush Freeze(byte r, byte g, byte b)
+        {
+            var br = new SolidColorBrush(Color.FromRgb(r, g, b));
+            br.Freeze();
+            return br;
+        }
 
         public int Rank { get; } = rank;
         public long Id { get; } = id;

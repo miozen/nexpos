@@ -18,11 +18,16 @@ public sealed class FinanceAnalyticsService
 {
     private readonly IPersistenceSessionFactory _sessionFactory;
     private readonly CurrentUserSession? _currentUser;
+    private readonly WanxiangStorageOptions? _storage;
 
-    public FinanceAnalyticsService(IPersistenceSessionFactory sessionFactory, CurrentUserSession? currentUser = null)
+    public FinanceAnalyticsService(
+        IPersistenceSessionFactory sessionFactory,
+        CurrentUserSession? currentUser = null,
+        WanxiangStorageOptions? storage = null)
     {
         _sessionFactory = sessionFactory;
         _currentUser = currentUser;
+        _storage = storage;
     }
 
     /// <summary>DEF-029: Application 层财务访问权限二次校验（允许 OrderList 或 PosCashier 查交接班）。</summary>
@@ -222,6 +227,64 @@ public sealed class FinanceAnalyticsService
     }
 
     // ==================== 3. 交接班对账单 ====================
+
+    /// <summary>获取交接班默认起止时间：有上次交班记录则从上次交班起算，否则从首笔营业订单或今日 00:00 起算。</summary>
+    public async Task<(DateTime StartLocal, DateTime EndLocal, DateTime? LastHandoverLocal, string? LastOperator)> GetShiftHandoverDefaultsAsync(CancellationToken ct = default)
+    {
+        EnsureFinancePermission(allowCashier: true);
+        var nowLocal = DateTime.Now;
+        var state = ReadShiftHandoverState();
+        if (state is not null)
+        {
+            return (state.LastHandoverTimeLocal, nowLocal, state.LastHandoverTimeLocal, state.LastOperator);
+        }
+
+        await using var db = await _sessionFactory.CreateSessionAsync(ct);
+        var orders = await db.ListSalesOrdersAsync(ct);
+        var earliest = orders
+            .Where(o => o.Status != SalesOrder.StatusClosed)
+            .Select(o => (DateTime?)o.PaymentTime.ToLocalTime())
+            .Min();
+        var startLocal = earliest ?? DateTime.Today;
+        return (startLocal, nowLocal, null, null);
+    }
+
+    /// <summary>确认交接班并持久化本次交班截止时间，供下次交接班自动续接起算。</summary>
+    public Task ConfirmShiftHandoverAsync(DateTime handoverEndLocal, CancellationToken ct = default)
+    {
+        EnsureFinancePermission(allowCashier: true);
+        var op = _currentUser?.Current?.Username ?? "system";
+        WriteShiftHandoverState(new ShiftHandoverStateRecord(handoverEndLocal, op, DateTime.Now));
+        return Task.CompletedTask;
+    }
+
+    private sealed record ShiftHandoverStateRecord(DateTime LastHandoverTimeLocal, string LastOperator, DateTime RecordedAtLocal);
+
+    private string? GetShiftStatePath()
+        => _storage is null ? null : Path.Combine(_storage.DataDirectory, "shift-handover-state.json");
+
+    private ShiftHandoverStateRecord? ReadShiftHandoverState()
+    {
+        var path = GetShiftStatePath();
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<ShiftHandoverStateRecord>(File.ReadAllText(path));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void WriteShiftHandoverState(ShiftHandoverStateRecord record)
+    {
+        var path = GetShiftStatePath();
+        if (string.IsNullOrWhiteSpace(path)) return;
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+        File.WriteAllText(path, JsonSerializer.Serialize(record));
+    }
 
     public async Task<ShiftHandoverDto> GetShiftHandoverAsync(
         DateTime shiftStartLocal,

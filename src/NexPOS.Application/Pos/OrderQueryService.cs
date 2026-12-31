@@ -163,10 +163,41 @@ public sealed class OrderQueryService
             }
 
             var sb = new StringBuilder();
-            if (root.TryGetProperty("action", out var actionProp) &&
-                string.Equals(actionProp.GetString(), "SETTLE_SUCCESS", StringComparison.OrdinalIgnoreCase))
+            var action = root.TryGetProperty("action", out var actionProp) ? actionProp.GetString() : null;
+            if (string.Equals(action, "SETTLE_SUCCESS", StringComparison.OrdinalIgnoreCase))
             {
                 sb.AppendLine("收银结算成功");
+            }
+            else if (string.Equals(action, "FULL_REFUND", StringComparison.OrdinalIgnoreCase))
+            {
+                sb.AppendLine("整单全额退款");
+            }
+            else if (string.Equals(action, "PARTIAL_REFUND", StringComparison.OrdinalIgnoreCase))
+            {
+                sb.AppendLine("部分商品退货");
+            }
+
+            if (root.TryGetProperty("items", out var itemsProp) && itemsProp.ValueKind == JsonValueKind.String)
+            {
+                var itemsText = itemsProp.GetString();
+                if (!string.IsNullOrWhiteSpace(itemsText))
+                {
+                    sb.AppendLine($"[退货明细]：{itemsText}");
+                }
+            }
+
+            if (root.TryGetProperty("refundAmount", out var refundAmtProp))
+            {
+                sb.AppendLine($"[退款金额]：¥{FormatJsonMoney(refundAmtProp)}");
+            }
+
+            if (root.TryGetProperty("reason", out var reasonProp) && reasonProp.ValueKind == JsonValueKind.String)
+            {
+                var reasonText = reasonProp.GetString();
+                if (!string.IsNullOrWhiteSpace(reasonText))
+                {
+                    sb.AppendLine($"[退款原因]：{reasonText}");
+                }
             }
 
             if (root.TryGetProperty("payMethods", out var payMethodsProp) && payMethodsProp.ValueKind == JsonValueKind.String)
@@ -193,17 +224,17 @@ public sealed class OrderQueryService
 
             if (root.TryGetProperty("totalPaid", out var totalPaidProp))
             {
-                sb.AppendLine($"[应付金额]：¥{totalPaidProp}");
+                sb.AppendLine($"[应付金额]：¥{FormatJsonMoney(totalPaidProp)}");
             }
 
             if (root.TryGetProperty("finalPay", out var finalPayProp))
             {
-                sb.AppendLine($"[实付金额]：¥{finalPayProp}");
+                sb.AppendLine($"[实付金额]：¥{FormatJsonMoney(finalPayProp)}");
             }
 
             if (root.TryGetProperty("change", out var changeProp))
             {
-                sb.AppendLine($"[找零金额]：¥{changeProp}");
+                sb.AppendLine($"[找零金额]：¥{FormatJsonMoney(changeProp)}");
             }
 
             var formatted = sb.ToString().TrimEnd();
@@ -213,6 +244,22 @@ public sealed class OrderQueryService
         {
             return trimmed;
         }
+    }
+
+    private static string FormatJsonMoney(JsonElement el)
+    {
+        if (el.ValueKind == JsonValueKind.Number && el.TryGetDecimal(out var dec))
+        {
+            return dec.ToString("0.00", global::System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        if (el.ValueKind == JsonValueKind.String &&
+            decimal.TryParse(el.GetString(), global::System.Globalization.NumberStyles.Any, global::System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+        {
+            return parsed.ToString("0.00", global::System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return el.ToString();
     }
 
     /// <summary>

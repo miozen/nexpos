@@ -63,7 +63,8 @@ public sealed class GoodsManagementService
                 .Select(p => new ProductView(
                     p.Id, p.BrandId, p.BrandId.HasValue && brandById.TryGetValue(p.BrandId.Value, out var b) ? b.Name : null,
                     p.CategoryId, p.CategoryId.HasValue && categoryById.TryGetValue(p.CategoryId.Value, out var c) ? c.Name : null,
-                    p.Barcode, p.Name, p.Unit, p.Size, p.PurchasePrice, p.SalePrice, p.Stock, p.Status, p.IsCombo, p.IsDiscountParticipable, p.Description))
+                    p.Barcode, p.Name, p.Unit, p.Size, p.PurchasePrice, p.SalePrice, p.Stock, p.Status, p.IsCombo, p.IsDiscountParticipable, p.Description,
+                    string.IsNullOrWhiteSpace(p.MnemonicCode) ? ChinesePinyinHelper.GetInitials(p.Name, 50) : p.MnemonicCode))
                 .ToList();
 
             return new GoodsCatalogView(brandViews, categoryViews, productViews);
@@ -84,13 +85,14 @@ public sealed class GoodsManagementService
                     p.Barcode.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                     p.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                     (p.Pinyin ?? string.Empty).Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                    (p.MnemonicCode ?? string.Empty).Contains(term, StringComparison.OrdinalIgnoreCase));
+                    (p.MnemonicCode ?? ChinesePinyinHelper.GetInitials(p.Name, 50) ?? string.Empty).Contains(term, StringComparison.OrdinalIgnoreCase));
             }
 
             return query.OrderBy(x => x.Barcode, StringComparer.Ordinal)
                 .Select(p => new ProductView(
                     p.Id, p.BrandId, null, p.CategoryId, null, p.Barcode, p.Name, p.Unit, p.Size,
-                    p.PurchasePrice, p.SalePrice, p.Stock, p.Status, p.IsCombo, p.IsDiscountParticipable, p.Description))
+                    p.PurchasePrice, p.SalePrice, p.Stock, p.Status, p.IsCombo, p.IsDiscountParticipable, p.Description,
+                    string.IsNullOrWhiteSpace(p.MnemonicCode) ? ChinesePinyinHelper.GetInitials(p.Name, 50) : p.MnemonicCode))
                 .ToList();
         }, ct);
     }

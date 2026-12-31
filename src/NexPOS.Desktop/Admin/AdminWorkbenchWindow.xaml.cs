@@ -352,7 +352,7 @@ public partial class AdminWorkbenchWindow : Window
                 new InventoryDocPage(InventoryDocMode.Outbound, _inventoryService, _session),
 
             AdminMenuTreeBuilder.KeyStockLog =>
-                new StockLogPage(_inventoryService, _session, _stateStore),
+                new StockLogPage(_inventoryService, _session, _stateStore, _orderQueryService, _receiptPrint),
 
             AdminMenuTreeBuilder.KeyStockAnalysis =>
                 new StockAnalysisPage(_inventoryService, _session, _stateStore),

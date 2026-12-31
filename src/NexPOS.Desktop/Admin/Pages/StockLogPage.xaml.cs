@@ -1,9 +1,11 @@
 using System.Windows;
 using System.Windows.Controls;
 using NexPOS.Application.Inventory;
+using NexPOS.Application.Pos;
 using NexPOS.Application.System;
 using NexPOS.Desktop.Controls;
 using NexPOS.Desktop.Inventory;
+using NexPOS.Desktop.Pos;
 using NexPOS.Domain.Shared;
 
 namespace NexPOS.Desktop.Admin.Pages;
@@ -16,6 +18,8 @@ public partial class StockLogPage : UserControl, IAdminPage
     private readonly InventoryManagementService _inventoryService;
     private readonly CurrentUserSession _session;
     private readonly AdminWorkspaceStateStore _stateStore;
+    private readonly OrderQueryService? _orderQueryService;
+    private readonly ReceiptPrintCoordinator? _receiptPrint;
 
     private List<StockLogView> _allLogs = [];
     private int _currentPage = 1;
@@ -25,12 +29,16 @@ public partial class StockLogPage : UserControl, IAdminPage
     public StockLogPage(
         InventoryManagementService inventoryService,
         CurrentUserSession session,
-        AdminWorkspaceStateStore stateStore)
+        AdminWorkspaceStateStore stateStore,
+        OrderQueryService? orderQueryService = null,
+        ReceiptPrintCoordinator? receiptPrint = null)
     {
         InitializeComponent();
         _inventoryService = inventoryService;
         _session = session;
         _stateStore = stateStore;
+        _orderQueryService = orderQueryService;
+        _receiptPrint = receiptPrint;
 
         RestoreState();
         KeywordBox.SearchSubmitted += () => { _currentPage = 1; BindFiltered(); };
@@ -178,9 +186,45 @@ public partial class StockLogPage : UserControl, IAdminPage
         }
     }
 
-    private void OpenAuditDetail(StockLogView log)
+    private async void OpenAuditDetail(StockLogView log)
     {
-        var orderNo = log.OrderNo ?? string.Empty;
+        var orderNo = (log.OrderNo ?? string.Empty).Trim();
+        var isSalesOrder = _orderQueryService is not null &&
+                           (orderNo.StartsWith("REQ", StringComparison.OrdinalIgnoreCase) ||
+                            orderNo.StartsWith("QDP", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(log.Type, "SALE", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(log.Type, "RETURN", StringComparison.OrdinalIgnoreCase));
+        if (isSalesOrder && !string.IsNullOrWhiteSpace(orderNo))
+        {
+            try
+            {
+                OrderDetailView? detail;
+                using (_session.BeginAdminScope())
+                {
+                    detail = await _orderQueryService!.GetDetailAsync(orderNo);
+                }
+
+                if (detail is not null)
+                {
+                    new OrderDetailWindow(detail, _receiptPrint is null ? null : async no =>
+                    {
+                        using (_session.BeginAdminScope())
+                        {
+                            return await _receiptPrint.ReprintAsync(no);
+                        }
+                    })
+                    {
+                        Owner = Window.GetWindow(this)
+                    }.ShowDialog();
+                    return;
+                }
+            }
+            catch
+            {
+                // 若非正式销售单或查无记录，平滑回退仓储单据审计弹窗
+            }
+        }
+
         var related = string.IsNullOrWhiteSpace(orderNo)
             ? new List<StockLogView> { log }
             : _allLogs.Where(x => string.Equals(x.OrderNo, orderNo, StringComparison.Ordinal)).ToList();

@@ -102,10 +102,17 @@ public partial class MemberLevelManageWindow : Window
 
     private sealed class LevelRow
     {
-        private static readonly SolidColorBrush EnabledBg = new((Color)ColorConverter.ConvertFromString("#ECFDF5"));
-        private static readonly SolidColorBrush EnabledFg = new((Color)ColorConverter.ConvertFromString("#059669"));
-        private static readonly SolidColorBrush DisabledBg = new((Color)ColorConverter.ConvertFromString("#FEF2F2"));
-        private static readonly SolidColorBrush DisabledFg = new((Color)ColorConverter.ConvertFromString("#DC2626"));
+        private static readonly SolidColorBrush EnabledBg = Freeze("#ECFDF5");
+        private static readonly SolidColorBrush EnabledFg = Freeze("#059669");
+        private static readonly SolidColorBrush DisabledBg = Freeze("#FEF2F2");
+        private static readonly SolidColorBrush DisabledFg = Freeze("#DC2626");
+
+        private static SolidColorBrush Freeze(string hex)
+        {
+            var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+            b.Freeze();
+            return b;
+        }
 
         public LevelRow(MemberLevelView level)
         {

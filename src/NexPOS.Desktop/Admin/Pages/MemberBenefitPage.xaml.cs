@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
 using NexPOS.Application.Goods;
@@ -131,7 +132,10 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
                 var cat = await _goodsService.GetCatalogAsync();
                 _catalogGoods = cat.Products
                     .Where(p => string.Equals(p.Status, Product.StatusSale, StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(p.Status))
-                    .Select(p => new GoodsOption(p.Id, p.BrandId, p.CategoryId, p.CategoryName, p.Name, p.Barcode, p.SalePrice, p.Stock, p.IsCombo, p.IsDiscountParticipable))
+                    .Select(p => new GoodsOption(
+                        p.Id, p.BrandId, p.CategoryId, p.CategoryName, p.Name, p.Barcode,
+                        (string.IsNullOrWhiteSpace(p.MnemonicCode) ? ChinesePinyinHelper.GetInitials(p.Name) : p.MnemonicCode) ?? string.Empty,
+                        p.SalePrice, p.Stock, p.IsCombo, p.IsDiscountParticipable))
                     .ToList();
 
                 if (_dictService is not null)
@@ -147,7 +151,9 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
 
     private void OnMemberSearchTextChanged(object sender, TextChangedEventArgs e)
     {
-        MemberSearchPlaceholder.Visibility = string.IsNullOrEmpty(MemberSearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        var hasText = !string.IsNullOrEmpty(MemberSearchBox.Text);
+        MemberSearchPlaceholder.Visibility = hasText ? Visibility.Collapsed : Visibility.Visible;
+        MemberSearchClearButton.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
         _searchTimer.Stop();
         if (string.IsNullOrWhiteSpace(MemberSearchBox.Text))
         {
@@ -155,6 +161,13 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
             return;
         }
         _searchTimer.Start();
+    }
+
+    private void OnClearMemberSearchClick(object sender, RoutedEventArgs e)
+    {
+        MemberSearchBox.Clear();
+        MemberSearchPopup.IsOpen = false;
+        MemberSearchBox.Focus();
     }
 
     private async void OnSearchTimerTick(object? sender, EventArgs e)
@@ -392,7 +405,9 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
 
     private void OnQtyGoodsSearchChanged(object sender, TextChangedEventArgs e)
     {
-        QtyGoodsPlaceholder.Visibility = string.IsNullOrEmpty(QtyGoodsSearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        var hasText = !string.IsNullOrEmpty(QtyGoodsSearchBox.Text);
+        QtyGoodsPlaceholder.Visibility = hasText ? Visibility.Collapsed : Visibility.Visible;
+        QtyGoodsClearButton.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
         var kw = QtyGoodsSearchBox.Text.Trim();
         if (kw.Length == 0)
         {
@@ -401,12 +416,19 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
         }
 
         var hits = _catalogGoods
-            .Where(g => g.Name.Contains(kw, StringComparison.OrdinalIgnoreCase) || g.Barcode.Contains(kw, StringComparison.OrdinalIgnoreCase))
+            .Where(g => g.MatchesKeyword(kw))
             .Take(15)
             .ToList();
         QtyGoodsSuggestList.ItemsSource = hits;
         QtyGoodsSuggestList.SelectedIndex = hits.Count > 0 ? 0 : -1;
         QtyGoodsPopup.IsOpen = hits.Count > 0;
+    }
+
+    private void OnClearQtyGoodsSearchClick(object sender, RoutedEventArgs e)
+    {
+        QtyGoodsSearchBox.Clear();
+        QtyGoodsPopup.IsOpen = false;
+        QtyGoodsSearchBox.Focus();
     }
 
     private void OnQtyGoodsSearchKeyDown(object sender, KeyEventArgs e)
@@ -463,6 +485,49 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
             row.Quantity += 1m;
             _ = RunDepositTrialAsync(0m);
         }
+    }
+
+    private void OnQtyInputGotFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is TextBox tb) tb.SelectAll();
+    }
+
+    private void OnIntegerInputPreview(object sender, TextCompositionEventArgs e)
+    {
+        e.Handled = e.Text.Any(c => !char.IsDigit(c));
+    }
+
+    private void OnDecimalInputPreview(object sender, TextCompositionEventArgs e)
+    {
+        if (sender is not TextBox tb) return;
+        foreach (var c in e.Text)
+        {
+            if (char.IsDigit(c)) continue;
+            if (c == '.' && !tb.Text.Contains('.')) continue;
+            e.Handled = true;
+            return;
+        }
+    }
+
+    private void OnDepositQtyLostFocus(object sender, RoutedEventArgs e) => CommitDepositQtyInput(sender as TextBox);
+
+    private void OnDepositQtyKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        CommitDepositQtyInput(sender as TextBox);
+        e.Handled = true;
+    }
+
+    private void CommitDepositQtyInput(TextBox? tb)
+    {
+        if (tb?.DataContext is not DepositItemRow row) return;
+        if (!int.TryParse(tb.Text.Trim(), out var qty) || qty < 1)
+            qty = 1;
+        var changed = row.Quantity != qty;
+        row.Quantity = qty;
+        BindingOperations.GetBindingExpression(tb, TextBox.TextProperty)?.UpdateTarget();
+        if (changed)
+            _ = RunDepositTrialAsync(0m);
     }
 
     private void OnDepositRemoveClick(object sender, RoutedEventArgs e)
@@ -611,6 +676,28 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
         }
     }
 
+    private void OnRightPickupLostFocus(object sender, RoutedEventArgs e) => CommitRightPickupInput(sender as TextBox);
+
+    private void OnRightPickupKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        CommitRightPickupInput(sender as TextBox);
+        e.Handled = true;
+    }
+
+    private void CommitRightPickupInput(TextBox? tb)
+    {
+        if (tb?.DataContext is not QtyRightRow row) return;
+        if (!decimal.TryParse(tb.Text.Trim(), out var qty) || qty < 0m)
+            qty = 0m;
+        qty = Math.Clamp(PosMath.RoundHalfUp(qty), 0m, row.RemainingQty);
+        var changed = row.PickupQty != qty;
+        row.PickupQty = qty;
+        BindingOperations.GetBindingExpression(tb, TextBox.TextProperty)?.UpdateTarget();
+        if (changed)
+            UpdatePreviewQtyPickupButtonState();
+    }
+
     private async void OnPreviewQtyPickupClick(object sender, RoutedEventArgs e)
     {
         if (_selectedMember is null) return;
@@ -730,7 +817,9 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
 
     private void OnAmtGoodsSearchChanged(object sender, TextChangedEventArgs e)
     {
-        AmtGoodsPlaceholder.Visibility = string.IsNullOrEmpty(AmtGoodsSearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        var hasText = !string.IsNullOrEmpty(AmtGoodsSearchBox.Text);
+        AmtGoodsPlaceholder.Visibility = hasText ? Visibility.Collapsed : Visibility.Visible;
+        AmtGoodsClearButton.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
         var kw = AmtGoodsSearchBox.Text.Trim();
         if (kw.Length == 0 || AmtUseRightCombo.SelectedItem is not AmtUseRightOption selected)
         {
@@ -739,13 +828,19 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
         }
 
         var hits = _catalogGoods
-            .Where(g => g.BrandId == selected.Right.BrandId &&
-                        (g.Name.Contains(kw, StringComparison.OrdinalIgnoreCase) || g.Barcode.Contains(kw, StringComparison.OrdinalIgnoreCase)))
+            .Where(g => g.BrandId == selected.Right.BrandId && g.MatchesKeyword(kw))
             .Take(15)
             .ToList();
         AmtGoodsSuggestList.ItemsSource = hits;
         AmtGoodsSuggestList.SelectedIndex = hits.Count > 0 ? 0 : -1;
         AmtGoodsPopup.IsOpen = hits.Count > 0;
+    }
+
+    private void OnClearAmtGoodsSearchClick(object sender, RoutedEventArgs e)
+    {
+        AmtGoodsSearchBox.Clear();
+        AmtGoodsPopup.IsOpen = false;
+        AmtGoodsSearchBox.Focus();
     }
 
     private void OnAmtGoodsSearchKeyDown(object sender, KeyEventArgs e)
@@ -808,6 +903,27 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
             row.Quantity += 1m;
             InvalidateAmountPreview();
         }
+    }
+
+    private void OnAmtDraftQtyLostFocus(object sender, RoutedEventArgs e) => CommitAmtDraftQtyInput(sender as TextBox);
+
+    private void OnAmtDraftQtyKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        CommitAmtDraftQtyInput(sender as TextBox);
+        e.Handled = true;
+    }
+
+    private void CommitAmtDraftQtyInput(TextBox? tb)
+    {
+        if (tb?.DataContext is not AmtDraftItemRow row) return;
+        if (!int.TryParse(tb.Text.Trim(), out var qty) || qty < 1)
+            qty = 1;
+        var changed = row.Quantity != qty;
+        row.Quantity = qty;
+        BindingOperations.GetBindingExpression(tb, TextBox.TextProperty)?.UpdateTarget();
+        if (changed)
+            InvalidateAmountPreview();
     }
 
     private void OnAmtDraftRemove(object sender, RoutedEventArgs e)
@@ -956,10 +1072,15 @@ public partial class MemberBenefitPage : UserControl, IAdminPage
 
     private sealed record GoodsOption(
         long Id, long? BrandId, long? CategoryId, string? CategoryName,
-        string Name, string Barcode, decimal SalePrice, decimal Stock,
+        string Name, string Barcode, string MnemonicCode, decimal SalePrice, decimal Stock,
         bool IsCombo, bool IsDiscountParticipable)
     {
         public string SubText => $"{Barcode} · ¥{SalePrice:N2} · 库存 {Stock:0.##}";
+
+        public bool MatchesKeyword(string kw) =>
+            Name.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+            Barcode.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+            (!string.IsNullOrEmpty(MnemonicCode) && MnemonicCode.Contains(kw, StringComparison.OrdinalIgnoreCase));
     }
 
     private sealed class DepositItemRow : INotifyPropertyChanged

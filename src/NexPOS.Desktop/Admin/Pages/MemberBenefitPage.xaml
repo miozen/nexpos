@@ -17,6 +17,46 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+
+        <Style x:Key="StepperRepeatButton" TargetType="RepeatButton">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderLightBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Delay" Value="350" />
+            <Setter Property="Interval" Value="75" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#F1F5F9" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BrandPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#E2E8F0" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
     <Grid>
@@ -43,14 +83,31 @@
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Grid Width="300" Margin="0,0,8,0">
-                        <TextBox x:Name="MemberSearchBox" Style="{StaticResource AppTextBox}" Height="34" Padding="10,0,28,0"
-                                 TextChanged="OnMemberSearchTextChanged" PreviewKeyDown="OnMemberSearchKeyDown" />
-                        <TextBlock x:Name="MemberSearchPlaceholder" Text="手机号 / 姓名搜索并切换会员"
-                                   IsHitTestVisible="False" FontSize="12" Foreground="{StaticResource TextMutedBrush}"
-                                   VerticalAlignment="Center" Margin="12,0,28,0" />
-                        <Popup x:Name="MemberSearchPopup" PlacementTarget="{Binding ElementName=MemberSearchBox}"
+                        <Border x:Name="MemberSearchBorder" Background="White" BorderBrush="{StaticResource BorderLightBrush}"
+                                BorderThickness="1" CornerRadius="5" Height="34">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                                           Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="10,0,6,0" />
+                                <TextBox x:Name="MemberSearchBox" Grid.Column="1" BorderThickness="0" Background="Transparent"
+                                         FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" VerticalContentAlignment="Center" Padding="0"
+                                         TextChanged="OnMemberSearchTextChanged" PreviewKeyDown="OnMemberSearchKeyDown" />
+                                <TextBlock x:Name="MemberSearchPlaceholder" Grid.Column="1" Text="手机号 / 姓名搜索并切换会员"
+                                           IsHitTestVisible="False" FontSize="13" Foreground="#94A3B8"
+                                           VerticalAlignment="Center" Margin="2,0,0,0" />
+                                <Button x:Name="MemberSearchClearButton" Grid.Column="2" Content="&#xE711;" FontFamily="Segoe MDL2 Assets"
+                                        FontSize="10" Width="26" Background="Transparent" BorderThickness="0"
+                                        Foreground="{StaticResource TextMutedBrush}" Cursor="Hand" Visibility="Collapsed"
+                                        ToolTip="清空搜索词" Click="OnClearMemberSearchClick" />
+                            </Grid>
+                        </Border>
+                        <Popup x:Name="MemberSearchPopup" PlacementTarget="{Binding ElementName=MemberSearchBorder}"
                                Placement="Bottom" StaysOpen="False" AllowsTransparency="True"
-                               Width="{Binding ActualWidth, ElementName=MemberSearchBox}">
+                               Width="{Binding ActualWidth, ElementName=MemberSearchBorder}">
                             <Border Background="White" BorderBrush="{StaticResource BrandPrimaryBrush}" BorderThickness="1" CornerRadius="6" Margin="0,3,0,0" Padding="4">
                                 <ListBox x:Name="MemberSuggestList" BorderThickness="0" MaxHeight="240"
                                          PreviewKeyDown="OnSuggestListPreviewKeyDown"
@@ -124,21 +181,38 @@
             <!-- 3. 商品寄存专板（1:1 对齐 V1.0.14 QuantityBenefitPanel.vue） -->
             <ScrollViewer x:Name="QuantityPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="0,0,4,12">
-                    <Button HorizontalAlignment="Left" Content="← 返回权益首页" Style="{StaticResource TableLinkButton}"
+                    <Button HorizontalAlignment="Left" Content="返回权益首页" Style="{StaticResource TableLinkButton}"
                             FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" Click="OnBackHomeClick" />
                     <TextBlock Text="寄存和提货都使用本窗口独立清单，不会影响普通 POS 购物车。"
                                FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,10" />
 
                     <!-- 扫码或搜索寄存商品 -->
                     <Grid Margin="0,0,0,10">
-                        <TextBox x:Name="QtyGoodsSearchBox" Style="{StaticResource AppTextBox}" Height="34" Padding="10,0"
-                                 TextChanged="OnQtyGoodsSearchChanged" PreviewKeyDown="OnQtyGoodsSearchKeyDown" />
-                        <TextBlock x:Name="QtyGoodsPlaceholder" Text="扫码或搜索寄存商品"
-                                   IsHitTestVisible="False" FontSize="12" Foreground="{StaticResource TextMutedBrush}"
-                                   VerticalAlignment="Center" Margin="12,0" />
-                        <Popup x:Name="QtyGoodsPopup" PlacementTarget="{Binding ElementName=QtyGoodsSearchBox}"
+                        <Border x:Name="QtyGoodsSearchBorder" Background="White" BorderBrush="{StaticResource BorderLightBrush}"
+                                BorderThickness="1" CornerRadius="5" Height="34">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                                           Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="10,0,6,0" />
+                                <TextBox x:Name="QtyGoodsSearchBox" Grid.Column="1" BorderThickness="0" Background="Transparent"
+                                         FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" VerticalContentAlignment="Center" Padding="0"
+                                         TextChanged="OnQtyGoodsSearchChanged" PreviewKeyDown="OnQtyGoodsSearchKeyDown" />
+                                <TextBlock x:Name="QtyGoodsPlaceholder" Grid.Column="1" Text="扫码或输入名称 / 条码 / 助记码搜索寄存商品"
+                                           IsHitTestVisible="False" FontSize="13" Foreground="#94A3B8"
+                                           VerticalAlignment="Center" Margin="2,0,0,0" />
+                                <Button x:Name="QtyGoodsClearButton" Grid.Column="2" Content="&#xE711;" FontFamily="Segoe MDL2 Assets"
+                                        FontSize="10" Width="26" Background="Transparent" BorderThickness="0"
+                                        Foreground="{StaticResource TextMutedBrush}" Cursor="Hand" Visibility="Collapsed"
+                                        ToolTip="清空搜索词" Click="OnClearQtyGoodsSearchClick" />
+                            </Grid>
+                        </Border>
+                        <Popup x:Name="QtyGoodsPopup" PlacementTarget="{Binding ElementName=QtyGoodsSearchBorder}"
                                Placement="Bottom" StaysOpen="False" AllowsTransparency="True"
-                               Width="{Binding ActualWidth, ElementName=QtyGoodsSearchBox}">
+                               Width="{Binding ActualWidth, ElementName=QtyGoodsSearchBorder}">
                             <Border Background="White" BorderBrush="{StaticResource BrandPrimaryBrush}" BorderThickness="1" CornerRadius="6" Margin="0,3,0,0" Padding="4">
                                 <ListBox x:Name="QtyGoodsSuggestList" BorderThickness="0" MaxHeight="220" MouseLeftButtonUp="OnQtyGoodsSuggestClick">
                                     <ListBox.ItemTemplate>
@@ -163,13 +237,19 @@
                                 <DataGridTextColumn Header="单价" Binding="{Binding RetailPrice, StringFormat=¥{0:N2}}" Width="85" />
                                 <DataGridTextColumn Header="会员价" Binding="{Binding MemberPrice, StringFormat=¥{0:N2}}" Width="85" />
                                 <DataGridTextColumn Header="会员券" Binding="{Binding MemberCoupon, StringFormat=¥{0:N2}}" Width="85" />
-                                <DataGridTemplateColumn Header="数量" Width="120">
+                                <DataGridTemplateColumn Header="数量" Width="128">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Button Content="-" Style="{StaticResource OutlineButton}" Width="24" Height="24" Padding="0" Click="OnDepositQtyMinus" />
-                                                <TextBlock Text="{Binding Quantity, StringFormat=0}" Width="36" TextAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" />
-                                                <Button Content="+" Style="{StaticResource OutlineButton}" Width="24" Height="24" Padding="0" Click="OnDepositQtyPlus" />
+                                                <RepeatButton Content="−" Style="{StaticResource StepperRepeatButton}" Click="OnDepositQtyMinus" />
+                                                <TextBox Text="{Binding Quantity, StringFormat=0, Mode=OneWay}"
+                                                         Style="{StaticResource AppTextBox}" Width="46" Height="24" Margin="4,0" Padding="2,0"
+                                                         FontWeight="Bold" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                                         GotKeyboardFocus="OnQtyInputGotFocus"
+                                                         PreviewTextInput="OnIntegerInputPreview"
+                                                         LostFocus="OnDepositQtyLostFocus"
+                                                         KeyDown="OnDepositQtyKeyDown" />
+                                                <RepeatButton Content="+" Style="{StaticResource StepperRepeatButton}" Click="OnDepositQtyPlus" />
                                             </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
@@ -203,13 +283,19 @@
                                     <DataGridTextColumn Header="寄存件数" Binding="{Binding TotalQty, StringFormat=0.##}" Width="85" />
                                     <DataGridTextColumn Header="已提件数" Binding="{Binding PickedQty, StringFormat=0.##}" Width="85" />
                                     <DataGridTextColumn Header="剩余件数" Binding="{Binding RemainingQty, StringFormat=0.##}" Width="85" />
-                                    <DataGridTemplateColumn Header="本次提货" Width="130">
+                                    <DataGridTemplateColumn Header="本次提货" Width="134">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Button Content="-" Style="{StaticResource OutlineButton}" Width="26" Height="24" Padding="0" Click="OnRightPickupMinus" />
-                                                    <TextBlock Text="{Binding PickupQty, StringFormat=0.##}" Width="40" TextAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" />
-                                                    <Button Content="+" Style="{StaticResource OutlineButton}" Width="26" Height="24" Padding="0" Click="OnRightPickupPlus" />
+                                                    <RepeatButton Content="−" Style="{StaticResource StepperRepeatButton}" Click="OnRightPickupMinus" />
+                                                    <TextBox Text="{Binding PickupQty, StringFormat=0.##, Mode=OneWay}"
+                                                             Style="{StaticResource AppTextBox}" Width="48" Height="24" Margin="4,0" Padding="2,0"
+                                                             FontWeight="Bold" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                                             GotKeyboardFocus="OnQtyInputGotFocus"
+                                                             PreviewTextInput="OnDecimalInputPreview"
+                                                             LostFocus="OnRightPickupLostFocus"
+                                                             KeyDown="OnRightPickupKeyDown" />
+                                                    <RepeatButton Content="+" Style="{StaticResource StepperRepeatButton}" Click="OnRightPickupPlus" />
                                                 </StackPanel>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
@@ -233,7 +319,7 @@
             <!-- 4. 品牌权益包专板（1:1 对齐 V1.0.14 AmountBenefitPanel.vue） -->
             <ScrollViewer x:Name="AmountPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="0,0,4,12">
-                    <Button HorizontalAlignment="Left" Content="← 返回权益首页" Style="{StaticResource TableLinkButton}"
+                    <Button HorizontalAlignment="Left" Content="返回权益首页" Style="{StaticResource TableLinkButton}"
                             FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" Click="OnBackHomeClick" />
                     <TextBlock Text="每次只选择一份权益包；商品仅可来自该权益包所属品牌。"
                                FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,10" />
@@ -274,14 +360,31 @@
                             </Grid>
 
                             <Grid x:Name="AmtGoodsSearchWrapper" Margin="0,0,0,10" Visibility="Collapsed">
-                                <TextBox x:Name="AmtGoodsSearchBox" Style="{StaticResource AppTextBox}" Height="34" Padding="10,0"
-                                         TextChanged="OnAmtGoodsSearchChanged" PreviewKeyDown="OnAmtGoodsSearchKeyDown" />
-                                <TextBlock x:Name="AmtGoodsPlaceholder" Text="扫码或搜索同品牌商品"
-                                           IsHitTestVisible="False" FontSize="12" Foreground="{StaticResource TextMutedBrush}"
-                                           VerticalAlignment="Center" Margin="12,0" />
-                                <Popup x:Name="AmtGoodsPopup" PlacementTarget="{Binding ElementName=AmtGoodsSearchBox}"
+                                <Border x:Name="AmtGoodsSearchBorder" Background="White" BorderBrush="{StaticResource BorderLightBrush}"
+                                        BorderThickness="1" CornerRadius="5" Height="34">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                                                   Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="10,0,6,0" />
+                                        <TextBox x:Name="AmtGoodsSearchBox" Grid.Column="1" BorderThickness="0" Background="Transparent"
+                                                 FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" VerticalContentAlignment="Center" Padding="0"
+                                                 TextChanged="OnAmtGoodsSearchChanged" PreviewKeyDown="OnAmtGoodsSearchKeyDown" />
+                                        <TextBlock x:Name="AmtGoodsPlaceholder" Grid.Column="1" Text="扫码或输入名称 / 条码 / 助记码搜索同品牌商品"
+                                                   IsHitTestVisible="False" FontSize="13" Foreground="#94A3B8"
+                                                   VerticalAlignment="Center" Margin="2,0,0,0" />
+                                        <Button x:Name="AmtGoodsClearButton" Grid.Column="2" Content="&#xE711;" FontFamily="Segoe MDL2 Assets"
+                                                FontSize="10" Width="26" Background="Transparent" BorderThickness="0"
+                                                Foreground="{StaticResource TextMutedBrush}" Cursor="Hand" Visibility="Collapsed"
+                                                ToolTip="清空搜索词" Click="OnClearAmtGoodsSearchClick" />
+                                    </Grid>
+                                </Border>
+                                <Popup x:Name="AmtGoodsPopup" PlacementTarget="{Binding ElementName=AmtGoodsSearchBorder}"
                                        Placement="Bottom" StaysOpen="False" AllowsTransparency="True"
-                                       Width="{Binding ActualWidth, ElementName=AmtGoodsSearchBox}">
+                                       Width="{Binding ActualWidth, ElementName=AmtGoodsSearchBorder}">
                                     <Border Background="White" BorderBrush="{StaticResource BrandPrimaryBrush}" BorderThickness="1" CornerRadius="6" Margin="0,3,0,0" Padding="4">
                                         <ListBox x:Name="AmtGoodsSuggestList" BorderThickness="0" MaxHeight="200" MouseLeftButtonUp="OnAmtGoodsSuggestClick">
                                             <ListBox.ItemTemplate>
@@ -302,13 +405,19 @@
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="商品" Binding="{Binding Name}" Width="*" MinWidth="160" />
                                     <DataGridTextColumn Header="条码" Binding="{Binding Barcode}" Width="140" />
-                                    <DataGridTemplateColumn Header="数量" Width="120">
+                                    <DataGridTemplateColumn Header="数量" Width="128">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Button Content="-" Style="{StaticResource OutlineButton}" Width="24" Height="24" Padding="0" Click="OnAmtDraftMinus" />
-                                                    <TextBlock Text="{Binding Quantity, StringFormat=0}" Width="36" TextAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" />
-                                                    <Button Content="+" Style="{StaticResource OutlineButton}" Width="24" Height="24" Padding="0" Click="OnAmtDraftPlus" />
+                                                    <RepeatButton Content="−" Style="{StaticResource StepperRepeatButton}" Click="OnAmtDraftMinus" />
+                                                    <TextBox Text="{Binding Quantity, StringFormat=0, Mode=OneWay}"
+                                                             Style="{StaticResource AppTextBox}" Width="46" Height="24" Margin="4,0" Padding="2,0"
+                                                             FontWeight="Bold" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                                             GotKeyboardFocus="OnQtyInputGotFocus"
+                                                             PreviewTextInput="OnIntegerInputPreview"
+                                                             LostFocus="OnAmtDraftQtyLostFocus"
+                                                             KeyDown="OnAmtDraftQtyKeyDown" />
+                                                    <RepeatButton Content="+" Style="{StaticResource StepperRepeatButton}" Click="OnAmtDraftPlus" />
                                                 </StackPanel>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
@@ -336,7 +445,7 @@
             <!-- 5. 会员升级计划专板（1:1 对齐 V1.0.14 TargetBenefitPanel.vue） -->
             <ScrollViewer x:Name="TargetPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="0,0,4,12">
-                    <Button HorizontalAlignment="Left" Content="← 返回权益首页" Style="{StaticResource TableLinkButton}"
+                    <Button HorizontalAlignment="Left" Content="返回权益首页" Style="{StaticResource TableLinkButton}"
                             FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" Click="OnBackHomeClick" />
 
                     <DockPanel Margin="0,8,0,10" LastChildFill="False">

@@ -33,7 +33,8 @@ public partial class ProductEditorWindow : Window
         ProductView? original,
         Func<long?, long?, Task<PriceMatrixContext>> loadMatrix,
         Func<Window, Task<(IReadOnlyList<ProductBrandView> Brands, long? CreatedBrandId)>>? quickAddBrand = null,
-        Func<Window, Task<(IReadOnlyList<ProductCategoryView> Categories, long? CreatedCategoryId)>>? quickAddCategory = null)
+        Func<Window, Task<(IReadOnlyList<ProductCategoryView> Categories, long? CreatedCategoryId)>>? quickAddCategory = null,
+        string? initialBarcode = null)
     {
         InitializeComponent();
         _original = original;
@@ -51,6 +52,10 @@ public partial class ProductEditorWindow : Window
         {
             TitleText.Text = "新增商品";
             StockBox.Text = "0.00";
+            if (!string.IsNullOrWhiteSpace(initialBarcode))
+            {
+                BarcodeBox.Text = initialBarcode.Trim();
+            }
         }
         else
         {

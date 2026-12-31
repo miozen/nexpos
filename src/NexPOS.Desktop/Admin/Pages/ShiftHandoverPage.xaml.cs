@@ -23,8 +23,9 @@ public partial class ShiftHandoverPage : UserControl, IAdminPage
         InitializeComponent();
         _finance = finance;
         _session = session;
-        ShiftDatePicker.SelectedDate = DateTime.Today;
-        Loaded += async (_, _) => await LoadAsync();
+        ShiftStartDatePicker.SelectedDate = DateTime.Today;
+        ShiftEndDatePicker.SelectedDate = DateTime.Today;
+        Loaded += async (_, _) => await InitializeAndLoadAsync();
     }
 
     public string PageKey => AdminMenuTreeBuilder.KeyShiftHandover;
@@ -33,26 +34,69 @@ public partial class ShiftHandoverPage : UserControl, IAdminPage
     public void SaveState(AdminWorkspaceStateStore store) { }
     public void DisposePage() { }
 
-    private async Task LoadAsync()
+    private async Task InitializeAndLoadAsync()
     {
-        var date = ShiftDatePicker.SelectedDate ?? DateTime.Today;
-        if (!TimeSpan.TryParse(ShiftTimeBox.Text.Trim(), out var startTs))
+        try
         {
-            startTs = new TimeSpan(8, 0, 0);
+            (DateTime StartLocal, DateTime EndLocal, DateTime? LastHandoverLocal, string? LastOperator) defaults;
+            using (_session.BeginAdminScope())
+            {
+                defaults = await _finance.GetShiftHandoverDefaultsAsync();
+            }
+
+            ApplyRange(defaults.StartLocal, defaults.EndLocal);
+            LastHandoverHintText.Text = defaults.LastHandoverLocal.HasValue
+                ? $"上次交班：{defaults.LastHandoverLocal.Value:yyyy-MM-dd HH:mm:ss}（操作员：{defaults.LastOperator}），当前自动从上次交班起算。"
+                : "尚无历史交班记录，当前自动从首笔营业订单（或今日 00:00）起算。";
+        }
+        catch
+        {
+            ApplyRange(DateTime.Today, DateTime.Now);
         }
 
-        DateTime? shiftEnd = null;
+        await LoadAsync();
+    }
+
+    private void ApplyRange(DateTime startLocal, DateTime endLocal)
+    {
+        ShiftStartDatePicker.SelectedDate = startLocal.Date;
+        ShiftStartTimeBox.Text = startLocal.ToString("HH:mm:ss");
+        ShiftEndDatePicker.SelectedDate = endLocal.Date;
+        ShiftEndTimeBox.Text = endLocal.ToString("HH:mm:ss");
+    }
+
+    private (DateTime StartLocal, DateTime EndLocal) ReadSelectedRange()
+    {
+        var startDate = ShiftStartDatePicker.SelectedDate ?? DateTime.Today;
+        if (!TimeSpan.TryParse(ShiftStartTimeBox.Text.Trim(), out var startTs))
+        {
+            startTs = TimeSpan.Zero;
+        }
+
+        var endDate = ShiftEndDatePicker.SelectedDate ?? DateTime.Today;
+        DateTime endLocal;
         if (!string.IsNullOrWhiteSpace(ShiftEndTimeBox.Text) &&
             TimeSpan.TryParse(ShiftEndTimeBox.Text.Trim(), out var endTs))
         {
-            shiftEnd = date.Date.Add(endTs);
-            if (shiftEnd < date.Date.Add(startTs))
-            {
-                shiftEnd = date.Date.AddDays(1).Add(endTs);
-            }
+            endLocal = endDate.Date.Add(endTs);
+        }
+        else
+        {
+            endLocal = DateTime.Now;
         }
 
-        var shiftStart = date.Date.Add(startTs);
+        var startLocal = startDate.Date.Add(startTs);
+        if (endLocal < startLocal)
+        {
+            endLocal = startLocal;
+        }
+
+        return (startLocal, endLocal);
+    }
+
+    private async Task LoadAsync()
+    {
+        var (shiftStart, shiftEnd) = ReadSelectedRange();
         try
         {
             using (_session.BeginAdminScope())
@@ -120,6 +164,42 @@ public partial class ShiftHandoverPage : UserControl, IAdminPage
     }
 
     private void OnCalcClick(object sender, RoutedEventArgs e) => _ = LoadAsync();
+
+    private void OnSinceLastHandoverClick(object sender, RoutedEventArgs e) => _ = InitializeAndLoadAsync();
+
+    private void OnTodayClick(object sender, RoutedEventArgs e)
+    {
+        ApplyRange(DateTime.Today, DateTime.Today.AddHours(23).AddMinutes(59).AddSeconds(59));
+        _ = LoadAsync();
+    }
+
+    private async void OnConfirmHandoverClick(object sender, RoutedEventArgs e)
+    {
+        var (_, endLocal) = ReadSelectedRange();
+        if (!NebulaConfirmDialog.Confirm(
+                Window.GetWindow(this),
+                "确认交接班",
+                $"确定记录本次交接班截止时间为 {endLocal:yyyy-MM-dd HH:mm:ss} 吗？\n\n下次打开交班对账时将自动从该时刻起算。",
+                confirmText: "确认交班"))
+        {
+            return;
+        }
+
+        try
+        {
+            using (_session.BeginAdminScope())
+            {
+                await _finance.ConfirmShiftHandoverAsync(endLocal);
+            }
+
+            LastHandoverHintText.Text = $"上次交班：{endLocal:yyyy-MM-dd HH:mm:ss}（操作员：{_session.AdminUser?.Username ?? _session.Current?.Username ?? "admin"}），下次将自动从该时刻起算。";
+            FeedbackBar.Show(FeedbackLevel.Success, "交接班时间已记录。", autoHide: true);
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"记录交接班失败：{ex.Message}");
+        }
+    }
 
     private void OnCopySummaryClick(object sender, RoutedEventArgs e)
     {

@@ -358,6 +358,16 @@
 
 ---
 
+## D-043 — 手工测试统一采用独立临时预置库 + 登录/改密支持明文显隐眼睛按钮（2026-12-31）
+
+- 决定：
+  1. **手工验收独立临时预置库规范**：后续所有功能/缺陷手工验收不再复用永久数据目录，也不要求用户手工建档。每次交付验收前，先发布至 `D:\30_Data\WanxiangPOS-Dev\test\nexpos-publish\NexPOS.exe`，再以 `--data-dir D:\30_Data\WanxiangPOS-Dev\test\uat-verify-temp --seed-uat --smoke-exit ...` 同步完成建库与全量基础演示数据预置（`admin` 密码预置为 `123`，免首登改密；含品牌/等级/分类/商品/库存/会员/权益/演示订单），确认库文件落盘与种子完成日志后，向用户提供一键 PowerShell 启动命令。
+  2. **密码明文显隐按钮**：登录（`LoginWindow`、`AdminAuthDialog`）、修改密码（`ChangePasswordWindow`）、重置密码（`PasswordResetWindow`）及新建员工（`UserEditorWindow`）统一采用 `<controls:RevealPasswordBox>`，右侧提供眼睛图标切换显示/隐藏明文密码。
+- 依据：用户 2026-12-31 实机验收明确指令。
+- 状态：已确认并生效（2026-12-31）。
+
+---
+
 ## D-041 — 财务管理重构（FM-01 ~ FM-08）：八子菜单重组、口径统一与轻量化经营收支/利润（2026-12-30）
 
 - 决定：

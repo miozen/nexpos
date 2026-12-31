@@ -4,25 +4,68 @@
              MinWidth="240" Height="34"
              FontFamily="{StaticResource DefaultFont}">
     <Grid>
-        <TextBox x:Name="InputBox"
-                 Style="{StaticResource AppTextBox}"
-                 TextChanged="OnInputTextChanged"
-                 KeyDown="OnInputKeyDown" />
-        <TextBlock x:Name="PlaceholderText"
-                   Text="{Binding Placeholder, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                   Margin="12,0,0,0"
-                   FontSize="13"
-                   VerticalAlignment="Center"
-                   Foreground="{StaticResource TextMutedBrush}"
-                   IsHitTestVisible="False"
-                   Visibility="Visible" />
+        <Border x:Name="InputChrome"
+                Background="White"
+                BorderBrush="{StaticResource BorderLightBrush}"
+                BorderThickness="1"
+                CornerRadius="5">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Text="&#xE721;"
+                           FontFamily="Segoe MDL2 Assets"
+                           FontSize="13"
+                           Foreground="{StaticResource TextMutedBrush}"
+                           VerticalAlignment="Center"
+                           Margin="10,0,6,0" />
+
+                <TextBox x:Name="InputBox"
+                         Grid.Column="1"
+                         BorderThickness="0"
+                         Background="Transparent"
+                         FontSize="13"
+                         Foreground="{StaticResource TextPrimaryBrush}"
+                         VerticalContentAlignment="Center"
+                         Padding="0"
+                         TextChanged="OnInputTextChanged"
+                         KeyDown="OnInputKeyDown" />
+
+                <TextBlock x:Name="PlaceholderText"
+                           Grid.Column="1"
+                           Text="{Binding Placeholder, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                           Margin="2,0,0,0"
+                           FontSize="13"
+                           VerticalAlignment="Center"
+                           Foreground="#94A3B8"
+                           IsHitTestVisible="False"
+                           Visibility="Visible" />
+
+                <Button x:Name="ClearButton"
+                        Grid.Column="2"
+                        Content="&#xE711;"
+                        FontFamily="Segoe MDL2 Assets"
+                        FontSize="10"
+                        Width="26"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Foreground="{StaticResource TextMutedBrush}"
+                        Cursor="Hand"
+                        Visibility="Collapsed"
+                        ToolTip="清空搜索词"
+                        Click="OnClearClick" />
+            </Grid>
+        </Border>
         <Popup x:Name="SuggestionPopup"
-               PlacementTarget="{Binding ElementName=InputBox}"
+               PlacementTarget="{Binding ElementName=InputChrome}"
                Placement="Bottom"
                VerticalOffset="3"
                StaysOpen="False"
                AllowsTransparency="True"
-               Width="{Binding ActualWidth, ElementName=InputBox}">
+               Width="{Binding ActualWidth, ElementName=InputChrome}">
             <Border Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6" Padding="4">
                 <Border.Effect>
                     <DropShadowEffect Color="#0F172A" BlurRadius="14" ShadowDepth="3" Opacity="0.14" />

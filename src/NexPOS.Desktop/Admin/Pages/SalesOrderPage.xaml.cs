@@ -346,13 +346,12 @@ public partial class SalesOrderPage : UserControl, IAdminPage
             return;
         }
 
-        if (MessageBox.Show($"确定对订单「{row.OrderNo}」执行整单全额退款吗？", "整单退款确认",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (!PartialRefundDialog.ConfirmFullRefund(
+                Window.GetWindow(this), row.OrderNo, row.PayAmount, out var reason))
         {
             return;
         }
 
-        var reason = PromptReason();
         await ExecuteRefundAsync(new RefundRequest(row.OrderNo, $"RET{DateTime.UtcNow.Ticks}", true, null, reason));
     }
 
@@ -383,8 +382,7 @@ public partial class SalesOrderPage : UserControl, IAdminPage
             var dialog = new PartialRefundDialog(returnable) { Owner = Window.GetWindow(this) };
             if (dialog.ShowDialog() != true || dialog.Result is null) return;
 
-            var reason = PromptReason();
-            await ExecuteRefundAsync(new RefundRequest(row.OrderNo, $"PRET{DateTime.UtcNow.Ticks}", false, dialog.Result, reason));
+            await ExecuteRefundAsync(new RefundRequest(row.OrderNo, $"PRET{DateTime.UtcNow.Ticks}", false, dialog.Result, dialog.RefundReason));
         }
         catch (BusinessException ex)
         {
@@ -434,12 +432,6 @@ public partial class SalesOrderPage : UserControl, IAdminPage
         {
             FeedbackBar.Show(FeedbackLevel.Error, $"重打小票失败：{ex.Message}");
         }
-    }
-
-    private string? PromptReason()
-    {
-        var dialog = new RefundReasonDialog { Owner = Window.GetWindow(this) };
-        return dialog.ShowDialog() == true ? dialog.Reason : null;
     }
 
     private sealed class SalesOrderGridRow

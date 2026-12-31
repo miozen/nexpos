@@ -383,6 +383,13 @@ public static class UatDemoDataSeeder
                         payTimeUtc, "admin", payTimeUtc);
                     await db.AddSalesOrderAsync(order, token);
 
+                    var docNo = $"XS-{spec.No}";
+                    var saleDoc = NexPOS.Domain.Inventory.InventoryDoc.Create(
+                        docNo, NexPOS.Domain.Inventory.InventoryDoc.TypeSale, "admin",
+                        $"UAT 演示销售出库（{spec.No}）", payTimeUtc);
+                    var docQty = 0;
+                    decimal docCost = 0m;
+
                     foreach (var (prod, qty) in spec.Lines)
                     {
                         var item = SalesOrderItem.Create(
@@ -390,6 +397,29 @@ public static class UatDemoDataSeeder
                             prod.SalePrice, prod.SalePrice, prod.PurchasePrice, prod.SalePrice, 0m, qty,
                             prod.CategoryId, prod.CategoryName);
                         await db.AddSalesOrderItemAsync(item, token);
+
+                        // 同步扣减库存、累加销量并写入 SALE 库存流水与 XS- 单据，确保进销存报表与库存流水闭环
+                        await db.DeductStockAtomicallyAsync(prod.Id, qty, token);
+                        await db.AdjustProductSalesAtomicallyAsync(prod.Id, (long)qty, token);
+                        var latest = await db.FindProductByIdAsync(prod.Id, token);
+                        var afterStock = latest is not null ? (int)latest.Stock : 0;
+                        var unitCost = latest is not null && latest.AvgCostPrice > 0m ? latest.AvgCostPrice : prod.PurchasePrice;
+                        var costImpact = NexPOS.Domain.Shared.PosMath.RoundHalfUp(-qty * unitCost);
+                        await db.AddStockLogAsync(NexPOS.Domain.Inventory.StockLog.Create(
+                            prod.Id, prod.Name, prod.Barcode, NexPOS.Domain.Inventory.InventoryDoc.TypeSale,
+                            -qty, afterStock, spec.No, "收银台售出", "admin", unitCost, costImpact, payTimeUtc), token);
+                        await db.AddInventoryDocItemAsync(NexPOS.Domain.Inventory.InventoryDocItem.Create(
+                            docNo, prod.Id, prod.Name, prod.Barcode, -(int)qty, unitCost, afterStock + (int)qty, afterStock, payTimeUtc), token);
+                        docQty += (int)qty;
+                        docCost += unitCost * qty;
+                    }
+
+                    saleDoc.SetTotals(docQty, -NexPOS.Domain.Shared.PosMath.RoundHalfUp(docCost), payTimeUtc);
+                    await db.AddInventoryDocAsync(saleDoc, token);
+
+                    if (spec.Member is not null)
+                    {
+                        await db.ConsumeMemberAssetAtomicallyAsync(spec.Member.Id, total, 0m, payTimeUtc, token);
                     }
 
                     await db.AddSalesOrderPayAsync(SalesOrderPay.Create(

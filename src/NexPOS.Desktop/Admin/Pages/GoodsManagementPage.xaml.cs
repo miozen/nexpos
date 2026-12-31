@@ -199,6 +199,7 @@ public partial class GoodsManagementPage : UserControl, IAdminPage
             query = query.Where(x =>
                 x.Barcode.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
                 x.Name.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(x.MnemonicCode) && x.MnemonicCode.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (!string.IsNullOrWhiteSpace(x.BrandName) && x.BrandName.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (!string.IsNullOrWhiteSpace(x.CategoryName) && x.CategoryName.Contains(kw, StringComparison.OrdinalIgnoreCase)));
         }
@@ -713,10 +714,17 @@ public partial class GoodsManagementPage : UserControl, IAdminPage
 
     private sealed class ProductGridRow
     {
-        private static readonly SolidColorBrush SaleBg = new((Color)ColorConverter.ConvertFromString("#ECFDF5"));
-        private static readonly SolidColorBrush SaleFg = new((Color)ColorConverter.ConvertFromString("#059669"));
-        private static readonly SolidColorBrush OffBg = new((Color)ColorConverter.ConvertFromString("#FEF2F2"));
-        private static readonly SolidColorBrush OffFg = new((Color)ColorConverter.ConvertFromString("#DC2626"));
+        private static readonly SolidColorBrush SaleBg = Freeze("#ECFDF5");
+        private static readonly SolidColorBrush SaleFg = Freeze("#059669");
+        private static readonly SolidColorBrush OffBg = Freeze("#FEF2F2");
+        private static readonly SolidColorBrush OffFg = Freeze("#DC2626");
+
+        private static SolidColorBrush Freeze(string hex)
+        {
+            var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+            b.Freeze();
+            return b;
+        }
 
         public ProductGridRow(ProductView product)
         {

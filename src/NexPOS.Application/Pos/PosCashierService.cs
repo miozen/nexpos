@@ -643,10 +643,16 @@ public sealed class PosCashierService
 
         foreach (var entry in pendingLogs)
         {
-            var afterInt = latestProducts.TryGetValue(entry.GoodsId, out var latest) ? (int)latest.Stock : 0;
+            latestProducts.TryGetValue(entry.GoodsId, out var latest);
+            var afterInt = latest is not null ? (int)latest.Stock : 0;
+            var isComboHeader = latest?.IsCombo == true;
+            var unitCost = (latest is null || isComboHeader)
+                ? 0m
+                : (latest.AvgCostPrice > 0m ? latest.AvgCostPrice : latest.PurchasePrice);
+            var totalCostImpact = PosMath.RoundHalfUp(unitCost * entry.DeltaQty);
             await session.AddStockLogAsync(StockLog.Create(
                 entry.GoodsId, entry.GoodsName, entry.Barcode, InventoryDoc.TypeSale,
-                entry.DeltaQty, afterInt, orderNo, entry.Remark, operatorName, 0m, 0m, utcNow), ct);
+                entry.DeltaQty, afterInt, orderNo, entry.Remark, operatorName, unitCost, totalCostImpact, utcNow), ct);
         }
 
         // 写销售出库单据 XS-{orderNo}（D-027 #7 复用 P2.3 inventory_doc）

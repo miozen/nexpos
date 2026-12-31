@@ -77,14 +77,27 @@ public sealed class OrderRefundService
                 // 计入过升级计划的订单发生整单或部分退款时，写入 REFUND_REVIEW_REQUIRED 复核审计，不自动降级会员等级。
                 await MarkTargetRefundReviewRequiredAsync(session, order.OrderNo, reqId, operatorName, nowUtc, token);
 
-                // 退款审计日志
+                // 退款审计日志（保留中文不转义，并附带退货明细摘要）
+                string? itemsSummary = null;
+                if (!request.FullRefund && request.Lines is { Count: > 0 })
+                {
+                    var detailMap = details.ToDictionary(x => x.Id);
+                    itemsSummary = string.Join("、", request.Lines
+                        .Where(l => l.ReturnQty > 0m && detailMap.ContainsKey(l.DetailId))
+                        .Select(l => $"{detailMap[l.DetailId].GoodsName} ×{l.ReturnQty:0.###}"));
+                }
+
                 var logJson = global::System.Text.Json.JsonSerializer.Serialize(new
                 {
                     action = request.FullRefund ? "FULL_REFUND" : "PARTIAL_REFUND",
                     orderNo = order.OrderNo,
                     reqId,
-                    refundAmount,
+                    refundAmount = PosMath.RoundHalfUp(refundAmount),
+                    items = itemsSummary,
                     reason = request.RefundReason
+                }, new global::System.Text.Json.JsonSerializerOptions
+                {
+                    Encoder = global::System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
                 });
                 await session.AddOrderLogAsync(OrderLog.Create(order.Id, logJson, operatorName, nowUtc), token);
 
@@ -278,7 +291,7 @@ public sealed class OrderRefundService
 
                 await session.AddStockLogAsync(StockLog.Create(
                     goods.Id, goods.Name, goods.Barcode, InventoryDoc.TypeReturn,
-                    returnQty, latestComboStock, orderNo, "refund combo allocation", operatorName, 0m, 0m, utcNow), ct);
+                    returnQty, latestComboStock, orderNo, "售后退货回补套餐配额", operatorName, 0m, 0m, utcNow), ct);
                 await session.AddInventoryDocItemAsync(InventoryDocItem.Create(
                     docNo, goods.Id, goods.Name, goods.Barcode,
                     comboIntQty, 0m, latestComboStock - comboIntQty, latestComboStock, utcNow), ct);
@@ -311,7 +324,7 @@ public sealed class OrderRefundService
 
                         await session.AddStockLogAsync(StockLog.Create(
                             latestSub.Id, latestSub.Name, latestSub.Barcode, InventoryDoc.TypeReturn,
-                            subQty, latestSubStock, orderNo, "refund combo physical stock", operatorName, cost, impact, utcNow), ct);
+                            subQty, latestSubStock, orderNo, "售后退货回补套餐子品库存", operatorName, cost, impact, utcNow), ct);
                         await session.AddInventoryDocItemAsync(InventoryDocItem.Create(
                             docNo, latestSub.Id, latestSub.Name, latestSub.Barcode,
                             subIntQty, cost, latestSubStock - subIntQty, latestSubStock, utcNow), ct);
@@ -336,7 +349,7 @@ public sealed class OrderRefundService
 
                 await session.AddStockLogAsync(StockLog.Create(
                     goods.Id, goods.Name, goods.Barcode, InventoryDoc.TypeReturn,
-                    returnQty, latestStock, orderNo, "refund goods stock", operatorName, cost, impact, utcNow), ct);
+                    returnQty, latestStock, orderNo, "售后退货回补库存", operatorName, cost, impact, utcNow), ct);
                 await session.AddInventoryDocItemAsync(InventoryDocItem.Create(
                     docNo, goods.Id, goods.Name, goods.Barcode,
                     intQty, cost, latestStock - intQty, latestStock, utcNow), ct);

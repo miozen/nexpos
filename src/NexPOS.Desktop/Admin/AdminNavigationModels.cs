@@ -383,8 +383,7 @@ public static class AdminMenuTreeBuilder
             Key = "grp-ums",
             Title = "会员管理",
             IconGlyph = "👤",
-            BreadcrumbPath = "首页 / 会员管理",
-            IsExpanded = true
+            BreadcrumbPath = "首页 / 会员管理"
         };
         members.Children.Add(Leaf(KeyMemberProfile, "会员档案", "首页 / 会员管理 / 会员档案", "R3.3", true, memberPerms));
         members.Children.Add(Leaf(KeyMemberRank, "会员排行", "首页 / 会员管理 / 会员排行", "R3.3", true, memberPerms));
@@ -494,12 +493,12 @@ public static class AdminMenuTreeBuilder
                 PlannedStage = "R3.5",
                 IsImplemented = true
             },
-            members,
             goods,
-            marketing,
-            decision,
-            finance,
             inventory,
+            members,
+            marketing,
+            finance,
+            decision,
             system
         ];
     }

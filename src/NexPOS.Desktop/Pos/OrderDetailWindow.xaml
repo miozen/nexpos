@@ -36,7 +36,7 @@
         </Border>
 
         <!-- 主内容滚动区：会员信息 / 资金瀑布流 / 商品物理快照 / 支付构成 / 操作审计日志 -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,4,0">
+        <ScrollViewer x:Name="MainScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,4,0">
             <StackPanel>
                 <!-- 1. 会员信息卡 -->
                 <Border Style="{StaticResource SurfaceCard}" Padding="0" Margin="0,0,0,12">
@@ -217,7 +217,10 @@
                         <Border Padding="14,10" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,0,0,1">
                             <TextBlock Text="商品物理快照" Style="{StaticResource SectionTitleText}" FontSize="14" />
                         </Border>
-                        <DataGrid x:Name="LinesGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0" MaxHeight="260">
+                        <DataGrid x:Name="LinesGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0"
+                                  ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                  PreviewMouseWheel="OnNestedGridPreviewMouseWheel">
                             <DataGrid.Columns>
                                 <DataGridTemplateColumn Header="商品名称" Width="*" MinWidth="160">
                                     <DataGridTemplateColumn.CellTemplate>
@@ -256,7 +259,10 @@
                         <Border Padding="14,8" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,0,0,1">
                             <TextBlock Text="支付构成明细" Style="{StaticResource SectionTitleText}" FontSize="14" />
                         </Border>
-                        <DataGrid x:Name="PaymentsGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0" MaxHeight="140">
+                        <DataGrid x:Name="PaymentsGrid" Style="{StaticResource AppDataGrid}" BorderThickness="0"
+                                  ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                  PreviewMouseWheel="OnNestedGridPreviewMouseWheel">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="支付方式" Binding="{Binding PayMethodName}" Width="*" />
                                 <DataGridTextColumn Header="支付渠道" Binding="{Binding PayTagDisplay}" Width="130" />

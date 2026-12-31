@@ -9,23 +9,29 @@
         </Grid.RowDefinitions>
 
         <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
-            <DockPanel LastChildFill="False">
-                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="收银员：" Style="{StaticResource FieldLabelText}" Margin="0,0,5,0" />
-                    <TextBox x:Name="CashierBox" Style="{StaticResource AppTextBox}" Width="110" Margin="0,0,10,0" ToolTip="留空查询全部收银员" />
-                    <TextBlock Text="日期：" Style="{StaticResource FieldLabelText}" Margin="0,0,5,0" />
-                    <DatePicker x:Name="ShiftDatePicker" Style="{StaticResource AppDatePicker}" Width="125" Margin="0,0,8,0" />
-                    <TextBlock Text="起始：" Style="{StaticResource FieldLabelText}" Margin="0,0,4,0" />
-                    <TextBox x:Name="ShiftTimeBox" Style="{StaticResource AppTextBox}" Width="76" Text="08:00:00" Margin="0,0,8,0" />
-                    <TextBlock Text="结束：" Style="{StaticResource FieldLabelText}" Margin="0,0,4,0" />
-                    <TextBox x:Name="ShiftEndTimeBox" Style="{StaticResource AppTextBox}" Width="76" Text="23:59:59" Margin="0,0,10,0" ToolTip="留空则默认截至当前时刻" />
-                    <Button Content="核算对账单" Style="{StaticResource PrimaryButton}" Click="OnCalcClick" />
-                </StackPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="复制对账单摘要" Style="{StaticResource OutlineButton}" Margin="0,0,8,0" Click="OnCopySummaryClick" />
-                    <Button Content="打印交班单" Style="{StaticResource SoftPrimaryButton}" Click="OnPrintClick" />
-                </StackPanel>
-            </DockPanel>
+            <StackPanel>
+                <DockPanel LastChildFill="False">
+                    <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                        <TextBlock Text="收银员" Style="{StaticResource FieldLabelText}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBox x:Name="CashierBox" Style="{StaticResource AppTextBox}" Width="92" Margin="0,0,10,0" ToolTip="留空查询全部收银员" />
+                        <TextBlock Text="起始" Style="{StaticResource FieldLabelText}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                        <DatePicker x:Name="ShiftStartDatePicker" Style="{StaticResource AppDatePicker}" Width="118" Margin="0,0,5,0" />
+                        <TextBox x:Name="ShiftStartTimeBox" Style="{StaticResource AppTextBox}" Width="74" Text="00:00:00" Margin="0,0,10,0" />
+                        <TextBlock Text="结束" Style="{StaticResource FieldLabelText}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                        <DatePicker x:Name="ShiftEndDatePicker" Style="{StaticResource AppDatePicker}" Width="118" Margin="0,0,5,0" />
+                        <TextBox x:Name="ShiftEndTimeBox" Style="{StaticResource AppTextBox}" Width="74" Text="23:59:59" Margin="0,0,10,0" ToolTip="留空则默认截至当前时刻" />
+                        <Button Content="核算" Style="{StaticResource PrimaryButton}" Margin="0,0,6,0" Click="OnCalcClick" />
+                        <Button Content="确认交班" Style="{StaticResource SoftPrimaryButton}" Click="OnConfirmHandoverClick" />
+                    </WrapPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="上次交班" Style="{StaticResource OutlineButton}" Margin="0,0,6,0" Click="OnSinceLastHandoverClick" />
+                        <Button Content="今日" Style="{StaticResource OutlineButton}" Margin="0,0,6,0" Click="OnTodayClick" />
+                        <Button Content="复制" Style="{StaticResource OutlineButton}" Margin="0,0,6,0" Click="OnCopySummaryClick" />
+                        <Button Content="打印" Style="{StaticResource OutlineButton}" Click="OnPrintClick" />
+                    </StackPanel>
+                </DockPanel>
+                <TextBlock x:Name="LastHandoverHintText" Style="{StaticResource MutedText}" FontSize="11.5" Margin="0,6,0,0" />
+            </StackPanel>
         </Border>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">

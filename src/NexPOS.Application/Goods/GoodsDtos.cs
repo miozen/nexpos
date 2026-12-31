@@ -47,7 +47,8 @@ public sealed record ProductView(
     string Status,
     bool IsCombo,
     bool IsDiscountParticipable,
-    string? Description = null);
+    string? Description = null,
+    string? MnemonicCode = null);
 
 public sealed record ProductComboItemView(
     long Id,

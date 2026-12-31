@@ -32,14 +32,21 @@ public partial class PosCheckoutWindow : Window
     private sealed record GoodsListItem(
         long Id, long? BrandId, long? CategoryId, string? CategoryName,
         string Barcode, string Name, decimal SalePrice, decimal Stock,
-        bool IsCombo, bool IsDiscountParticipable)
+        bool IsCombo, bool IsDiscountParticipable, string? MnemonicCode = null)
     {
-        private static readonly Brush OkBg = new SolidColorBrush(Color.FromRgb(236, 253, 245));
-        private static readonly Brush OkBorder = new SolidColorBrush(Color.FromRgb(167, 243, 208));
-        private static readonly Brush OkFg = new SolidColorBrush(Color.FromRgb(5, 150, 105));
-        private static readonly Brush ZeroBg = new SolidColorBrush(Color.FromRgb(254, 242, 242));
-        private static readonly Brush ZeroBorder = new SolidColorBrush(Color.FromRgb(254, 202, 202));
-        private static readonly Brush ZeroFg = new SolidColorBrush(Color.FromRgb(220, 38, 38));
+        private static readonly Brush OkBg = Freeze(236, 253, 245);
+        private static readonly Brush OkBorder = Freeze(167, 243, 208);
+        private static readonly Brush OkFg = Freeze(5, 150, 105);
+        private static readonly Brush ZeroBg = Freeze(254, 242, 242);
+        private static readonly Brush ZeroBorder = Freeze(254, 202, 202);
+        private static readonly Brush ZeroFg = Freeze(220, 38, 38);
+
+        private static Brush Freeze(byte r, byte g, byte b)
+        {
+            var br = new SolidColorBrush(Color.FromRgb(r, g, b));
+            br.Freeze();
+            return br;
+        }
 
         public string DisplayName => $"{Name}  ({Barcode})  ¥{SalePrice:N2}  存: {Stock:N0}";
         public string BarcodeBracket => $"({Barcode})";
@@ -166,7 +173,7 @@ public partial class PosCheckoutWindow : Window
                             string.IsNullOrWhiteSpace(x.Status))
                 .Select(x => new GoodsListItem(
                     x.Id, x.BrandId, x.CategoryId, x.CategoryName, x.Barcode, x.Name,
-                    x.SalePrice, x.Stock, x.IsCombo, x.IsDiscountParticipable))
+                    x.SalePrice, x.Stock, x.IsCombo, x.IsDiscountParticipable, x.MnemonicCode))
                 .ToList();
         }
         catch (BusinessException ex)
@@ -855,10 +862,84 @@ public partial class PosCheckoutWindow : Window
             return;
         }
 
-        MessageBox.Show($"条码 [{barcode}] 未录入系统，请先到商品资料建档。", "未建档商品",
-            MessageBoxButton.OK, MessageBoxImage.Warning);
         ScanBox.Clear();
-        ScanBox.Focus();
+        _ = PromptQuickCreateProductAsync(barcode);
+    }
+
+    private static bool IsBarcodeLike(string keyword)
+        => keyword.Length >= 6 && keyword.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    private async Task PromptQuickCreateProductAsync(string barcode)
+    {
+        var clean = (barcode ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(clean)) return;
+
+        var canCreate = _currentUser.HasPermission(Domain.System.PermissionCatalog.GoodsEdit);
+        if (!canCreate)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, $"条码「{clean}」尚未建档，请联系管理员新增商品。", autoHide: true);
+            RestoreScanFocus();
+            return;
+        }
+
+        _isModalOrAdminOpen = true;
+        try
+        {
+            if (!NebulaConfirmDialog.Confirm(
+                    this,
+                    "未建档商品",
+                    $"条码「{clean}」尚未录入系统，是否立即快速新建商品？",
+                    confirmText: "立即建档"))
+            {
+                return;
+            }
+
+            var catalog = await _goodsService.GetCatalogAsync();
+            var editor = new ProductEditorWindow(
+                catalog.Brands,
+                catalog.Categories,
+                null,
+                (brandId, productId) => _goodsService.GetPriceMatrixContextAsync(brandId, productId),
+                initialBarcode: clean)
+            {
+                Owner = this
+            };
+
+            if (editor.ShowDialog() != true) return;
+
+            var newProductId = await _goodsService.AddProductAsync(editor.Request);
+            if (editor.HasStockChanged && _inventoryService is not null)
+            {
+                await _inventoryService.ManualAdjustAsync(
+                    new ManualAdjustRequest(newProductId, editor.TargetStock, "前台快捷建档初始化库存"));
+            }
+
+            await RefreshGoodsAsync();
+            var created = _goodsList.FirstOrDefault(x => x.Id == newProductId)
+                          ?? _goodsList.FirstOrDefault(x => string.Equals(x.Barcode, clean, StringComparison.OrdinalIgnoreCase));
+            if (created is not null)
+            {
+                AddToCart(created);
+                FeedbackBar.Show(FeedbackLevel.Success, $"商品「{created.Name}」已建档并加入购物车。", autoHide: true);
+            }
+            else
+            {
+                FeedbackBar.Show(FeedbackLevel.Success, "商品已建档。", autoHide: true);
+            }
+        }
+        catch (BusinessException ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, ex.Message, autoHide: true);
+        }
+        catch (Exception ex)
+        {
+            FeedbackBar.Show(FeedbackLevel.Error, $"新建商品失败：{ex.Message}", autoHide: true);
+        }
+        finally
+        {
+            _isModalOrAdminOpen = false;
+            RestoreScanFocus();
+        }
     }
 
     private void OnEnterEmpty()
@@ -895,7 +976,8 @@ public partial class PosCheckoutWindow : Window
 
         var matches = _goodsList
             .Where(x => x.Barcode.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
-                        x.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                        x.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                        (!string.IsNullOrWhiteSpace(x.MnemonicCode) && x.MnemonicCode.Contains(keyword, StringComparison.OrdinalIgnoreCase)))
             .Take(20)
             .ToList();
         if (generation != _suggestionGeneration)
@@ -952,7 +1034,8 @@ public partial class PosCheckoutWindow : Window
 
             var matches = _goodsList.Where(x =>
                 string.Equals(x.Barcode, keyword, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(x.Name, keyword, StringComparison.OrdinalIgnoreCase)).ToList();
+                string.Equals(x.Name, keyword, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(x.MnemonicCode) && x.MnemonicCode.Contains(keyword, StringComparison.OrdinalIgnoreCase))).ToList();
             if (matches.Count == 1)
             {
                 AddToCart(matches[0]);
@@ -960,11 +1043,20 @@ public partial class PosCheckoutWindow : Window
             }
             else if (matches.Count > 1)
             {
+                _suggestions = matches.Take(20).ToList();
+                SuggestionList.ItemsSource = _suggestions;
+                SuggestionList.SelectedIndex = 0;
                 ScanSuggestions.IsOpen = true;
+            }
+            else if (IsBarcodeLike(keyword))
+            {
+                ScanBox.Clear();
+                ScanSuggestions.IsOpen = false;
+                _ = PromptQuickCreateProductAsync(keyword);
             }
             else
             {
-                MessageBox.Show($"[{keyword}] 未找到匹配商品。", "扫码", MessageBoxButton.OK, MessageBoxImage.Information);
+                FeedbackBar.Show(FeedbackLevel.Warning, $"未找到匹配商品：{keyword}", autoHide: true);
             }
             e.Handled = true;
             return;
@@ -990,7 +1082,7 @@ public partial class PosCheckoutWindow : Window
 
             if (_cart.Count == 0)
             {
-                MessageBox.Show("购物车是空的，请先扫码商品。", "收银台", MessageBoxButton.OK, MessageBoxImage.Information);
+                FeedbackBar.Show(FeedbackLevel.Info, "购物车为空，请先扫码或搜索商品。", autoHide: true);
             }
             else
             {

@@ -68,8 +68,7 @@ public sealed class MemberManagementService
                 .Where(x => !x.Deleted)
                 .Where(x => string.IsNullOrWhiteSpace(kw) ||
                             x.Name.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
-                            x.Phone.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
-                            x.Code.Contains(kw, StringComparison.OrdinalIgnoreCase))
+                            x.Phone.Contains(kw, StringComparison.OrdinalIgnoreCase))
                 .Where(x => string.IsNullOrWhiteSpace(query.Code) || x.Code == query.Code.Trim())
                 .Where(x => string.IsNullOrWhiteSpace(query.Name) || x.Name.Contains(query.Name.Trim(), StringComparison.OrdinalIgnoreCase))
                 .Where(x => string.IsNullOrWhiteSpace(query.Phone) || x.Phone.Contains(query.Phone.Trim(), StringComparison.OrdinalIgnoreCase))
@@ -169,6 +168,23 @@ public sealed class MemberManagementService
                 _ => members.OrderByDescending(x => x.ConsumeTimes).Take(50)
                     .Select(x => new MemberRankView(x.Id, x.Name, x.Phone, x.ConsumeAmount, x.ConsumeTimes)).ToList()
             };
+        }, ct);
+    }
+
+    public Task<List<MemberConsumeOrderView>> GetConsumeOrdersAsync(long memberId, int take = 100, CancellationToken ct = default)
+    {
+        _currentUser.EnsurePermission(PermissionCatalog.MemberView);
+        var size = Math.Clamp(take, 1, 500);
+        return ReadAsync(async session =>
+        {
+            return (await session.ListSalesOrdersAsync(ct))
+                .Where(x => x.MemberId == memberId && x.Status != "CLOSED")
+                .OrderByDescending(x => x.PaymentTime)
+                .Take(size)
+                .Select(x => new MemberConsumeOrderView(
+                    x.OrderNo, x.PaymentTime, x.Status, x.TotalAmount,
+                    x.PayAmount, x.FinalSalesAmount, x.ActualCouponDeduct, x.Remark))
+                .ToList();
         }, ct);
     }
 

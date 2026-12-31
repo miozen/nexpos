@@ -161,6 +161,14 @@ public partial class OrderDetailWindow : Window
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 
+    /// <summary>将嵌套 DataGrid 捕获的鼠标滚轮事件转发给外层 ScrollViewer，消除滚动卡顿。</summary>
+    private void OnNestedGridPreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        if (e.Handled) return;
+        e.Handled = true;
+        MainScrollViewer.ScrollToVerticalOffset(MainScrollViewer.VerticalOffset - e.Delta * 0.6);
+    }
+
     private static SolidColorBrush CreateBrush(string hex)
     {
         var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));

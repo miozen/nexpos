@@ -1,6 +1,7 @@
 <Window x:Class="NexPOS.Desktop.UserEditorWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:NexPOS.Desktop.Controls"
         Title="员工账号"
         Width="460"
         SizeToContent="Height"
@@ -22,7 +23,7 @@
 
             <StackPanel x:Name="PasswordPanel">
                 <TextBlock Text="初始密码" Margin="0,12,0,6" Style="{StaticResource FieldLabelText}" />
-                <PasswordBox x:Name="PasswordBox" Style="{StaticResource AppPasswordBox}" />
+                <controls:RevealPasswordBox x:Name="PasswordBox" FontSize="13.5" />
             </StackPanel>
 
             <TextBlock Text="角色" Margin="0,14,0,6" Foreground="#475569" />

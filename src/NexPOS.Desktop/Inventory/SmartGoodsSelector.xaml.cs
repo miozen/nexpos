@@ -71,7 +71,17 @@ public partial class SmartGoodsSelector : UserControl
         => ((SmartGoodsSelector)d).UpdatePlaceholder();
 
     private void UpdatePlaceholder()
-        => PlaceholderText.Visibility = string.IsNullOrEmpty(InputBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+    {
+        var hasText = !string.IsNullOrEmpty(InputBox.Text);
+        PlaceholderText.Visibility = hasText ? Visibility.Collapsed : Visibility.Visible;
+        ClearButton.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnClearClick(object sender, RoutedEventArgs e)
+    {
+        Reset();
+        InputBox.Focus();
+    }
 
     private async void OnInputTextChanged(object sender, TextChangedEventArgs e)
     {

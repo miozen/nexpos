@@ -231,9 +231,8 @@ public partial class PosSalesOrderWindow : Window
     {
         if (_currentDetail is null) return;
         var orderNo = _currentDetail.Header.OrderNo;
-        if (!NebulaConfirmDialog.Confirm(this, "整单退款确认",
-                $"确定对订单「{orderNo}」执行整单退款吗？\n\n系统将自动回退商品库存、会员储值/会员券及本单核销的满减券。",
-                confirmText: "确认整单退款", isDanger: true))
+        if (!PartialRefundDialog.ConfirmFullRefund(
+                this, orderNo, _currentDetail.Header.FinalSalesAmount, out var reason, "前台整单退款"))
         {
             return;
         }
@@ -245,7 +244,7 @@ public partial class PosSalesOrderWindow : Window
                 $"RF-{DateTime.Now:yyyyMMddHHmmss}-{Guid.NewGuid():N}"[..28],
                 FullRefund: true,
                 Lines: null,
-                RefundReason: "前台整单退款"));
+                RefundReason: reason ?? "前台整单退款"));
             FeedbackBar.Show(FeedbackLevel.Success, $"订单「{orderNo}」整单退款成功。");
             await LoadOrdersAsync(orderNo);
         }
@@ -263,9 +262,19 @@ public partial class PosSalesOrderWindow : Window
     {
         if (_currentDetail is null || sender is not Button { DataContext: LineItemRow row }) return;
         var orderNo = _currentDetail.Header.OrderNo;
-        if (!NebulaConfirmDialog.Confirm(this, "单品退货确认",
-                $"确定退回商品「{row.GoodsName}」可退数量 {row.ReturnableQty:0.###} 件吗？",
-                confirmText: "确认退货", isDanger: true))
+        var detailLine = _currentDetail.Lines.FirstOrDefault(x => x.Id == row.DetailId);
+        if (detailLine is null || detailLine.Quantity - detailLine.ReturnQuantity <= 0m)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "该商品已无可退数量。");
+            return;
+        }
+
+        // 对齐原版：前台单品退货弹出统一星云弹窗，支持在 1 ~ 可退数量 之间自由选择退货件数与退款原因
+        var dialog = new PartialRefundDialog([detailLine], defaultSingleToOne: true, defaultReason: "前台单品退货")
+        {
+            Owner = this
+        };
+        if (dialog.ShowDialog() != true || dialog.Result is null || dialog.Result.Count == 0)
         {
             return;
         }
@@ -276,8 +285,8 @@ public partial class PosSalesOrderWindow : Window
                 orderNo,
                 $"RF-{DateTime.Now:yyyyMMddHHmmss}-{Guid.NewGuid():N}"[..28],
                 FullRefund: false,
-                Lines: [new RefundLineRequest(row.DetailId, row.ReturnableQty)],
-                RefundReason: "前台单品退货"));
+                Lines: dialog.Result,
+                RefundReason: dialog.RefundReason ?? "前台单品退货"));
             FeedbackBar.Show(FeedbackLevel.Success, $"商品「{row.GoodsName}」退货成功。");
             await LoadOrdersAsync(orderNo);
         }
@@ -324,12 +333,19 @@ public partial class PosSalesOrderWindow : Window
 
     private sealed class MemberBadgeVm(string text, Brush bg, Brush border, Brush fg)
     {
-        private static readonly Brush GreenBg = new SolidColorBrush(Color.FromRgb(240, 253, 244));
-        private static readonly Brush GreenBorder = new SolidColorBrush(Color.FromRgb(187, 247, 208));
-        private static readonly Brush GreenFg = new SolidColorBrush(Color.FromRgb(21, 128, 61));
-        private static readonly Brush NeutralBg = new SolidColorBrush(Color.FromRgb(241, 245, 249));
-        private static readonly Brush NeutralBorder = new SolidColorBrush(Color.FromRgb(226, 232, 240));
-        private static readonly Brush NeutralFg = new SolidColorBrush(Color.FromRgb(71, 85, 105));
+        private static readonly Brush GreenBg = Freeze(240, 253, 244);
+        private static readonly Brush GreenBorder = Freeze(187, 247, 208);
+        private static readonly Brush GreenFg = Freeze(21, 128, 61);
+        private static readonly Brush NeutralBg = Freeze(241, 245, 249);
+        private static readonly Brush NeutralBorder = Freeze(226, 232, 240);
+        private static readonly Brush NeutralFg = Freeze(71, 85, 105);
+
+        private static Brush Freeze(byte r, byte g, byte b)
+        {
+            var br = new SolidColorBrush(Color.FromRgb(r, g, b));
+            br.Freeze();
+            return br;
+        }
 
         public string Text { get; } = text;
         public Brush Background { get; } = bg;

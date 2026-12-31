@@ -102,6 +102,16 @@ public sealed record MemberRankView(long Id, string Name, string Phone, decimal 
 
 public sealed record MemberGoodsRankView(string GoodsName, int BuyCount);
 
+public sealed record MemberConsumeOrderView(
+    string OrderNo,
+    DateTime PaymentTime,
+    string Status,
+    decimal TotalAmount,
+    decimal PayAmount,
+    decimal FinalSalesAmount,
+    decimal ActualCouponDeduct,
+    string? Remark);
+
 public sealed record MemberMergePreviewView(
     MemberSummaryView Source,
     MemberSummaryView Target,

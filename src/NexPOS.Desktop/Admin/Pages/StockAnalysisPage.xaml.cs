@@ -88,8 +88,8 @@ public partial class StockAnalysisPage : UserControl, IAdminPage
                 _report = await _inventoryService.GetStockAnalysisReportAsync(query);
             }
 
-            KpiInboundText.Text = $"+{_report.TotalInbound}";
-            KpiSaleText.Text = $"-{_report.TotalSale}";
+            KpiInboundText.Text = _report.TotalInbound > 0 ? $"+{_report.TotalInbound}" : "0";
+            KpiSaleText.Text = _report.TotalSale > 0 ? $"-{_report.TotalSale}" : "0";
             KpiNetText.Text = $"{(_report.TotalNetChange > 0 ? "+" : string.Empty)}{_report.TotalNetChange} 件";
             KpiLossText.Text = $"¥{_report.TotalLossAmount:N2}";
 

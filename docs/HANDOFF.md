@@ -2,14 +2,14 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2026-12-31（完成 NexPOS Windows 原生迁移 **S1–S5 业务一致性全周期审查与整改**，结论 **`PASS_WITH_LIMITATIONS`**；全部 **3/3 P0** 与 **20/20 P1** 缺陷 100% 整改闭环并通过独立复核，新增 **D-042** 裁决及统一台账 `docs/CONSISTENCY_DEFECT_LEDGER.md`；Release 0 警告 0 错误，全量自动化测试 **215/215 全部通过**，提交并推送 `origin/dev`）
-**当前阶段**：`S5_CONSISTENCY_VERIFIED_READY_FOR_RELEASE` — S1–S5 业务一致性审查与定向复核通过（`PASS_WITH_LIMITATIONS`），满足正式使用准入条件；待宿主机执行 `Category=RealBackup` 专项复跑与实体外设/云端真网冒烟验收
+**快照时间**：2026-12-31（完成 **S1–S5 业务一致性全周期审查与整改** 及 **三轮真机 UAT 体验打磨并获用户验收通过**；新增 **D-042 / D-043** 裁决；Release 0 警告 0 错误，全量测试 **215/215** 常规 + **1/1** `Category=RealBackup` 宿主机实测通过，已提交并推送 `origin/dev`）
+**当前阶段**：`UAT_POLISH_ACCEPTED_READY_FOR_RELEASE` — S1–S5 业务一致性复核（`PASS_WITH_LIMITATIONS`）与真机 UAT 三轮体验打磨全部通过，满足正式使用准入条件；待实体外设（扫码枪/小票机/钱箱/客显副屏）与云端真网冒烟验收
 **当前分支与提交**：
-- 分支：`dev`（本轮 S1–S5 整改与台账更新即将提交并推送 `origin/dev`，以 `git log -1 --format=%H` 为准）。
+- 分支：`dev`（以 `git log -1 --format=%H` 为准，已推送 `origin/dev`）。
 **权威旧版只读参考仓（D-038 强制锁定）**：
 - **唯一只读对照基线：`D:\20_Projects\nexpos\money-pos`（万象收银 V1.0.14 完整源码，严格只读）**。
 - **严禁再将 `D:\20_Projects\money-pos`（及历史路径 `D:\20_Projects\wanxiang-pos\money-pos`）作为任何 1:1 迁移对照参考**（已写入 `AGENTS.md` 与 `docs/DECISIONS.md` D-038）。
-**代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **215/215 通过**（Domain 72 / Integration 82 含 S4/S4-R2 专项回归 / Desktop 61 含 `GoodsXlsx` 往返与全量 STA 修复，`Category!=RealBackup`）；全局决策已更新至 **D-042**；剩余非阻断 P2 尾项：`DEF-021`（权益写用例 `request_no` 持久化列，涉 Schema 变更）、`DEF-006`/`DEF-007` 局部弹窗 UI 优化。
+**代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **215/215 通过**（Domain 72 / Integration 82 / Desktop 61，`Category!=RealBackup`）+ 宿主机 `Category=RealBackup` **1/1 通过**；全局决策已更新至 **D-043**（临时库 `--seed-uat` 同步预置 UAT 规范 + 密码显隐眼睛按钮）；本轮 UAT 修复涵盖跨 STA 线程 `SolidColorBrush.Freeze()` 崩溃、全站搜索助记码与统一清除样式、部分/整单退款统一 Nebula 弹窗与中文审计日志、交接班起止时段与上次交班记忆、前台条码快速建档、会员画像「消费记录」页签、权益工作区 `RepeatButton` 长按步进与键盘直输、后台侧栏默认顺序（仪表盘→商品→库存→会员→营销→财务→决策→系统）及预置演示单库存出库闭环。
 
 ### V1.0.14 1:1 缺口清单状态（全部 6 项已完成编码、测试与人工验收）
 

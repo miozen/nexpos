@@ -417,34 +417,36 @@ public sealed class SystemPermissionService
 
     private static DirSeed[] BuildFullMenuBlueprint() =>
     [
-        new("grp-ums", "会员管理", "user", 10,
+        new("grp-gms", "商品管理", "box", 10,
         [
-            new("ums-member", "会员档案", PermissionCatalog.MemberView, "MemberProfile", "ums/member/index", 11),
-            new("ums-rank", "会员排行", PermissionCatalog.MemberView, "MemberRank", "ums/rank/index", 12),
-            new("ums-log", "会员流水", PermissionCatalog.MemberView, "MemberLog", "ums/log/index", 13),
-            new("ums-status", "会员状态", PermissionCatalog.MemberView, "MemberStatus", "ums/status/index", 14),
-            new("ums-benefits", "会员权益", PermissionCatalog.MemberView, "MemberBenefit", "ums/benefit/index", 15),
-            new("ums-benefit-tiers", "权益档位", PermissionCatalog.MemberEdit, "BenefitTier", "ums/tier/index", 16),
-            new("ums-amount-packages", "金额权益", PermissionCatalog.MemberEdit, "AmountPackage", "ums/package/index", 17)
+            new("gms-goods", "商品档案", PermissionCatalog.GoodsView, "Goods", "gms/goods/index", 11),
+            new("gms-brand", "品牌管理", PermissionCatalog.GoodsView, "Brand", "gms/brand/index", 12),
+            new("gms-combo", "套餐管理", PermissionCatalog.GoodsView, "Combo", "gms/combo/index", 13)
         ]),
-        new("grp-gms", "商品管理", "box", 20,
+        new("grp-inv", "库存管理", "store", 20,
         [
-            new("gms-goods", "商品档案", PermissionCatalog.GoodsView, "Goods", "gms/goods/index", 21),
-            new("gms-brand", "品牌管理", PermissionCatalog.GoodsView, "Brand", "gms/brand/index", 22),
-            new("gms-combo", "套餐管理", PermissionCatalog.GoodsView, "Combo", "gms/combo/index", 23)
+            new("inv-inbound", "采购入库", PermissionCatalog.GoodsView, "StockInbound", "inv/inbound/index", 21),
+            new("inv-check", "库存盘点", PermissionCatalog.GoodsView, "StockCheck", "inv/check/index", 22),
+            new("inv-outbound", "报损出库", PermissionCatalog.GoodsView, "StockOutbound", "inv/outbound/index", 23),
+            new("inv-log", "库存流水", PermissionCatalog.GoodsView, "StockLog", "inv/log/index", 24),
+            new("inv-analysis", "进销报表", PermissionCatalog.GoodsView, "StockAnalysis", "inv/analysis/index", 25)
         ]),
-        new("grp-oms", "营销管理", "cart", 30,
+        new("grp-ums", "会员管理", "user", 30,
         [
-            new("oms-order", "销售单据", PermissionCatalog.OrderList, "SalesOrder", "oms/order/index", 31),
-            new("oms-analysis", "销售大盘", PermissionCatalog.OrderList, "SalesOverview", "oms/analysis/index", 32),
-            new("oms-marketing", "营销看板", PermissionCatalog.MemberView, "MarketingBoard", "oms/marketing/index", 33),
-            new("pos-coupon-rule", "满减规则", PermissionCatalog.MemberEdit, "CouponRule", "pos/coupon/index", 34)
+            new("ums-member", "会员档案", PermissionCatalog.MemberView, "MemberProfile", "ums/member/index", 31),
+            new("ums-rank", "会员排行", PermissionCatalog.MemberView, "MemberRank", "ums/rank/index", 32),
+            new("ums-log", "会员流水", PermissionCatalog.MemberView, "MemberLog", "ums/log/index", 33),
+            new("ums-status", "会员状态", PermissionCatalog.MemberView, "MemberStatus", "ums/status/index", 34),
+            new("ums-benefits", "会员权益", PermissionCatalog.MemberView, "MemberBenefit", "ums/benefit/index", 35),
+            new("ums-benefit-tiers", "权益档位", PermissionCatalog.MemberEdit, "BenefitTier", "ums/tier/index", 36),
+            new("ums-amount-packages", "金额权益", PermissionCatalog.MemberEdit, "AmountPackage", "ums/package/index", 37)
         ]),
-        new("grp-dec", "决策看板", "chart", 40,
+        new("grp-oms", "营销管理", "cart", 40,
         [
-            new("dec-traffic", "客流分析", PermissionCatalog.OrderList, "TrafficAnalysis", "oms/analysis/traffic", 41),
-            new("dec-tide", "潮汐趋势", PermissionCatalog.OrderList, "TideAnalysis", "oms/analysis/tide", 42),
-            new("dec-turnover", "周转预警", PermissionCatalog.GoodsView, "TurnoverWarning", "gms/turnover/index", 43)
+            new("oms-order", "销售单据", PermissionCatalog.OrderList, "SalesOrder", "oms/order/index", 41),
+            new("oms-analysis", "销售大盘", PermissionCatalog.OrderList, "SalesOverview", "oms/analysis/index", 42),
+            new("oms-marketing", "营销看板", PermissionCatalog.MemberView, "MarketingBoard", "oms/marketing/index", 43),
+            new("pos-coupon-rule", "满减规则", PermissionCatalog.MemberEdit, "CouponRule", "pos/coupon/index", 44)
         ]),
         new("grp-fin", "财务管理", "money", 50,
         [
@@ -457,13 +459,11 @@ public sealed class SystemPermissionService
             new("fin-operating-profit", "经营利润", PermissionCatalog.OrderList, "OperatingProfit", "finance/operating-profit/index", 57),
             new("fin-finance-audit", "财务审计", PermissionCatalog.OrderList, "FinanceAudit", "finance/audit/index", 58)
         ]),
-        new("grp-inv", "库存管理", "store", 60,
+        new("grp-dec", "决策看板", "chart", 60,
         [
-            new("inv-inbound", "采购入库", PermissionCatalog.GoodsView, "StockInbound", "inv/inbound/index", 61),
-            new("inv-check", "库存盘点", PermissionCatalog.GoodsView, "StockCheck", "inv/check/index", 62),
-            new("inv-outbound", "报损出库", PermissionCatalog.GoodsView, "StockOutbound", "inv/outbound/index", 63),
-            new("inv-log", "库存流水", PermissionCatalog.GoodsView, "StockLog", "inv/log/index", 64),
-            new("inv-analysis", "进销报表", PermissionCatalog.GoodsView, "StockAnalysis", "inv/analysis/index", 65)
+            new("dec-traffic", "客流分析", PermissionCatalog.OrderList, "TrafficAnalysis", "oms/analysis/traffic", 61),
+            new("dec-tide", "潮汐趋势", PermissionCatalog.OrderList, "TideAnalysis", "oms/analysis/tide", 62),
+            new("dec-turnover", "周转预警", PermissionCatalog.GoodsView, "TurnoverWarning", "gms/turnover/index", 63)
         ]),
         new("grp-sys", "系统管理", "setting", 70,
         [

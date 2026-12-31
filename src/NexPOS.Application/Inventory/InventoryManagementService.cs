@@ -46,7 +46,7 @@ public sealed class InventoryManagementService
                     p.Barcode.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                     p.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                     (p.Pinyin ?? string.Empty).Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                    (p.MnemonicCode ?? string.Empty).Contains(term, StringComparison.OrdinalIgnoreCase))
+                    (p.MnemonicCode ?? ChinesePinyinHelper.GetInitials(p.Name, 50) ?? string.Empty).Contains(term, StringComparison.OrdinalIgnoreCase))
                 .OrderBy(p => p.Name, StringComparer.Ordinal)
                 .Select(p => new GoodsPickView(p.Id, p.Barcode, p.Name, p.Unit, p.Size, p.Stock, p.PurchasePrice, p.SalePrice, p.AvgCostPrice))
                 .ToList();

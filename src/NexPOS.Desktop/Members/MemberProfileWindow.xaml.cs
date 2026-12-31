@@ -63,12 +63,15 @@ public partial class MemberProfileWindow : Window
                 $"品牌身份：{(member.BrandLevelDesc.Count == 0 ? "普通零售客" : string.Join("；", member.BrandLevelDesc.Select(x => $"{x.Key}: {x.Value}")))}\n" +
                 $"最近到店：{(member.LastVisitTime?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "从未到店")}{remarkPart}";
 
+            var consumeOrders = await _service.GetConsumeOrdersAsync(_memberId, take: 100);
+            ConsumeOrdersGrid.ItemsSource = consumeOrders.Select(ConsumeOrderRow.From).ToList();
+
             var topGoods = await _service.GetTop20GoodsAsync(_memberId);
             TopGoodsGrid.ItemsSource = topGoods.Select(MemberGoodsRankRow.From).ToList();
 
             var logs = await _service.QueryLogsAsync(new MemberLogQuery(_memberId, null, null, null, Size: 50));
             LogsGrid.ItemsSource = logs.Items.Select(ProfileLogRow.From).ToList();
-            StatusText.Text = $"当前展示最近 {logs.Total} 条资产流水（最多显示 50 条），点击蓝色单号可直查关联单据。";
+            StatusText.Text = $"消费记录 {consumeOrders.Count} 笔 · 资产流水 {logs.Total} 条（点击蓝色单号可直查关联单据）。";
         }
         catch (BusinessException ex)
         {
@@ -77,6 +80,57 @@ public partial class MemberProfileWindow : Window
         catch (Exception ex)
         {
             StatusText.Text = $"画像加载失败：{ex.Message}";
+        }
+    }
+
+    private async void OnConsumeOrderNoClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ConsumeOrderRow row } || _orderQueryService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            using var scope = _session?.IsAdminSessionActive == true ? _session.BeginAdminScope() : null;
+            var detail = await _orderQueryService.GetDetailAsync(row.OrderNo);
+            if (detail is not null)
+            {
+                new OrderDetailWindow(detail) { Owner = this }.ShowDialog();
+            }
+            else
+            {
+                StatusText.Text = $"未找到订单 {row.OrderNo}。";
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"打开订单详情失败：{ex.Message}";
+        }
+    }
+
+    private sealed record ConsumeOrderRow(
+        string TimeText,
+        string OrderNo,
+        string StatusText,
+        decimal TotalAmount,
+        decimal PayAmount,
+        decimal FinalSalesAmount,
+        decimal ActualCouponDeduct,
+        string Remark)
+    {
+        public static ConsumeOrderRow From(MemberConsumeOrderView view)
+        {
+            var (label, _, _) = OrderDetailWindow.FormatOrderStatus(view.Status);
+            return new ConsumeOrderRow(
+                view.PaymentTime.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+                view.OrderNo,
+                label,
+                view.TotalAmount,
+                view.PayAmount,
+                view.FinalSalesAmount,
+                view.ActualCouponDeduct,
+                view.Remark ?? string.Empty);
         }
     }
 
