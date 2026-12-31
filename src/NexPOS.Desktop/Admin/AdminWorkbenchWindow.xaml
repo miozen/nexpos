@@ -13,51 +13,180 @@
         FontFamily="{StaticResource DefaultFont}">
     <Window.Resources>
         <HierarchicalDataTemplate DataType="{x:Type admin:AdminMenuNode}" ItemsSource="{Binding Children}">
-            <Grid Margin="0,1">
+            <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="3" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Border x:Name="ActiveBar" Width="3" CornerRadius="2" Margin="0,4,0,4" Background="Transparent" />
-                <TextBlock Grid.Column="1" Text="{Binding IconGlyph}" FontSize="13" Margin="8,0,8,0"
+                <Border x:Name="ActiveBar" Width="3" CornerRadius="2" Margin="0,2,0,2" Background="Transparent" />
+                <TextBlock x:Name="NodeIcon" Grid.Column="1" Text="{Binding IconGlyph}" FontSize="13.5" Margin="8,0,8,0"
                            VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
                 <TextBlock x:Name="NodeTitle" Grid.Column="2" Text="{Binding Title}" FontSize="13"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                            Foreground="{StaticResource TextPrimaryBrush}" />
+                <TextBlock x:Name="GroupChevron" Grid.Column="3"
+                           Text="&#xE76C;"
+                           FontFamily="Segoe MDL2 Assets"
+                           FontSize="9.5"
+                           Foreground="#94A3B8"
+                           VerticalAlignment="Center"
+                           Margin="4,0,4,0"
+                           Visibility="Collapsed" />
             </Grid>
             <HierarchicalDataTemplate.Triggers>
-                <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                    <Setter TargetName="ActiveBar" Property="Background" Value="{StaticResource BrandPrimaryBrush}" />
-                    <Setter TargetName="NodeTitle" Property="Foreground" Value="{StaticResource BrandPrimaryBrush}" />
-                    <Setter TargetName="NodeTitle" Property="FontWeight" Value="SemiBold" />
-                </DataTrigger>
                 <DataTrigger Binding="{Binding IsGroup}" Value="True">
                     <Setter TargetName="NodeTitle" Property="FontWeight" Value="SemiBold" />
+                    <Setter TargetName="GroupChevron" Property="Visibility" Value="Visible" />
                 </DataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsGroup}" Value="True" />
+                        <Condition Binding="{Binding IsExpanded}" Value="True" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter TargetName="GroupChevron" Property="Text" Value="&#xE70D;" />
+                    <Setter TargetName="GroupChevron" Property="Foreground" Value="{StaticResource BrandPrimaryBrush}" />
+                </MultiDataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsSelected}" Value="True" />
+                        <Condition Binding="{Binding IsGroup}" Value="False" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter TargetName="ActiveBar" Property="Background" Value="{StaticResource BrandPrimaryBrush}" />
+                    <Setter TargetName="NodeIcon" Property="Foreground" Value="{StaticResource BrandPrimaryBrush}" />
+                    <Setter TargetName="NodeTitle" Property="Foreground" Value="{StaticResource BrandPrimaryBrush}" />
+                    <Setter TargetName="NodeTitle" Property="FontWeight" Value="SemiBold" />
+                </MultiDataTrigger>
             </HierarchicalDataTemplate.Triggers>
         </HierarchicalDataTemplate>
 
+        <!-- 自定义扁平星云导航树项模板：彻底移除原生左侧小三角与深蓝系统选中块 -->
         <Style x:Key="AdminNavTreeItemStyle" TargetType="TreeViewItem">
             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
             <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
-            <Setter Property="Padding" Value="2,6" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Background" Value="Transparent" />
-            <Style.Triggers>
-                <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="{StaticResource NavSelectedBrush}" />
-                </Trigger>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{StaticResource NavHoverBrush}" />
-                </Trigger>
-            </Style.Triggers>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <EventSetter Event="PreviewMouseLeftButtonDown" Handler="OnNavTreeItemPreviewMouseDown" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TreeViewItem">
+                        <StackPanel>
+                            <Border x:Name="RowBd"
+                                    Background="Transparent"
+                                    CornerRadius="6"
+                                    Margin="2,1"
+                                    Padding="4,7">
+                                <ContentPresenter x:Name="PART_Header"
+                                                  ContentSource="Header"
+                                                  HorizontalAlignment="Stretch"
+                                                  VerticalAlignment="Center" />
+                            </Border>
+                            <ItemsPresenter x:Name="ItemsHost"
+                                            Margin="14,0,0,2"
+                                            Visibility="Collapsed" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="True">
+                                <Setter TargetName="ItemsHost" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger SourceName="RowBd" Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RowBd" Property="Background" Value="{StaticResource NavHoverBrush}" />
+                            </Trigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsSelected}" Value="True" />
+                                    <Condition Binding="{Binding IsGroup}" Value="False" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="RowBd" Property="Background" Value="{StaticResource NavSelectedBrush}" />
+                            </MultiDataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 折叠态居中图标按钮样式 -->
+        <Style x:Key="RailIconButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="44" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="Margin" Value="0,3" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="8">
+                            <Grid>
+                                <Border x:Name="ActiveBar"
+                                        Width="3"
+                                        CornerRadius="2"
+                                        HorizontalAlignment="Left"
+                                        Margin="0,7,0,7"
+                                        Background="Transparent" />
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource NavHoverBrush}" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsActiveInRail}" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource NavSelectedBrush}" />
+                                <Setter TargetName="ActiveBar" Property="Background" Value="{StaticResource BrandPrimaryBrush}" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 折叠态浮层子菜单项按钮样式 -->
+        <Style x:Key="RailFlyoutItemButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="34" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Margin" Value="0,1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource NavHoverBrush}" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource NavSelectedBrush}" />
+                                <Setter Property="Foreground" Value="{StaticResource BrandPrimaryBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="SidebarColumn" Width="220" />
+            <ColumnDefinition x:Name="SidebarColumn" Width="188" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
@@ -70,22 +199,40 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- 品牌区 -->
-                <Border BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,0,0,1" Padding="14,0">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Image Source="{DynamicResource NexPosBrandIcon}"
-                               Width="30" Height="30"
-                               RenderOptions.BitmapScalingMode="HighQuality"
-                               VerticalAlignment="Center"
-                               Margin="0,0,10,0" />
-                        <StackPanel x:Name="BrandTextPanel" VerticalAlignment="Center">
-                            <TextBlock Text="NexPOS" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" />
-                            <TextBlock Text="后台管理工作台" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                <!-- 品牌区：展开横向完整展示；折叠居中“上图下字”保留完整 NexPOS 标识 -->
+                <Border BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,0,0,1">
+                    <Grid>
+                        <StackPanel x:Name="BrandExpandedPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0">
+                            <Image Source="{DynamicResource NexPosBrandIcon}"
+                                   Width="28" Height="28"
+                                   RenderOptions.BitmapScalingMode="HighQuality"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,9,0" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="NexPOS" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                <TextBlock Text="后台管理工作台" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" />
+                            </StackPanel>
                         </StackPanel>
-                    </StackPanel>
+
+                        <StackPanel x:Name="BrandCollapsedPanel"
+                                    Visibility="Collapsed"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center">
+                            <Image Source="{DynamicResource NexPosBrandIcon}"
+                                   Width="26" Height="26"
+                                   RenderOptions.BitmapScalingMode="HighQuality"
+                                   HorizontalAlignment="Center" />
+                            <TextBlock Text="NexPOS"
+                                       FontSize="10.5"
+                                       FontWeight="Bold"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Grid>
                 </Border>
 
-                <!-- 多级树形导航 -->
+                <!-- 展开态：多级扁平树形导航 -->
                 <TreeView x:Name="NavTree"
                           Grid.Row="1"
                           BorderThickness="0"
@@ -95,15 +242,87 @@
                           SelectedItemChanged="OnNavSelectedItemChanged"
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
 
-                <!-- 底部返回收银台按钮 -->
+                <!-- 折叠态：居中纯图标导航栏（点击分组右侧浮层展开二级菜单） -->
+                <ScrollViewer x:Name="CollapsedNavRail"
+                              Grid.Row="1"
+                              Visibility="Collapsed"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              Padding="0,8">
+                    <ItemsControl x:Name="CollapsedNavItems" HorizontalAlignment="Center">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type admin:AdminMenuNode}">
+                                <Button Style="{StaticResource RailIconButtonStyle}"
+                                        ToolTip="{Binding Title}"
+                                        Click="OnRailItemClick">
+                                    <TextBlock Text="{Binding IconGlyph}"
+                                               FontSize="16"
+                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                               VerticalAlignment="Center"
+                                               HorizontalAlignment="Center" />
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <!-- 折叠态二级菜单浮层 -->
+                <Popup x:Name="RailFlyoutPopup"
+                       Placement="Right"
+                       HorizontalOffset="8"
+                       StaysOpen="False"
+                       AllowsTransparency="True">
+                    <Border Background="White"
+                            BorderBrush="{StaticResource BorderLightBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="6"
+                            MinWidth="156">
+                        <Border.Effect>
+                            <DropShadowEffect Color="#1E293B" BlurRadius="14" ShadowDepth="2" Opacity="0.12" />
+                        </Border.Effect>
+                        <StackPanel>
+                            <TextBlock x:Name="RailFlyoutTitle"
+                                       FontSize="12"
+                                       FontWeight="Bold"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       Margin="8,4,8,6" />
+                            <Separator Background="{StaticResource BorderLightBrush}" Margin="4,0,4,4" />
+                            <ItemsControl x:Name="RailFlyoutItems">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type admin:AdminMenuNode}">
+                                        <Button Content="{Binding Title}"
+                                                Style="{StaticResource RailFlyoutItemButtonStyle}"
+                                                Click="OnRailFlyoutChildClick" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </Popup>
+
+                <!-- 底部返回收银台按钮（展开显示图标+文字，折叠保留居中图标按钮） -->
                 <Border x:Name="SidebarFooter" Grid.Row="2" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,1,0,0" Padding="10,10">
                     <Button x:Name="SidebarReturnPosButton"
-                            Content="返回收银台"
                             Style="{StaticResource SoftPrimaryButton}"
                             Height="34"
+                            Padding="8,0"
                             HorizontalAlignment="Stretch"
                             ToolTip="返回收银台并退出后台管理"
-                            Click="OnExitAdminClick" />
+                            Click="OnExitAdminClick">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE719;"
+                                       FontFamily="Segoe MDL2 Assets"
+                                       FontSize="14"
+                                       VerticalAlignment="Center" />
+                            <TextBlock x:Name="SidebarReturnText"
+                                       Text="返回收银台"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       Margin="6,0,0,0" />
+                        </StackPanel>
+                    </Button>
                 </Border>
             </Grid>
         </Border>

@@ -113,6 +113,7 @@ public partial class AdminWorkbenchWindow : Window
 
         _menuTree = AdminMenuTreeBuilder.Build(_session);
         NavTree.ItemsSource = _menuTree;
+        CollapsedNavItems.ItemsSource = _menuTree;
 
         Closing += OnWorkbenchClosing;
         Closed += OnWorkbenchClosed;
@@ -156,12 +157,14 @@ public partial class AdminWorkbenchWindow : Window
             _suppressNavChange = true;
             _menuTree = rebuilt;
             NavTree.ItemsSource = _menuTree;
+            CollapsedNavItems.ItemsSource = _menuTree;
             if (preserveSelection && !string.IsNullOrEmpty(currentKey))
             {
                 var found = AdminMenuTreeBuilder.FindByKey(_menuTree, currentKey);
                 if (found is not null)
                 {
                     found.IsSelected = true;
+                    AdminMenuTreeBuilder.MarkActiveRail(_menuTree, found);
                     _currentNode = found;
                 }
             }
@@ -184,6 +187,29 @@ public partial class AdminWorkbenchWindow : Window
         return NavigateToNode(node);
     }
 
+    private void OnNavTreeItemPreviewMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is TreeViewItem item && item.DataContext is AdminMenuNode node && node.IsGroup)
+        {
+            // 仅拦截点击在当前分组行本身（而非点击子 TreeViewItem 冒泡上来的事件）
+            if (ReferenceEquals(FindVisualParentTreeViewItem(e.OriginalSource as DependencyObject), item))
+            {
+                node.IsExpanded = !node.IsExpanded;
+                e.Handled = true;
+            }
+        }
+    }
+
+    private static TreeViewItem? FindVisualParentTreeViewItem(DependencyObject? source)
+    {
+        while (source is not null)
+        {
+            if (source is TreeViewItem tvi) return tvi;
+            source = System.Windows.Media.VisualTreeHelper.GetParent(source);
+        }
+        return null;
+    }
+
     private void OnNavSelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
         if (_suppressNavChange || e.NewValue is not AdminMenuNode node)
@@ -197,6 +223,11 @@ public partial class AdminWorkbenchWindow : Window
             return;
         }
 
+        ActivateLeafNode(node);
+    }
+
+    private void ActivateLeafNode(AdminMenuNode node)
+    {
         if (string.Equals(node.Key, AdminMenuTreeBuilder.KeyPosReturn, StringComparison.Ordinal))
         {
             Close();
@@ -245,6 +276,7 @@ public partial class AdminWorkbenchWindow : Window
         _suppressNavChange = true;
         AdminMenuTreeBuilder.ClearSelection(_menuTree);
         target.IsSelected = true;
+        AdminMenuTreeBuilder.MarkActiveRail(_menuTree, target);
         _suppressNavChange = false;
         return true;
     }
@@ -259,6 +291,7 @@ public partial class AdminWorkbenchWindow : Window
         _suppressNavChange = true;
         AdminMenuTreeBuilder.ClearSelection(_menuTree);
         _currentNode.IsSelected = true;
+        AdminMenuTreeBuilder.MarkActiveRail(_menuTree, _currentNode);
         _suppressNavChange = false;
     }
 
@@ -431,9 +464,59 @@ public partial class AdminWorkbenchWindow : Window
     private void OnToggleSidebarClick(object sender, RoutedEventArgs e)
     {
         _isSidebarCollapsed = !_isSidebarCollapsed;
-        SidebarColumn.Width = new GridLength(_isSidebarCollapsed ? 54 : 220);
-        BrandTextPanel.Visibility = _isSidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
-        SidebarFooter.Visibility = _isSidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        RailFlyoutPopup.IsOpen = false;
+        SidebarColumn.Width = new GridLength(_isSidebarCollapsed ? 64 : 188);
+        BrandExpandedPanel.Visibility = _isSidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        BrandCollapsedPanel.Visibility = _isSidebarCollapsed ? Visibility.Visible : Visibility.Collapsed;
+        NavTree.Visibility = _isSidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        CollapsedNavRail.Visibility = _isSidebarCollapsed ? Visibility.Visible : Visibility.Collapsed;
+        SidebarReturnText.Visibility = _isSidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        SidebarReturnPosButton.HorizontalAlignment = _isSidebarCollapsed ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+        SidebarReturnPosButton.Width = _isSidebarCollapsed ? 42 : double.NaN;
+        SidebarReturnPosButton.Padding = _isSidebarCollapsed ? new Thickness(0) : new Thickness(8, 0, 8, 0);
+    }
+
+    private void OnRailItemClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: AdminMenuNode node } btn)
+        {
+            return;
+        }
+
+        if (!node.IsGroup)
+        {
+            RailFlyoutPopup.IsOpen = false;
+            ActivateLeafNode(node);
+            return;
+        }
+
+        if (RailFlyoutPopup.IsOpen && ReferenceEquals(RailFlyoutPopup.PlacementTarget, btn))
+        {
+            RailFlyoutPopup.IsOpen = false;
+            return;
+        }
+
+        RailFlyoutTitle.Text = node.Title;
+        RailFlyoutItems.ItemsSource = node.Children;
+        RailFlyoutPopup.PlacementTarget = btn;
+        RailFlyoutPopup.IsOpen = true;
+    }
+
+    private void OnRailFlyoutChildClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: AdminMenuNode child })
+        {
+            return;
+        }
+
+        RailFlyoutPopup.IsOpen = false;
+        if (child.IsGroup && child.Children.Count > 0)
+        {
+            ActivateLeafNode(child.Children[0]);
+            return;
+        }
+
+        ActivateLeafNode(child);
     }
 
     private void OnAdminAccountButtonClick(object sender, RoutedEventArgs e)

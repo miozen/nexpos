@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using NexPOS.Application.System;
 using NexPOS.Desktop.Controls;
 using NexPOS.Domain.Shared;
@@ -21,6 +22,10 @@ public partial class DictManagementPage : UserControl, IAdminPage
         InitializeComponent();
         _dictService = dictService;
         _session = session;
+        DictSearchBox.SearchSubmitted += () => _ = LoadDictsAsync();
+        DictSearchBox.Cleared += () => _ = LoadDictsAsync();
+        DetailSearchBox.SearchSubmitted += () => _ = LoadDetailsAsync();
+        DetailSearchBox.Cleared += () => _ = LoadDetailsAsync();
         Loaded += async (_, _) => await LoadDictsAsync();
     }
 
@@ -53,6 +58,7 @@ public partial class DictManagementPage : UserControl, IAdminPage
             {
                 _selectedDict = null;
                 DetailTitleText.Text = "字典详情";
+                DetailCodeBadge.Visibility = Visibility.Collapsed;
                 DictItemsGrid.ItemsSource = null;
             }
         }
@@ -70,7 +76,9 @@ public partial class DictManagementPage : UserControl, IAdminPage
             return;
         }
 
-        DetailTitleText.Text = $"{_selectedDict.DictDesc ?? _selectedDict.DictName}（{_selectedDict.DictName}）";
+        DetailTitleText.Text = _selectedDict.DisplayTitle;
+        DetailCodeText.Text = _selectedDict.DictName;
+        DetailCodeBadge.Visibility = Visibility.Visible;
         var kw = DetailSearchBox.Text.Trim();
         try
         {
@@ -238,17 +246,26 @@ public partial class DictManagementPage : UserControl, IAdminPage
         }
     }
 
-    private void OnDictSearchClick(object sender, RoutedEventArgs e) => _ = LoadDictsAsync();
-    private void OnDictSearchKeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) _ = LoadDictsAsync(); }
-    private void OnDetailSearchClick(object sender, RoutedEventArgs e) => _ = LoadDetailsAsync();
-    private void OnDetailSearchKeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) _ = LoadDetailsAsync(); }
     private void OnRefreshClick(object sender, RoutedEventArgs e) => _ = LoadDictsAsync(_selectedDict?.DictName);
+
+    private static Brush FreezeBrush(string hex)
+    {
+        var b = (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
+        b.Freeze();
+        return b;
+    }
+
+    private static readonly Brush ActiveBg = FreezeBrush("#ECFDF5");
+    private static readonly Brush ActiveFg = FreezeBrush("#059669");
+    private static readonly Brush HiddenBg = FreezeBrush("#F1F5F9");
+    private static readonly Brush HiddenFg = FreezeBrush("#64748B");
 
     private sealed class DictRow(SysDictView v)
     {
         public SysDictView View => v;
         public string DictName => v.DictName;
-        public string DictDesc => string.IsNullOrWhiteSpace(v.DictDesc) ? "（无描述）" : v.DictDesc;
+        public string DisplayTitle => string.IsNullOrWhiteSpace(v.DictDesc) ? v.DictName : v.DictDesc.Trim();
+        public string CodeText => $"编码：{v.DictName}";
         public string CountText => $"{v.DetailCount} 项";
     }
 
@@ -256,9 +273,11 @@ public partial class DictManagementPage : UserControl, IAdminPage
     {
         public SysDictDetailView View => v;
         public string Value => v.Value;
-        public string CnDesc => v.CnDesc;
+        public string CnDesc => string.IsNullOrWhiteSpace(v.CnDesc) ? v.Value : v.CnDesc;
         public int Sort => v.Sort;
         public string StatusText => v.Hidden ? "已隐藏" : "正常";
+        public Brush StatusBg => v.Hidden ? HiddenBg : ActiveBg;
+        public Brush StatusFg => v.Hidden ? HiddenFg : ActiveFg;
         public string ToggleText => v.Hidden ? "显示" : "隐藏";
     }
 }

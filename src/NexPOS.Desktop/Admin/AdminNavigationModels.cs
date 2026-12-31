@@ -124,6 +124,7 @@ public sealed class AdminMenuNode : INotifyPropertyChanged
 {
     private bool _isExpanded;
     private bool _isSelected;
+    private bool _isActiveInRail;
 
     public required string Key { get; init; }
     public required string Title { get; init; }
@@ -157,6 +158,20 @@ public sealed class AdminMenuNode : INotifyPropertyChanged
             if (_isSelected != value)
             {
                 _isSelected = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>折叠态纯图标导航栏中，当前节点或其子节点处于激活页时高亮。</summary>
+    public bool IsActiveInRail
+    {
+        get => _isActiveInRail;
+        set
+        {
+            if (_isActiveInRail != value)
+            {
+                _isActiveInRail = value;
                 OnPropertyChanged();
             }
         }
@@ -269,8 +284,30 @@ public static class AdminMenuTreeBuilder
         foreach (var node in nodes)
         {
             node.IsSelected = false;
+            node.IsActiveInRail = false;
             ClearSelection(node.Children);
         }
+    }
+
+    public static void MarkActiveRail(IEnumerable<AdminMenuNode> rootNodes, AdminMenuNode target)
+    {
+        foreach (var root in rootNodes)
+        {
+            root.IsActiveInRail = ReferenceEquals(root, target) || ContainsNode(root.Children, target);
+        }
+    }
+
+    private static bool ContainsNode(IEnumerable<AdminMenuNode> nodes, AdminMenuNode target)
+    {
+        foreach (var node in nodes)
+        {
+            if (ReferenceEquals(node, target) || ContainsNode(node.Children, target))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static AdminMenuNode? FilterNode(

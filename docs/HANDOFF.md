@@ -2,28 +2,51 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2026-12-31（完成 **S1–S5 业务一致性审查**、**三轮真机 UAT 体验打磨**及**全栈稳定性与防崩溃专项审计与 Batch-A ~ Batch-D 全部整改**并获用户复验通过；Release 0 警告 0 错误，全量测试 **221/221** 常规含 6 组稳定性回归 + **1/1** `Category=RealBackup` 宿主机实测通过，已提交并推送 `origin/dev`）
-**当前阶段**：`STABILITY_HARDENED_READY_FOR_RELEASE` — S1–S5 一致性、真机 UAT 及稳定性防崩溃专项整改全部验收通过并已推送 `origin/dev`；下一轮待确认后台导航栏样式与折叠交互优化方案
+**快照时间**：2026-12-31（完成 **S1–S5 业务一致性审查与整改**、**三轮真机 UAT 体验打磨**、**全栈稳定性与防崩溃专项整改（Batch-A ~ Batch-D）**及**后台导航栏重构 + 系统字典中文优先星云 UI 统一**，全部获用户真机验收通过并推送 `origin/dev`）
+**当前阶段**：`READY_FOR_FIELD_PERIPHERAL_AND_RELEASE` — 软件功能、业务一致性、稳定性防崩溃及桌面 UI 体验均已收口验收；下一阶段聚焦**实机外设联调（扫码枪/热敏小票打印机/钱箱/客显副屏）**、**NexPos云同步真网冒烟**、**真实生产停业终备演练**及 **`dev → main` 合并发布**
 **当前分支与提交**：
-- 分支：`dev`（以 `git log -1 --format=%H` 为准，已推送 `origin/dev`）。
+- 分支：`dev`（以 `git log -1 --format=%H` 为准，已推送 `origin/dev`，`main` 仍保持基线待最终验收后合并）。
 **权威旧版只读参考仓（D-038 强制锁定）**：
-- **唯一只读对照基线：`D:\20_Projects\nexpos\money-pos`（万象收银 V1.0.14 完整源码，严格只读）**。
-- **严禁再将 `D:\20_Projects\money-pos`（及历史路径 `D:\20_Projects\wanxiang-pos\money-pos`）作为任何 1:1 迁移对照参考**（已写入 `AGENTS.md` 与 `docs/DECISIONS.md` D-038）。
-**代码与测试基线**：Release 编译 0 警告 0 错误；全量测试 **221/221 通过**（Domain 72 / Integration 88 含 `StabilityAuditRegressionTests` 6 组 / Desktop 61，`Category!=RealBackup`）+ 宿主机 `Category=RealBackup` **1/1 通过**；全局决策至 **D-043**。本轮稳定性加固覆盖跨 STA `Style.Seal()`、四层全局异常拦截、打印/开钱箱异步化、防重入守卫、备份恢复/旧版迁移严清侧车与原子切换、云同步 `TOMBSTONE` 死循环与 N+1 优化、升级计划落库与绿叶双扣券修复、经营利润改名崩溃修复、合并会员退单与双屏混合 DPI 校准。
+- **唯一只读对照基线**：万象收银 V1.0.14 完整源码（本机路径 `D:\20_Projects\nexpos\money-pos`，接力电脑如未同步可仅在需要 1:1 核查旧版时只读拷入同级目录，**严格只读**）。
+- **严禁再将旧路径 `D:\20_Projects\money-pos` 或 `D:\20_Projects\wanxiang-pos\money-pos` 作为 1:1 迁移对照参考**（D-038）。
+**代码与测试基线**：
+- Release 编译：**0 警告 0 错误**（`dotnet build NexPOS.sln -c Release`）；
+- 全量常规测试：**221 / 221 通过**（`Domain.Tests` 72、`IntegrationTests` 88 含 `S4RemediationRegressionTests` 与 `StabilityAuditRegressionTests`、`Desktop.Tests` 61，`--filter "Category!=RealBackup"`）；
+- 宿主机真实备份迁移测试：**1 / 1 通过**（`--filter "Category=RealBackup"`，依赖本机或外部旧版 8.58MB V1.0.14 备份样本）；
+- 全局决策已更新至 **D-043**（[DECISIONS.md](DECISIONS.md)）；业务一致性审查台账已闭环归档至 [CONSISTENCY_DEFECT_LEDGER.md](CONSISTENCY_DEFECT_LEDGER.md)（3/3 P0 与 20/20 P1 100% 清零）。
 
-### V1.0.14 1:1 缺口清单状态（全部 6 项已完成编码、测试与人工验收）
+### 接力电脑环境清单（跨机无缝接力必看）
 
-- **第一阶段 P0（已完成并验收）**：
-  1. **混合收银台「会员升级计划（`TARGET`）」全链路**：`CheckoutDialog` 按购物车品牌动态加载进行中计划并逐条展示 `[☑ 计入] 目标名 本单计入¥X`（同品牌互斥、免收会员券实时重算、整单优惠/满减券不扣减进度）；`PosCashierService.CheckoutAsync` 同事务校验并累计进度、写 `SALE_CONTRIBUTION` 流水、达标按「等级只升不降」守卫自动晋升；`OrderRefundService` 整单/部分退款写入 `REFUND_REVIEW_REQUIRED` 复核审计（不自动降级、不扣进度）。
-  2. **三类权益通用「办理流水 + 关联单据直查」**：新增 `BenefitOperationHistoryControl`（10/20 条切换）、`BenefitPickupReceiptWindow`、`BenefitReceiptDetailWindow` 并复用 `OrderDetailWindow`，支持点击单号直查 `ORDER` / `QUANTITY_PICKUP` / `AMOUNT_PICKUP` / `AMOUNT_RECEIPT` / `TARGET_RECEIPT`（含支付方式与 `paySubTag` 字典中文）；统一 `QP/AP/AR/MTR` 单据号为 `前缀+yyyyMMddHHmmss+4位序号`。
-  3. **前后台统一三卡片权益工作区与前台收银员权限修复**：重构 `MemberBenefitPage` 对齐 `MemberBenefitWorkspace.vue`（顶部独立智能选会员不干扰 POS 销售会员 → 商品寄存 / 品牌权益包 / 会员升级计划三卡片首页 → 各专板内嵌办理流水）；`MemberBenefitPage` 与 `MemberBenefitActionWindow` 支持 `useCashierSession`，修复前台收银员会话权限被禁用问题。
-- **第二阶段 P1（已完成并验收）**：
-  4. **商品寄存（`QUANTITY`）1:1 补齐**：独立多商品清单 + 统一计价试算 + 复用混合收银工作站 `CheckoutDialog` 完成组合支付（`PosCashierService.CheckoutDeferredQuantityAsync` 确认收入、生成 `QDP` 正式订单但不扣减实体库存，流水点击单号直查订单）；一单多品提货预览（`QuantityPickupPreviewWindow`）与原子批量出库（`BatchPickupQuantityRightsAsync`）。
-  5. **品牌权益包（`AMOUNT`）1:1 补齐**：选包（`AmountPackagePickerDialog`）后复用混合收银工作站 `CheckoutDialog` 完成组合支付购包与权益凭证持久化；「使用权益余额」统一单一蓝底「预览提货」按钮弹出 `AmountPickupPreviewWindow` 预览（商品金额/权益抵扣/补差/余额后），无补差直接提货、有补差进入混合收银工作站补差。
-  6. **会员升级计划（`TARGET`）规则补齐**：建立计划支持「初始进度（`initialProgress`）」；取消计划弹窗（`TargetPlanCancelDialog`）必填取消原因，后端守卫「仅无后续销售/补差/豁免流水的进行中计划可取消」。
+1. **操作系统**：Windows 10 / Windows 11（64 位 `win-x64`，因包含 WPF `net10.0-windows`、Win32 RAW ESC/POS 打印与多屏客显 API，必须在 Windows 上构建与运行）。
+2. **必需工具链**：
+   - **.NET 10 SDK**：`global.json` 要求 `>= 10.0.404`（`rollForward: latestPatch`，当前验证版本 `10.0.405`；安装后执行 `dotnet --version` 核验）；
+   - **Git for Windows**：2.40+（当前 `2.56.1`）；
+   - **SSH 密钥与 GitHub 443 端口**：仓库远程地址为 `ssh://git@ssh.github.com/miozen/nexpos.git`（SSH over 443，禁止改为 HTTPS；确保 `~/.ssh/config` 已配置 `Host ssh.github.com` 指向 `Port 443` 且私钥已就绪，可通过 `ssh -T -p 443 git@ssh.github.com` 验通）。
+3. **目录隔离规范（强制）**：
+   - 源码仓：`git clone ssh://git@ssh.github.com/miozen/nexpos.git` 后切至 `dev` 分支（`git checkout dev`）；
+   - 数据/测试/发布目录**严禁放在源码仓库内**（推荐沿用外部目录如 `D:\30_Data\WanxiangPOS-Dev\test\`）；
+   - 可选只读参考仓：如需对照旧版源码或运行 `Category=RealBackup` 真实备份测试，请以只读方式备齐 V1.0.14 源码/备份包，切勿修改。
+4. **首启验证与 D-043 预置测试库标准流程**：
+   - 还原与全量回归：
+     - `dotnet restore NexPOS.sln`
+     - `dotnet build NexPOS.sln -c Release`
+     - `dotnet test NexPOS.sln -c Release --no-build --filter "Category!=RealBackup"`（预期 **221/221 通过**）
+   - 发布并同步预置临时 UAT 数据库（D-043 规范，默认管理员 `admin` / `123`）：
+     - `dotnet publish src\NexPOS.Desktop\NexPOS.Desktop.csproj -c Release -r win-x64 -o "<外部目录>\nexpos-publish"`
+     - 同步执行 `NexPOS.exe --data-dir "<外部目录>\uat-verify-temp" --seed-uat --smoke-exit "<外部目录>\uat-verify-temp\seed-smoke.json"`（等待退出码 `0` 且 `wanxiang.db` 生成完成）
+     - 启动验收：`& "<外部目录>\nexpos-publish\NexPOS.exe" --data-dir "<外部目录>\uat-verify-temp"`
 
-**下一步**：
-- 启动 **R3.10（云端只读同步）**，或按需安排后续 R4 / R5 任务。
+### 本阶段已完成里程碑摘要（2026-12-29 ~ 2026-12-31）
+
+- **R0 ~ R3.10 + R4.1 全功能垂直迁移**：全部收银、商品/套餐/价格矩阵、库存/盘点/周转、会员档案/储值/三类品牌权益（QUANTITY/AMOUNT/TARGET）、营销满减券、财务看板/交接班/经营收支、系统权限/字典/热备恢复、NexPos云同步及旧版 V1.0.14 备份兼容迁移工具（零误差对账）。
+- **S1–S5 业务一致性全周期审查与整改**：12 领域垂直 + 4 链路交叉审查，37 项缺陷归并，P0/P1 100% 整改并经 S5/S5-R2 独立复核通过。
+- **三轮真机 UAT 打磨 + 后台导航栏/字典 UI 收口**：跨 STA 画刷冻结修复、助记码/防抖搜索统一、前后台统一部分/整单退款弹窗与中文审计日志、交接班起止时段与上次交班记忆、扫码快速建档、密码显隐眼睛按钮、会员画像「消费记录」页签、权益工作区 `RepeatButton` 长按步进与键盘直输、后台默认菜单顺序（仪表盘→商品→库存→会员→营销→财务→决策→系统）、188px 扁平展开/64px 居中图标栏+浮层子菜单+完整 NexPOS 标识+底部返回收银台图标、字典管理中文优先与星云 UI 统一。
+- **稳定性与防崩溃专项整改（Batch-A ~ Batch-D）**：`App.Resources` 样式封口、四层全局异常拦截、打印/开钱箱离线程化、关键按钮防重入、热恢复/旧版迁移严清侧车与原子回滚、云同步 `TOMBSTONE` 死循环与 N+1 修复、升级计划落库与绿叶双扣券修复、经营利润改名防崩、双屏混合 DPI 校准。
+
+**下一步候选任务**：
+1. **实机门店外设联调**：热敏小票打印机（含离线/缺纸容错）、钱箱弹开指令、USB 扫码枪（50ms 防抖）、双屏混合 DPI 客显副屏真机验收；
+2. **NexPos云同步真网冒烟**：配置真实 Cloudflare Worker / D1 端点执行连接测试、增量同步与全量修复演练；
+3. **正式停业切换演练与发布**：使用最新生产旧版备份执行迁移导入与零误差对账演练，确认无误后将 `dev` 合并至 `main` 并打包正式安装/绿色发布版。
 
 ---
 
