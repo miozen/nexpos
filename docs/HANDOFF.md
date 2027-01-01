@@ -2,8 +2,8 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2027-01-01（完成全仓库查漏补缺 Batch 1 & 2、核心资金生命线专项审查 L-01 ~ L-14 + D-047 精确小数盘点，以及 **Application 层大文件门面+功能模块化拆分（批次 1）**：`MemberAssetBenefitService` / `FinanceAnalyticsService` / `GoodsManagementService` 均重构为轻量 Facade + 高内聚功能子服务并消除 `Pos ↔ Members` 双向命名空间引用，零新迁移、零测试改动、236/236 全绿）
-**当前阶段**：`READY_FOR_FIELD_PERIPHERAL_AND_RELEASE` — 软件功能、业务一致性、核心资金生命线审计与 Application 层模块化拆分（批次 1）均已收口；下一步可选：**继续大文件拆分批次 2/3（Infrastructure 持久化层 + Desktop 两大页面）**，或进入**实机外设联调**、**真网云同步/云备份冒烟**与 **`dev → main` 合并发布**
+**快照时间**：2027-01-01（完成全仓库查漏补缺 Batch 1 & 2、核心资金生命线专项审查 L-01 ~ L-14 + D-047 精确小数盘点、**大文件模块化拆分批次 1（Application 三大服务门面化）**与**批次 2（Infrastructure 持久化层：`WanxiangDbContext` 拆为 7 个领域配置类、`EfPersistenceSession` 拆为 7 个按域 `partial` 分部文件）**，EF 模型与迁移零漂移、236/236 全绿）
+**当前阶段**：`READY_FOR_FIELD_PERIPHERAL_AND_RELEASE` — 后端 Application 与 Infrastructure 核心超大文件均已完成模块化拆分；下一步可选：**继续批次 3（Desktop 两大超大页面 `PosCheckoutWindow` / `MemberBenefitPage` 拆分）**，或进入**实机外设联调**、**真网云同步/云备份冒烟**与 **`dev → main` 合并发布**
 **当前分支与提交**：
 - 分支：`dev`（以 `git log -1 --format=%H` 为准，已推送 `origin/dev`，`main` 仍保持基线待最终验收后合并）。
 **权威旧版只读参考仓（D-038 强制锁定）**：
