@@ -628,7 +628,8 @@ public partial class App : System.Windows.Application
                     displayState: sp.GetRequiredService<PosDisplayState>(),
                     cashierService: sp.GetRequiredService<NexPOS.Application.Pos.PosCashierService>(),
                     cloudSyncService: sp.GetRequiredService<NexPOS.Application.CloudSync.MemberCloudSyncService>(),
-                    operatingLedgerService: sp.GetRequiredService<NexPOS.Application.Finance.OperatingLedgerService>());
+                    operatingLedgerService: sp.GetRequiredService<NexPOS.Application.Finance.OperatingLedgerService>(),
+                    cloudBackupService: sp.GetRequiredService<CloudBackupService>());
 
                 win.Closed += (_, _) => adminDispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
                 _adminWindow = win;
@@ -785,7 +786,8 @@ public partial class App : System.Windows.Application
             permissionService: _serviceProvider.GetRequiredService<SystemPermissionService>(),
             displayState: _serviceProvider.GetRequiredService<PosDisplayState>(),
             cashierService: _serviceProvider.GetRequiredService<NexPOS.Application.Pos.PosCashierService>(),
-            cloudSyncService: _serviceProvider.GetRequiredService<NexPOS.Application.CloudSync.MemberCloudSyncService>());
+            cloudSyncService: _serviceProvider.GetRequiredService<NexPOS.Application.CloudSync.MemberCloudSyncService>(),
+            cloudBackupService: _serviceProvider.GetRequiredService<CloudBackupService>());
         _adminWindow.Show();
         await WaitForUiIdleAsync(450);
         CaptureWindowPng(_adminWindow, Path.Combine(outputDir, "03-admin-member-profile.png"));

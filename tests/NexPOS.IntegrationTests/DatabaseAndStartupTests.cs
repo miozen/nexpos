@@ -35,7 +35,7 @@ public sealed class DatabaseAndStartupTests : IDisposable
             Assert.False(result.WasInterruptedRestoreRecovered);
             Assert.Equal("wal", result.DatabaseInit.JournalMode, ignoreCase: true);
             Assert.Equal(2, result.DatabaseInit.SynchronousMode);
-            Assert.Equal("20261230100000_FinanceOperatingLedger", result.DatabaseInit.CurrentMigration);
+            Assert.Equal("20270101190000_CloudBackupConfig", result.DatabaseInit.CurrentMigration);
             Assert.Equal("store-01", result.StoreProfile.StoreCode);
             storeId = result.StoreProfile.Id;
 

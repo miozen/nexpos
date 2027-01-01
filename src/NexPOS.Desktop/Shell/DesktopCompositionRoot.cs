@@ -120,6 +120,7 @@ public static class DesktopCompositionRoot
         {
             var state = sp.GetRequiredService<PosDisplayState>();
             var cloudSync = sp.GetRequiredService<MemberCloudSyncService>();
+            var cloudBackup = sp.GetRequiredService<Application.System.CloudBackupService>();
             var inventory = sp.GetRequiredService<Application.Inventory.InventoryManagementService>();
             var logger = sp.GetRequiredService<ILogger<BackgroundSchedulerService>>();
             var lastTurnoverRefreshUtc = DateTime.MinValue;
@@ -140,6 +141,20 @@ public static class DesktopCompositionRoot
                     catch (Exception ex)
                     {
                         logger.LogWarning(ex, "NexPos云同步后台周期调度执行失败，将在下个周期自动重试。");
+                    }
+
+                    // D-046: 每日定时自动加密全库云备份（断网或失败不影响收银台）
+                    try
+                    {
+                        await cloudBackup.TryRunScheduledBackupAsync(ct).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        // 正常退出
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogWarning(ex, "自动云端全库备份执行失败，将在后续周期重试。");
                     }
 
                     // DEF-008 / DEF-031: 每 5 分钟定时刷新今日周转预警快照（对齐旧版 GmsTurnoverSnapshotRefreshTask）

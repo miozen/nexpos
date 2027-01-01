@@ -47,6 +47,7 @@ public partial class AdminWorkbenchWindow : Window
     private readonly StoreConfigService _storeConfigService;
     private readonly CustomerDisplayConfigService _displayConfigService;
     private readonly BackupOperationService _backupService;
+    private readonly CloudBackupService? _cloudBackupService;
     private readonly Action _onExited;
     private readonly AdminWorkspaceStateStore _stateStore = new();
     private ObservableCollection<AdminMenuNode> _menuTree;
@@ -79,7 +80,8 @@ public partial class AdminWorkbenchWindow : Window
         PosDisplayState? displayState = null,
         PosCashierService? cashierService = null,
         MemberCloudSyncService? cloudSyncService = null,
-        OperatingLedgerService? operatingLedgerService = null)
+        OperatingLedgerService? operatingLedgerService = null,
+        CloudBackupService? cloudBackupService = null)
     {
         InitializeComponent();
         AdminVersionText.Text = Shell.AppVersionInfo.DisplayBadge;
@@ -97,6 +99,7 @@ public partial class AdminWorkbenchWindow : Window
         _displayState = displayState;
         _cashierService = cashierService;
         _cloudSyncService = cloudSyncService;
+        _cloudBackupService = cloudBackupService;
         _goodsService = goodsService;
         _inventoryService = inventoryService;
         _orderQueryService = orderQueryService;
@@ -425,7 +428,7 @@ public partial class AdminWorkbenchWindow : Window
                 new StrategyAndStorePage(_storeConfigService, _session),
 
             AdminMenuTreeBuilder.KeySysBackup =>
-                new BackupRestorePage(_backupService, _session),
+                new BackupRestorePage(_backupService, _session, _cloudBackupService),
 
             AdminMenuTreeBuilder.KeySysCloudSync when _cloudSyncService is not null =>
                 new CloudSyncPage(_cloudSyncService, _session),

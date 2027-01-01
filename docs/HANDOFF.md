@@ -2,7 +2,7 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2027-01-01（完成接力电脑 `.NET 10.0.405` 核验，落地 **D-044 / D-045 / D-046**：双轨 GitHub Actions 安装包构建/自动发布、统一根目录 `D:\NexPOS\{app, data, backup, logs}` 与防呆升级安装器、主库与日志统一为 `nexpos.db` / `nexpos-yyyyMMdd.log`；云端全库加密归档已定案 Cloudflare R2 方案 A 待下一轮实施）
+**快照时间**：2027-01-01（完成接力电脑 `.NET 10.0.405` 核验，落地 **D-044 / D-045 / D-046**：双轨 GitHub Actions 安装包构建/自动发布、全中文星云品牌安装器与统一根目录 `D:\NexPOS\{app, data, backup, logs}`、主库与日志统一为 `nexpos.db` / `nexpos-yyyyMMdd.log`、前后台动态版本号徽章、4 配置页快照防误报，以及 **Cloudflare R2 / S3 加密全库云备份（方案 A）**全栈落地）
 **当前阶段**：`READY_FOR_FIELD_PERIPHERAL_AND_RELEASE` — 软件功能、业务一致性、稳定性防崩溃及桌面 UI 体验均已收口验收；下一阶段聚焦**实机外设联调（扫码枪/热敏小票打印机/钱箱/客显副屏）**、**NexPos云同步真网冒烟**、**真实生产停业终备演练**及 **`dev → main` 合并发布**
 **当前分支与提交**：
 - 分支：`dev`（以 `git log -1 --format=%H` 为准，已推送 `origin/dev`，`main` 仍保持基线待最终验收后合并）。

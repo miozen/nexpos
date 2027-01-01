@@ -277,6 +277,10 @@ public interface IPersistenceSession : IAsyncDisposable
     Task<OperatingEntry?> FindOperatingEntryByIdAsync(long id, CancellationToken ct = default);
     Task AddOperatingEntryAsync(OperatingEntry entry, CancellationToken ct = default);
     Task RemoveOperatingEntryAsync(OperatingEntry entry, CancellationToken ct = default);
+
+    // D-046 Cloudflare R2 / S3 加密全库云备份
+    Task<CloudBackupConfig?> FindCloudBackupConfigAsync(CancellationToken ct = default);
+    Task AddCloudBackupConfigAsync(CloudBackupConfig config, CancellationToken ct = default);
 }
 
 /// <summary>

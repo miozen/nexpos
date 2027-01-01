@@ -52,6 +52,7 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.AddSingleton<IPersistenceSessionFactory, EfPersistenceSessionFactory>();
         services.AddSingleton<IBackupService, BackupService>();
+        services.AddSingleton<ICloudBackupStorageClient, S3CloudBackupStorageClient>();
         services.AddSingleton<ILegacyMigrationService, LegacyMoneyPosMigrationService>();
         services.AddSingleton<IDatabaseInitializer, DatabaseInitializer>();
         services.AddSingleton<CurrentUserSession>();
@@ -62,6 +63,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<StoreConfigService>();
         services.AddSingleton<CustomerDisplayConfigService>();
         services.AddSingleton<BackupOperationService>();
+        services.AddSingleton<CloudBackupService>();
         services.AddSingleton<SystemDictService>();
         services.AddSingleton<SystemPermissionService>();
         services.AddSingleton<GoodsManagementService>();

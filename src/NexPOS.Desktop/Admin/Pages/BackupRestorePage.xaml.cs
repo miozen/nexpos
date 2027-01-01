@@ -12,24 +12,34 @@ namespace NexPOS.Desktop.Admin.Pages;
 public partial class BackupRestorePage : UserControl, IAdminPage
 {
     private readonly BackupOperationService _backupService;
+    private readonly CloudBackupService? _cloudBackupService;
     private readonly CurrentUserSession _session;
     private bool _busy;
+    private bool _loadingCloud;
+    private string? _savedCloudSnapshot;
 
-    public BackupRestorePage(BackupOperationService backupService, CurrentUserSession session)
+    public BackupRestorePage(
+        BackupOperationService backupService,
+        CurrentUserSession session,
+        CloudBackupService? cloudBackupService = null)
     {
         InitializeComponent();
         _backupService = backupService;
         _session = session;
-        Loaded += (_, _) =>
+        _cloudBackupService = cloudBackupService;
+        Loaded += async (_, _) =>
         {
             AppendLog("INFO", "灾备与数据迁移引擎就绪，等待执行任务...");
             RefreshList();
+            await LoadCloudConfigAsync();
         };
     }
 
     public string PageKey => AdminMenuTreeBuilder.KeySysBackup;
-    public bool HasUnsavedChanges => _busy;
-    public string UnsavedChangesMessage => "当前数据备份或导入任务正在执行中，强行离开将中断结果展示。确认仍要离开吗？";
+    public bool HasUnsavedChanges => _busy || HasUnsavedCloudConfig();
+    public string UnsavedChangesMessage => _busy
+        ? "当前数据备份或导入任务正在执行中，强行离开将中断结果展示。确认仍要离开吗？"
+        : "云端备份设置尚未保存，确定放弃修改并离开吗？";
     public void SaveState(AdminWorkspaceStateStore store) { }
     public void DisposePage() { }
 
@@ -412,6 +422,397 @@ public partial class BackupRestorePage : UserControl, IAdminPage
         BtnLegacyMigrate.IsEnabled = !busy;
         BtnChangeDir.IsEnabled = !busy;
         BtnResetDir.IsEnabled = !busy;
+        BtnCloudSave.IsEnabled = !busy && _cloudBackupService is not null;
+        BtnCloudTest.IsEnabled = !busy && _cloudBackupService is not null;
+        BtnCloudBackupNow.IsEnabled = !busy && _cloudBackupService is not null;
+        BtnCloudRefresh.IsEnabled = !busy && _cloudBackupService is not null;
+    }
+
+    private bool HasUnsavedCloudConfig()
+        => !_loadingCloud
+           && _savedCloudSnapshot is not null
+           && !string.Equals(CaptureCloudConfigSnapshot(), _savedCloudSnapshot, StringComparison.Ordinal);
+
+    private string CaptureCloudConfigSnapshot()
+        => string.Join("\u001F",
+            CloudBackupEnabledCheck.IsChecked == true ? "1" : "0",
+            CloudEndpointBox.Text,
+            CloudBucketBox.Text,
+            CloudPrefixBox.Text,
+            CloudAccessKeyBox.Text,
+            CloudSecretBox.Password,
+            CloudPassphraseBox.Password,
+            CloudRetentionBox.Text);
+
+    private async Task LoadCloudConfigAsync()
+    {
+        if (_cloudBackupService is null)
+        {
+            CloudBackupStatusText.Text = "当前运行模式未注入云备份服务。";
+            SetBusy(false);
+            return;
+        }
+
+        _loadingCloud = true;
+        try
+        {
+            CloudBackupConfigView cfg;
+            using (_session.BeginAdminScope())
+            {
+                cfg = await _cloudBackupService.GetConfigAsync();
+            }
+
+            ApplyCloudConfig(cfg);
+        }
+        catch (Exception ex)
+        {
+            AppendLog("WARN", $"读取云端备份配置失败：{ex.Message}");
+        }
+        finally
+        {
+            _loadingCloud = false;
+            _savedCloudSnapshot = CaptureCloudConfigSnapshot();
+            SetBusy(false);
+        }
+    }
+
+    private void ApplyCloudConfig(CloudBackupConfigView cfg)
+    {
+        CloudBackupEnabledCheck.IsChecked = cfg.Enabled;
+        CloudEndpointBox.Text = cfg.Endpoint;
+        CloudBucketBox.Text = cfg.BucketName;
+        CloudPrefixBox.Text = cfg.KeyPrefix;
+        CloudAccessKeyBox.Text = cfg.AccessKeyId;
+        CloudSecretBox.Password = string.Empty;
+        CloudPassphraseBox.Password = string.Empty;
+        CloudRetentionBox.Text = cfg.RetentionCount.ToString();
+
+        CloudSecretLabel.Text = cfg.SecretAccessKeyConfigured
+            ? "Secret Access Key（已设置，留空不变）"
+            : "Secret Access Key";
+        CloudPassphraseLabel.Text = cfg.EncryptionPassphraseConfigured
+            ? "备份加密口令（已设置，留空不变）"
+            : "备份加密口令（请牢记）";
+
+        if (cfg.LastSuccessAtUtc.HasValue)
+        {
+            var localTime = cfg.LastSuccessAtUtc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
+            CloudBackupStatusText.Text = $"最近上传：{localTime}（{cfg.LastUploadedFileName}）";
+        }
+        else if (!string.IsNullOrWhiteSpace(cfg.LastError))
+        {
+            CloudBackupStatusText.Text = $"上次上传失败：{cfg.LastError}";
+        }
+        else
+        {
+            CloudBackupStatusText.Text = "将全量数据库与商品图片在本地 AES-256-GCM 加密后上传至云端对象存储。";
+        }
+    }
+
+    private async void OnCloudSaveClick(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _cloudBackupService is null) return;
+        if (!int.TryParse(CloudRetentionBox.Text.Trim(), out var retention))
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "保留份数请输入 7 到 365 之间的整数。");
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            CloudBackupConfigView updated;
+            using (_session.BeginAdminScope())
+            {
+                updated = await _cloudBackupService.SaveConfigAsync(new SaveCloudBackupConfigRequest(
+                    Enabled: CloudBackupEnabledCheck.IsChecked == true,
+                    Endpoint: CloudEndpointBox.Text,
+                    BucketName: CloudBucketBox.Text,
+                    KeyPrefix: CloudPrefixBox.Text,
+                    AccessKeyId: CloudAccessKeyBox.Text,
+                    SecretAccessKey: string.IsNullOrWhiteSpace(CloudSecretBox.Password) ? null : CloudSecretBox.Password,
+                    EncryptionPassphrase: string.IsNullOrWhiteSpace(CloudPassphraseBox.Password) ? null : CloudPassphraseBox.Password,
+                    RetentionCount: retention));
+            }
+
+            _loadingCloud = true;
+            ApplyCloudConfig(updated);
+            _loadingCloud = false;
+            _savedCloudSnapshot = CaptureCloudConfigSnapshot();
+
+            AppendLog("SUCCESS", "云端备份设置已保存。");
+            FeedbackBar.Show(FeedbackLevel.Success, "云端备份设置已保存生效。");
+        }
+        catch (Exception ex)
+        {
+            AppendLog("ERROR", $"保存云端备份设置失败：{ex.Message}");
+            FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async void OnCloudTestClick(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _cloudBackupService is null) return;
+        if (HasUnsavedCloudConfig())
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "请先保存当前修改后的云端设置，再执行连接测试。");
+            return;
+        }
+
+        SetBusy(true);
+        AppendLog("INFO", "正在测试云端对象存储连接...");
+        try
+        {
+            using (_session.BeginAdminScope())
+            {
+                await _cloudBackupService.TestConnectionAsync();
+            }
+
+            AppendLog("SUCCESS", "云端存储连接测试通过。");
+            FeedbackBar.Show(FeedbackLevel.Success, "云端存储连接正常。");
+        }
+        catch (Exception ex)
+        {
+            AppendLog("ERROR", $"云端连接测试失败：{ex.Message}");
+            FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async void OnCloudBackupNowClick(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _cloudBackupService is null) return;
+        SetBusy(true);
+        AppendLog("INFO", "开始创建本地热备、AES-256-GCM 加密并上传至云端...");
+        try
+        {
+            CloudBackupUploadResult result;
+            using (_session.BeginAdminScope())
+            {
+                result = await _cloudBackupService.CreateAndUploadBackupAsync();
+            }
+
+            var sizeMb = result.EncryptedSizeBytes / 1024.0 / 1024.0;
+            AppendLog("SUCCESS", $"云端备份上传成功：{result.RemoteFileName}（{sizeMb:0.##} MB，已清理超期旧包 {result.PrunedRemoteCount} 份）。");
+            FeedbackBar.Show(FeedbackLevel.Success, $"云端加密备份已完成：{result.RemoteFileName}");
+            RefreshList();
+            await LoadCloudConfigAsync();
+            await RefreshCloudListCoreAsync();
+        }
+        catch (Exception ex)
+        {
+            AppendLog("ERROR", $"云端备份上传失败：{ex.Message}");
+            FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async void OnUploadLocalRowClick(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _cloudBackupService is null) return;
+        if (sender is not Button { DataContext: BackupRow row }) return;
+
+        SetBusy(true);
+        AppendLog("INFO", $"正在加密并上传本地归档：{row.FileName} ...");
+        try
+        {
+            CloudBackupUploadResult result;
+            using (_session.BeginAdminScope())
+            {
+                result = await _cloudBackupService.UploadExistingLocalBackupAsync(row.FullPath);
+            }
+
+            AppendLog("SUCCESS", $"已上传至云端：{result.RemoteFileName}（清理超期旧包 {result.PrunedRemoteCount} 份）。");
+            FeedbackBar.Show(FeedbackLevel.Success, $"已加密上传至云端：{result.RemoteFileName}");
+            await LoadCloudConfigAsync();
+        }
+        catch (Exception ex)
+        {
+            AppendLog("ERROR", $"上传本地归档失败：{ex.Message}");
+            FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async void OnCloudRefreshClick(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _cloudBackupService is null) return;
+        SetBusy(true);
+        try
+        {
+            await RefreshCloudListCoreAsync();
+        }
+        catch (Exception ex)
+        {
+            AppendLog("ERROR", $"刷新云端列表失败：{ex.Message}");
+            FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async Task RefreshCloudListCoreAsync()
+    {
+        if (_cloudBackupService is null) return;
+        IReadOnlyList<CloudBackupRemoteObject> items;
+        using (_session.BeginAdminScope())
+        {
+            items = await _cloudBackupService.ListRemoteBackupsAsync();
+        }
+
+        CloudBackupsGrid.ItemsSource = items.Select(x => new CloudBackupRow(x)).ToList();
+        AppendLog("INFO", $"云端归档列表已刷新，共 {items.Count} 份加密备份。");
+    }
+
+    private async void OnCloudDownloadRowClick(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _cloudBackupService is null) return;
+        if (sender is not Button { DataContext: CloudBackupRow row }) return;
+
+        var suggestedName = row.FileName.EndsWith(".enc", StringComparison.OrdinalIgnoreCase)
+            ? row.FileName[..^4]
+            : row.FileName + ".zip";
+        var dlg = new SaveFileDialog
+        {
+            Title = "下载并解密云端备份到本地",
+            Filter = "NexPOS 备份归档 (*.zip)|*.zip",
+            FileName = suggestedName
+        };
+        if (dlg.ShowDialog() != true || string.IsNullOrWhiteSpace(dlg.FileName)) return;
+
+        SetBusy(true);
+        AppendLog("INFO", $"正在下载并解密云端备份：{row.FileName} ...");
+        try
+        {
+            string savedPath;
+            using (_session.BeginAdminScope())
+            {
+                savedPath = await _cloudBackupService.DownloadAndDecryptBackupAsync(row.ObjectKey, dlg.FileName);
+            }
+
+            AppendLog("SUCCESS", $"已解密校验并保存至：{savedPath}");
+            FeedbackBar.Show(FeedbackLevel.Success, "云端备份已解密并校验通过。");
+        }
+        catch (Exception ex)
+        {
+            AppendLog("ERROR", $"下载解密失败：{ex.Message}");
+            FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async void OnCloudRestoreRowClick(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _cloudBackupService is null) return;
+        if (sender is not Button { DataContext: CloudBackupRow row }) return;
+
+        if (!NebulaConfirmDialog.Confirm(
+                Window.GetWindow(this),
+                "确认从云端恢复全库",
+                $"确定下载、解密并用云端归档「{row.FileName}」覆写当前门店全部数据吗？\n\n恢复前将自动在本地生成恢复前保护快照，异常中断可自动回滚。",
+                confirmText: "确认恢复",
+                isDanger: true))
+        {
+            return;
+        }
+
+        SetBusy(true);
+        AppendLog("WARN", $"开始从云端下载解密并恢复：{row.FileName} ...");
+        try
+        {
+            BackupRestoreResult result;
+            using (_session.BeginAdminScope())
+            {
+                result = await _cloudBackupService.RestoreFromRemoteBackupAsync(row.ObjectKey);
+            }
+
+            if (result.Succeeded)
+            {
+                AppendLog("SUCCESS", $"云端全库恢复成功！恢复前本地保护快照：{result.PreRestoreBackupPath}");
+                FeedbackBar.Show(FeedbackLevel.Success, "云端全库恢复成功，建议重新登录以刷新全部缓存。", autoHide: false);
+                RefreshList();
+            }
+            else
+            {
+                AppendLog("ERROR", $"云端恢复失败：{result.FailureReason}");
+                FeedbackBar.Show(FeedbackLevel.Error, $"云端恢复失败：{result.FailureReason}");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppendLog("ERROR", $"云端恢复异常：{ex.Message}");
+            FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async void OnCloudDeleteRowClick(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _cloudBackupService is null) return;
+        if (sender is not Button { DataContext: CloudBackupRow row }) return;
+
+        if (!NebulaConfirmDialog.Confirm(
+                Window.GetWindow(this),
+                "删除云端备份",
+                $"确定永久删除云端归档「{row.FileName}」吗？该操作不可恢复。",
+                confirmText: "确认删除",
+                isDanger: true))
+        {
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            using (_session.BeginAdminScope())
+            {
+                await _cloudBackupService.DeleteRemoteBackupAsync(row.ObjectKey);
+            }
+
+            AppendLog("INFO", $"已删除云端备份：{row.FileName}");
+            FeedbackBar.Show(FeedbackLevel.Success, "已删除指定云端备份。");
+            await RefreshCloudListCoreAsync();
+        }
+        catch (Exception ex)
+        {
+            AppendLog("ERROR", $"删除云端备份失败：{ex.Message}");
+            FeedbackBar.Show(FeedbackLevel.Error, ex.Message);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private sealed class CloudBackupRow(CloudBackupRemoteObject item)
+    {
+        public string ObjectKey => item.ObjectKey;
+        public string FileName => item.FileName;
+        public string SizeText => item.SizeBytes >= 1024 * 1024
+            ? $"{item.SizeBytes / 1024.0 / 1024.0:0.##} MB"
+            : $"{Math.Max(1, item.SizeBytes / 1024.0):0.#} KB";
+        public string TimeText => item.LastModifiedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
     }
 
     private void AppendLog(string level, string msg)

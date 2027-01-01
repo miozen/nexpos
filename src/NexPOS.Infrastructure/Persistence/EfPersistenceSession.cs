@@ -1125,6 +1125,12 @@ internal sealed class EfPersistenceSession : IPersistenceSession
         return Task.CompletedTask;
     }
 
+    public Task<CloudBackupConfig?> FindCloudBackupConfigAsync(CancellationToken ct = default)
+        => _dbContext.CloudBackupConfigs.OrderBy(x => x.Id).FirstOrDefaultAsync(ct);
+
+    public async Task AddCloudBackupConfigAsync(CloudBackupConfig config, CancellationToken ct = default)
+        => await _dbContext.CloudBackupConfigs.AddAsync(config, ct);
+
     public async ValueTask DisposeAsync()
     {
         if (_transaction is not null)

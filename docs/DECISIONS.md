@@ -428,6 +428,6 @@
   2. **零配置父目录识别与防呆校验**：
      - `WanxiangStorageOptions.Resolve` 在无 `--data-dir` / `NEXPOS_DATA_DIR` / `Development` 环境变量覆盖时，若检测到程序位于 `<Root>\app\`，自动将存储根目录解析为 `<Root>`（实现整目录绿色搬家与重装后一键恢复），否则兜底 `%LocalAppData%\NexPOS`；
      - `installer/NexPOS.iss` 向导拦截 `Program Files` / `Windows` 等受保护目录，并防误选 `\app` 子目录套娃；卸载时不提供一键删数据按钮，卸载完成后弹窗明确告知 `data` / `backup` / `logs` 的保留路径。
-  3. **全库云端灾备路线定案（方案 A，下一阶段独立实施）**：保持现有 `NexPos云同步`（Cloudflare Worker + D1）专注会员实时查询不变；全库灾备（100% 覆盖商品、库存、订单、会员、权益、财务、图片与配置）定案采用 **Cloudflare R2 加密全库归档**（基于现有 `NexPOS_Backup_*.zip` 本地 AES-256-GCM 加密后异步上传至 R2，支持保留策略与后台一键拉取恢复），待本轮安装目录改造提交推送后作为下一独立切片实施。
+  3. **全库云端灾备落地（方案 A · 直连 R2/S3 + AES-256-GCM 端到端加密）**：保持现有 `NexPos云同步`（Cloudflare Worker + D1）专注会员实时查询不变；在「系统管理 → 备份与恢复」新增 Tab 3「云端备份」，采用纯 .NET 标准库 AWS SigV4 直连 Cloudflare R2（兼容 S3/OSS/COS/MinIO，无需改写 Worker），复用本地热备 ZIP 经本地 AES-256-GCM + PBKDF2-SHA256 强制口令加密后上传，默认保留云端最近 30 份（7~365 可配），支持每日自动调度上传、行内本地包上传、下载解密与带 `PreRestore` 快照的一键安全恢复；新增增量迁移 `20270101190000_CloudBackupConfig`（`cloud_backup_config` 表）。
 - 依据：用户 2027-01-01 方案讨论确认。
-- 状态：第 1~2 项已实施；第 3 项已定案待下一轮实施（2027-01-01）。
+- 状态：全部已确认并实施（2027-01-01）。

@@ -66,13 +66,14 @@
                                     <DataGridTextColumn Header="备份类型" Binding="{Binding Kind}" Width="125" />
                                     <DataGridTextColumn Header="文件大小" Binding="{Binding SizeText}" Width="95" />
                                     <DataGridTextColumn Header="生成时间" Binding="{Binding TimeText}" Width="145" />
-                                    <DataGridTemplateColumn Header="操作" Width="195">
+                                    <DataGridTemplateColumn Header="操作" Width="255">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                     <Button Content="校验" Style="{StaticResource TableLinkButton}" Click="OnVerifyRowClick" Margin="0,0,10,0" />
-                                                    <Button Content="导出副本" Style="{StaticResource TableLinkButton}" Click="OnExportRowClick" Margin="0,0,10,0" />
-                                                    <Button Content="恢复此包" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnRestoreRowClick" />
+                                                    <Button Content="导出" Style="{StaticResource TableLinkButton}" Click="OnExportRowClick" Margin="0,0,10,0" />
+                                                    <Button Content="上传云端" Style="{StaticResource TableLinkButton}" Click="OnUploadLocalRowClick" Margin="0,0,10,0" />
+                                                    <Button Content="恢复" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnRestoreRowClick" />
                                                 </StackPanel>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
@@ -124,6 +125,145 @@
                                             Style="{StaticResource PrimaryButton}"
                                             Click="OnLegacyMigrateClick" />
                                 </StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- Tab 3：云端备份（Cloudflare R2 / S3 加密全库归档） -->
+            <TabItem Header="云端备份" Style="{StaticResource NebulaTabItem}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
+                    <StackPanel>
+                        <!-- 云端存储配置卡 -->
+                        <Border Style="{StaticResource SurfaceCard}" Padding="16,14" Margin="0,0,0,10">
+                            <StackPanel>
+                                <DockPanel LastChildFill="False" Margin="0,0,0,12">
+                                    <StackPanel DockPanel.Dock="Left">
+                                        <TextBlock Text="加密全库云备份（R2 / S3）" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" />
+                                        <TextBlock x:Name="CloudBackupStatusText"
+                                                   Text="将全量数据库与商品图片在本地 AES-256-GCM 加密后上传至云端对象存储。"
+                                                   FontSize="11.5"
+                                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                                   Margin="0,3,0,0" />
+                                    </StackPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <CheckBox x:Name="CloudBackupEnabledCheck"
+                                                  Content="启用每日自动上传"
+                                                  VerticalAlignment="Center"
+                                                  Margin="0,0,14,0" />
+                                        <Button x:Name="BtnCloudTest"
+                                                Content="测试连接"
+                                                Style="{StaticResource OutlineButton}"
+                                                Margin="0,0,8,0"
+                                                Click="OnCloudTestClick" />
+                                        <Button x:Name="BtnCloudSave"
+                                                Content="保存设置"
+                                                Style="{StaticResource PrimaryButton}"
+                                                Click="OnCloudSaveClick" />
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="2*" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="服务地址（Endpoint）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="CloudEndpointBox"
+                                                 Style="{StaticResource AppTextBox}"
+                                                 ToolTip="例如 https://&lt;AccountId&gt;.r2.cloudflarestorage.com" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="存储桶（Bucket）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="CloudBucketBox" Style="{StaticResource AppTextBox}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="4">
+                                        <TextBlock Text="门店目录前缀" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="CloudPrefixBox" Style="{StaticResource AppTextBox}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="110" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Access Key ID" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="CloudAccessKeyBox" Style="{StaticResource AppTextBox}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock x:Name="CloudSecretLabel" Text="Secret Access Key" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                        <controls:RevealPasswordBox x:Name="CloudSecretBox" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="4">
+                                        <TextBlock x:Name="CloudPassphraseLabel" Text="备份加密口令（请牢记）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                        <controls:RevealPasswordBox x:Name="CloudPassphraseBox" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="6">
+                                        <TextBlock Text="保留份数" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="CloudRetentionBox" Style="{StaticResource AppTextBox}" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 云端归档列表卡 -->
+                        <Border Style="{StaticResource SurfaceCard}" Padding="14,12">
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10" LastChildFill="False">
+                                    <TextBlock DockPanel.Dock="Left"
+                                               Text="云端归档列表"
+                                               FontSize="14"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                               VerticalAlignment="Center" />
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button x:Name="BtnCloudBackupNow"
+                                                Content="立即备份并上传"
+                                                Style="{StaticResource PrimaryButton}"
+                                                Margin="0,0,8,0"
+                                                Click="OnCloudBackupNowClick" />
+                                        <Button x:Name="BtnCloudRefresh"
+                                                Content="刷新云端列表"
+                                                Style="{StaticResource OutlineButton}"
+                                                Click="OnCloudRefreshClick" />
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DataGrid x:Name="CloudBackupsGrid"
+                                          Style="{StaticResource AppDataGrid}"
+                                          MinHeight="160"
+                                          MaxHeight="280"
+                                          BorderThickness="1"
+                                          BorderBrush="{StaticResource BorderLightBrush}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="云端归档文件名" Binding="{Binding FileName}" Width="*" MinWidth="240" />
+                                        <DataGridTextColumn Header="加密大小" Binding="{Binding SizeText}" Width="100" />
+                                        <DataGridTextColumn Header="上传时间" Binding="{Binding TimeText}" Width="155" />
+                                        <DataGridTemplateColumn Header="操作" Width="190">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Button Content="下载" Style="{StaticResource TableLinkButton}" Click="OnCloudDownloadRowClick" Margin="0,0,10,0" />
+                                                        <Button Content="恢复" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource DangerBrush}" Click="OnCloudRestoreRowClick" Margin="0,0,10,0" />
+                                                        <Button Content="删除" Style="{StaticResource TableLinkButton}" Foreground="{StaticResource TextSecondaryBrush}" Click="OnCloudDeleteRowClick" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                    </DataGrid.Columns>
+                                </DataGrid>
                             </DockPanel>
                         </Border>
                     </StackPanel>

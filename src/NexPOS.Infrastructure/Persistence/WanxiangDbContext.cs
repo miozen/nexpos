@@ -83,6 +83,9 @@ public sealed class WanxiangDbContext : DbContext
     public DbSet<OperatingCategory> OperatingCategories => Set<OperatingCategory>();
     public DbSet<OperatingEntry> OperatingEntries => Set<OperatingEntry>();
 
+    // D-046 加密全库云备份
+    public DbSet<CloudBackupConfig> CloudBackupConfigs => Set<CloudBackupConfig>();
+
     public WanxiangDbContext(DbContextOptions<WanxiangDbContext> options)
         : base(options)
     {
@@ -1278,6 +1281,26 @@ public sealed class WanxiangDbContext : DbContext
             entity.Property(x => x.UpdatedAtUtc).HasColumnName("updated_at_utc").HasColumnType("TEXT").IsRequired();
             entity.HasIndex(x => new { x.BusinessDate, x.Direction }).HasDatabaseName("idx_operating_entry_date_dir");
             entity.HasIndex(x => x.CategoryId).HasDatabaseName("idx_operating_entry_category");
+        });
+
+        modelBuilder.Entity<CloudBackupConfig>(entity =>
+        {
+            entity.ToTable("cloud_backup_config");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(x => x.Enabled).HasColumnName("enabled").HasDefaultValue(false).IsRequired();
+            entity.Property(x => x.Endpoint).HasColumnName("endpoint").HasMaxLength(500).IsRequired();
+            entity.Property(x => x.BucketName).HasColumnName("bucket_name").HasMaxLength(128).IsRequired();
+            entity.Property(x => x.KeyPrefix).HasColumnName("key_prefix").HasMaxLength(128).IsRequired();
+            entity.Property(x => x.AccessKeyId).HasColumnName("access_key_id").HasMaxLength(256).IsRequired();
+            entity.Property(x => x.SecretAccessKey).HasColumnName("secret_access_key").HasMaxLength(512).IsRequired();
+            entity.Property(x => x.EncryptionPassphrase).HasColumnName("encryption_passphrase").HasMaxLength(512).IsRequired();
+            entity.Property(x => x.RetentionCount).HasColumnName("retention_count").HasDefaultValue(30).IsRequired();
+            entity.Property(x => x.LastSuccessAtUtc).HasColumnName("last_success_at_utc").HasColumnType("TEXT");
+            entity.Property(x => x.LastUploadedFileName).HasColumnName("last_uploaded_file_name").HasMaxLength(255);
+            entity.Property(x => x.LastError).HasColumnName("last_error").HasMaxLength(500);
+            entity.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc").HasColumnType("TEXT").IsRequired();
+            entity.Property(x => x.UpdatedAtUtc).HasColumnName("updated_at_utc").HasColumnType("TEXT").IsRequired();
         });
     }
 }

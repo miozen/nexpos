@@ -1,0 +1,207 @@
+using Microsoft.Extensions.DependencyInjection;
+using NexPOS.Application.Abstractions;
+using NexPOS.Application.System;
+using NexPOS.Domain.Shared;
+using NexPOS.Infrastructure.DependencyInjection;
+using Xunit;
+
+namespace NexPOS.IntegrationTests;
+
+public sealed class CloudBackupTests : IDisposable
+{
+    private readonly string _tempRoot = Path.Combine(Path.GetTempPath(), $"nexpos_cloud_bk_{Guid.NewGuid():N}");
+
+    [Fact]
+    public async Task BackupArchiveCrypto_RoundTripsAndRejectsWrongPassphraseOrTampering()
+    {
+        Directory.CreateDirectory(_tempRoot);
+        var plain = Path.Combine(_tempRoot, "sample.zip");
+        var enc = Path.Combine(_tempRoot, "sample.zip.enc");
+        var dec = Path.Combine(_tempRoot, "sample-out.zip");
+
+        var originalBytes = new byte[4096];
+        Random.Shared.NextBytes(originalBytes);
+        await File.WriteAllBytesAsync(plain, originalBytes);
+
+        await BackupArchiveCrypto.EncryptFileAsync(plain, enc, "StorePass#2027");
+        var encBytes = await File.ReadAllBytesAsync(enc);
+        Assert.Equal("NXBK", System.Text.Encoding.ASCII.GetString(encBytes, 0, 4));
+        Assert.NotEqual(originalBytes, encBytes);
+
+        await BackupArchiveCrypto.DecryptFileAsync(enc, dec, "StorePass#2027");
+        Assert.Equal(originalBytes, await File.ReadAllBytesAsync(dec));
+
+        // 错误口令拦截
+        await Assert.ThrowsAsync<BusinessException>(() =>
+            BackupArchiveCrypto.DecryptFileAsync(enc, dec, "WrongPass"));
+
+        // 篡改密文 1 字节被 AES-GCM 拦截
+        encBytes[^1] ^= 0xFF;
+        var tampered = Path.Combine(_tempRoot, "tampered.zip.enc");
+        await File.WriteAllBytesAsync(tampered, encBytes);
+        await Assert.ThrowsAsync<BusinessException>(() =>
+            BackupArchiveCrypto.DecryptFileAsync(tampered, dec, "StorePass#2027"));
+    }
+
+    [Fact]
+    public async Task CloudBackupService_EncryptsUploadsPrunesAndRestoresFullDatabaseSafely()
+    {
+        var fakeStorage = new InMemoryCloudBackupStorageClient();
+        var storage = WanxiangStorageOptions.Resolve(
+            explicitDataDir: Path.Combine(_tempRoot, "data"),
+            environmentName: "Testing");
+
+        var services = new ServiceCollection();
+        services.AddWanxiangInfrastructure(storage);
+        services.AddSingleton<ICloudBackupStorageClient>(fakeStorage);
+        await using var sp = services.BuildServiceProvider();
+
+        await sp.GetRequiredService<StartupRuntimeService>().InitializeRuntimeAsync();
+        await sp.GetRequiredService<AuthenticationService>().LoginAsync("admin", SystemBootstrapService.InitialAdminPassword);
+
+        var storeConfig = sp.GetRequiredService<StoreConfigService>();
+        var cloudBackup = sp.GetRequiredService<CloudBackupService>();
+
+        // 1. 启用云备份时缺少口令被拒绝
+        await Assert.ThrowsAsync<BusinessException>(() => cloudBackup.SaveConfigAsync(new SaveCloudBackupConfigRequest(
+            Enabled: true,
+            Endpoint: "https://acct.r2.cloudflarestorage.com",
+            BucketName: "nexpos-backups",
+            KeyPrefix: "store-01",
+            AccessKeyId: "ak-test",
+            SecretAccessKey: "sk-test",
+            EncryptionPassphrase: "",
+            RetentionCount: 7)));
+
+        // 2. 保存完整配置（保留份数设为最小值 7）
+        var saved = await cloudBackup.SaveConfigAsync(new SaveCloudBackupConfigRequest(
+            Enabled: true,
+            Endpoint: "https://acct.r2.cloudflarestorage.com",
+            BucketName: "nexpos-backups",
+            KeyPrefix: "store-01",
+            AccessKeyId: "ak-test",
+            SecretAccessKey: "sk-test",
+            EncryptionPassphrase: "MyStoreSecret!123",
+            RetentionCount: 7));
+        Assert.True(saved.Enabled);
+        Assert.True(saved.ConfigurationComplete);
+        Assert.True(saved.SecretAccessKeyConfigured);
+        Assert.True(saved.EncryptionPassphraseConfigured);
+
+        // 留空密钥更新不覆盖既有密钥
+        var kept = await cloudBackup.SaveConfigAsync(new SaveCloudBackupConfigRequest(
+            Enabled: true,
+            Endpoint: "https://acct.r2.cloudflarestorage.com",
+            BucketName: "nexpos-backups",
+            KeyPrefix: "store-01",
+            AccessKeyId: "ak-test",
+            SecretAccessKey: null,
+            EncryptionPassphrase: null,
+            RetentionCount: 7));
+        Assert.True(kept.ConfigurationComplete);
+
+        // 预置 7 份旧远端文件，验证上传第 8 份后自动清理 1 份最旧归档
+        for (var i = 1; i <= 7; i++)
+        {
+            fakeStorage.SeedDummy($"store-01/NexPOS_Backup_2026010{i}_030000.zip.enc", new DateTime(2026, 1, i, 3, 0, 0, DateTimeKind.Utc));
+        }
+
+        // 写入业务数据（门店名称）
+        await storeConfig.UpdateStoreInfoAsync(new UpdateStoreInfoRequest("星云旗舰店", null, null, "云备份测试", "13800000000", "示例路1号"));
+
+        // 3. 创建本地热备并加密上传
+        var upload = await cloudBackup.CreateAndUploadBackupAsync();
+        Assert.EndsWith(".zip.enc", upload.RemoteFileName, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(1, upload.PrunedRemoteCount);
+
+        var remoteList = await cloudBackup.ListRemoteBackupsAsync();
+        Assert.Equal(7, remoteList.Count);
+        Assert.Contains(remoteList, x => x.ObjectKey == upload.RemoteObjectKey);
+
+        // 4. 篡改当前门店名称，再从云端解密恢复
+        await storeConfig.UpdateStoreInfoAsync(new UpdateStoreInfoRequest("已篡改门店", null, null, null, null, null));
+        var beforeRestore = await storeConfig.GetStoreSettingsAsync();
+        Assert.Equal("已篡改门店", beforeRestore.Store.StoreName);
+
+        var restore = await cloudBackup.RestoreFromRemoteBackupAsync(upload.RemoteObjectKey);
+        Assert.True(restore.Succeeded, restore.FailureReason);
+        Assert.NotNull(restore.PreRestoreBackupPath);
+
+        var afterRestore = await storeConfig.GetStoreSettingsAsync();
+        Assert.Equal("星云旗舰店", afterRestore.Store.StoreName);
+
+        // 5. 修改为错误加密口令后，下载/恢复必须拦截且不损坏现库
+        await cloudBackup.SaveConfigAsync(new SaveCloudBackupConfigRequest(
+            Enabled: true,
+            Endpoint: "https://acct.r2.cloudflarestorage.com",
+            BucketName: "nexpos-backups",
+            KeyPrefix: "store-01",
+            AccessKeyId: "ak-test",
+            SecretAccessKey: null,
+            EncryptionPassphrase: "WrongPassphrase",
+            RetentionCount: 7));
+
+        await Assert.ThrowsAsync<BusinessException>(() => cloudBackup.RestoreFromRemoteBackupAsync(upload.RemoteObjectKey));
+        var stillIntact = await storeConfig.GetStoreSettingsAsync();
+        Assert.Equal("星云旗舰店", stillIntact.Store.StoreName);
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_tempRoot)) Directory.Delete(_tempRoot, recursive: true);
+        }
+        catch
+        {
+        }
+    }
+
+    private sealed class InMemoryCloudBackupStorageClient : ICloudBackupStorageClient
+    {
+        private readonly Dictionary<string, (byte[] Bytes, DateTime LastModifiedUtc)> _store = new(StringComparer.Ordinal);
+
+        public void SeedDummy(string key, DateTime lastModifiedUtc)
+            => _store[key] = ([0x01, 0x02, 0x03], lastModifiedUtc);
+
+        public Task TestConnectionAsync(CloudBackupConnectionInfo connection, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public async Task UploadFileAsync(CloudBackupConnectionInfo connection, string objectKey, string localFilePath, CancellationToken ct = default)
+        {
+            var bytes = await File.ReadAllBytesAsync(localFilePath, ct);
+            _store[objectKey] = (bytes, DateTime.UtcNow);
+        }
+
+        public Task<IReadOnlyList<CloudBackupRemoteObject>> ListObjectsAsync(CloudBackupConnectionInfo connection, string prefix, CancellationToken ct = default)
+        {
+            var normalized = string.IsNullOrWhiteSpace(prefix) ? string.Empty : prefix.Trim('/') + "/";
+            IReadOnlyList<CloudBackupRemoteObject> list = _store
+                .Where(kv => kv.Key.StartsWith(normalized, StringComparison.Ordinal))
+                .Select(kv => new CloudBackupRemoteObject(
+                    kv.Key,
+                    kv.Key.Contains('/') ? kv.Key[(kv.Key.LastIndexOf('/') + 1)..] : kv.Key,
+                    kv.Value.Bytes.Length,
+                    kv.Value.LastModifiedUtc))
+                .OrderByDescending(x => x.LastModifiedUtc)
+                .ToList();
+            return Task.FromResult(list);
+        }
+
+        public async Task DownloadFileAsync(CloudBackupConnectionInfo connection, string objectKey, string destinationFilePath, CancellationToken ct = default)
+        {
+            if (!_store.TryGetValue(objectKey, out var entry))
+            {
+                throw new BusinessException(BizErrorCode.BackupVerificationFailed, "远端对象不存在。");
+            }
+
+            await File.WriteAllBytesAsync(destinationFilePath, entry.Bytes, ct);
+        }
+
+        public Task DeleteObjectAsync(CloudBackupConnectionInfo connection, string objectKey, CancellationToken ct = default)
+        {
+            _store.Remove(objectKey);
+            return Task.CompletedTask;
+        }
+    }
+}
