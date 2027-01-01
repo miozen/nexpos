@@ -30,8 +30,8 @@ public sealed class StorageAndLaunchOptionsTests
             environmentName: "Production",
             localAppDataPath: localApp);
 
-        Assert.Equal(Path.Combine(localApp, "WanxiangPOS", "data"), prodOptions.DataDirectory);
-        Assert.Equal(Path.Combine(localApp, "WanxiangPOS", "logs"), prodOptions.LogsDirectory);
+        Assert.Equal(Path.Combine(localApp, "NexPOS", "data"), prodOptions.DataDirectory);
+        Assert.Equal(Path.Combine(localApp, "NexPOS", "logs"), prodOptions.LogsDirectory);
     }
 
     [Fact]

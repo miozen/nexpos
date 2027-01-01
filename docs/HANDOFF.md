@@ -2,7 +2,7 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2026-12-31（完成 **S1–S5 业务一致性审查与整改**、**三轮真机 UAT 体验打磨**、**全栈稳定性与防崩溃专项整改（Batch-A ~ Batch-D）**及**后台导航栏重构 + 系统字典中文优先星云 UI 统一**，全部获用户真机验收通过并推送 `origin/dev`）
+**快照时间**：2027-01-01（完成接力电脑 `.NET 10.0.405` 核验，落地 **D-044**：双轨 GitHub Actions 安装包构建/自动发布工作流、`installer/NexPOS.iss` 升级不覆盖数据保护及默认生产数据目录统一为 `NexPOS`）
 **当前阶段**：`READY_FOR_FIELD_PERIPHERAL_AND_RELEASE` — 软件功能、业务一致性、稳定性防崩溃及桌面 UI 体验均已收口验收；下一阶段聚焦**实机外设联调（扫码枪/热敏小票打印机/钱箱/客显副屏）**、**NexPos云同步真网冒烟**、**真实生产停业终备演练**及 **`dev → main` 合并发布**
 **当前分支与提交**：
 - 分支：`dev`（以 `git log -1 --format=%H` 为准，已推送 `origin/dev`，`main` 仍保持基线待最终验收后合并）。

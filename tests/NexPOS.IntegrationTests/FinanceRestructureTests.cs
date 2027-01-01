@@ -111,7 +111,8 @@ public sealed class FinanceRestructureTests : IDisposable
         await ledger.SaveEntryAsync(new SaveOperatingEntryRequest(
             null, thisMonthStart, OperatingCategory.DirectionIncome, subsidyCat.Id, 500m, "微信转账", "经营补贴", null));
 
-        var opProfit = await finance.GetOperatingProfitReportAsync(thisMonthStart, DateTime.Today);
+        var thisMonthEnd = thisMonthStart.AddMonths(1).AddDays(-1);
+        var opProfit = await finance.GetOperatingProfitReportAsync(thisMonthStart, thisMonthEnd);
         Assert.True(opProfit.HasOperatingExpenseRecorded);
         Assert.Equal(500m, opProfit.OtherOperatingIncome);
         Assert.Equal(3500m, opProfit.OperatingExpense);

@@ -381,3 +381,23 @@
   4. **统一导出与说明**：核心财务报表统一支持原生 `.xlsx` 导出及公式口径提示。
 - 依据：用户 2026-12-30 财务重构方案审阅及全部决策确认。
 - 状态：已确认并实施（2026-12-30）。
+
+---
+
+## D-044 — GitHub 双轨安装包构建与自动发布体系、升级不覆盖数据保护及默认目录统一为 `NexPOS`（2027-01-01）
+
+- 决定：
+  1. **双轨 GitHub Actions 工作流**：
+     - 保留 `.github/workflows/ci.yml` 负责 `push` / `PR` 的快速编译与自动化测试守门；
+     - 新增 `.github/workflows/build-test-installer.yml`（仅 `workflow_dispatch`，默认 `dev`，权限严格限定 `contents: read`），全量测试通过后打包 Inno Setup 安装程序并仅上传 7 天 Actions Artifact，绝不递增正式版本、不打 Tag、不发 Release；
+     - 新增 `.github/workflows/publish-release.yml`（`main` 分支 `push` 自动触发，支持 `workflow_dispatch` 选 `patch | minor | major`），通过 `paths-ignore` 跳过纯文档变更（`docs/**`、`**.md` 等）；强制测试全绿后按方案 A 基于最新稳定 `vX.Y.Z` Tag 自动递增版本号（首版 `v1.0.0`，默认 `+1 Patch`，支持提交信息 `[minor]` / `[major]`），不回写版本提交，自动打 Tag 并发布正式 GitHub Release（挂载 `NexPOS-Setup-vX.Y.Z-win-x64.exe` 与 `SHA256SUMS.txt`）。
+  2. **升级安装绝不覆盖门店数据（Inno Setup 五层防线）**：
+     - 新增 `installer/NexPOS.iss`，采用固定永久 `AppId` 原地升级、允许用户自选安装目录、默认当前用户级 `{autopf}\NexPOS`（`PrivilegesRequired=lowest`，支持对话框切换）；
+     - 复用 `AppMutex=Local\WanxiangPOS.SingleInstance` 与 `CloseApplications=yes` 在覆盖前提示关闭运行中实例；
+     - `appsettings.json` 标记 `Flags: onlyifdoesntexist`，升级不覆盖门店自定义配置；
+     - 卸载程序严禁删除数据、媒体与备份目录。
+  3. **目录名称统一为 `NexPOS`**：
+     - 按用户 2027-01-01 明确指令，所有安装目录、快捷方式与默认生产数据目录统一使用 `NexPOS`（不得混用历史旧名称）；`WanxiangStorageOptions.Resolve` 默认生产根目录由 `%LocalAppData%\WanxiangPOS` 更新为 `%LocalAppData%\NexPOS`（注：历史兼容内部标识如 `wanxiang.db`、`WANXIANG_*` 环境变量及 D-040 历史备份兼容识别保持不变）。
+- 依据：用户 2027-01-01 方案确认及目录命名统一指令（参考 `money-pos` 双工作流思路并升级为方案 A 无回写递增）。
+- 补充（2027-01-01 接力机推送通道）：因本机 SSH 443 通道尚未配置、HTTPS 通道已通，按用户当轮明确指令临时使用 HTTPS 推送 `dev`（遵循 `AGENTS.md` 第一节第 3 条），待后续配置好 SSH 443 后再切回。
+- 状态：已确认并实施（2027-01-01）。

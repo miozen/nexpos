@@ -66,7 +66,7 @@ public sealed class WanxiangStorageOptions
         var appLocal = !string.IsNullOrWhiteSpace(localAppDataPath)
             ? localAppDataPath
             : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var prodRoot = Path.GetFullPath(Path.Combine(appLocal, "WanxiangPOS"));
+        var prodRoot = Path.GetFullPath(Path.Combine(appLocal, "NexPOS"));
         var prodData = Path.Combine(prodRoot, "data");
         var prodBackup = Path.Combine(prodRoot, "backup");
         var prodStaging = Path.Combine(prodData, "staging");
