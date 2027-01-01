@@ -320,12 +320,12 @@ public partial class RoleManagementPage : UserControl, IAdminPage
             return true;
         }
 
-        var confirm = MessageBox.Show(
-            UnsavedChangesMessage,
-            "未保存修改确认",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
-        if (confirm == MessageBoxResult.Yes)
+        if (NebulaConfirmDialog.Confirm(
+                Window.GetWindow(this),
+                "未保存修改确认",
+                UnsavedChangesMessage,
+                confirmText: "确认放弃",
+                isDanger: true))
         {
             SetDirtyState(false);
             return true;
@@ -491,8 +491,9 @@ public partial class RoleManagementPage : UserControl, IAdminPage
     private async Task ToggleRoleAsync(RoleListItem role)
     {
         var actionLabel = role.Enabled ? "停用" : "启用";
-        if (MessageBox.Show($"确认{actionLabel}角色「{role.RoleName}」吗？", "状态变更确认",
-                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "状态变更确认",
+                $"确认{actionLabel}角色「{role.RoleName}」吗？",
+                confirmText: $"确认{actionLabel}", isDanger: role.Enabled))
         {
             return;
         }
@@ -538,8 +539,9 @@ public partial class RoleManagementPage : UserControl, IAdminPage
 
     private async Task DeleteRoleAsync(RoleListItem role)
     {
-        if (MessageBox.Show($"确认删除角色「{role.RoleName}（{role.RoleCode}）」吗？", "删除确认",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "删除确认",
+                $"确认删除角色「{role.RoleName}（{role.RoleCode}）」吗？",
+                confirmText: "确认删除", isDanger: true))
         {
             return;
         }

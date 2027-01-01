@@ -46,42 +46,59 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_BUMP: ${{ inputs.bump }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $existingHeadTag = git tag --points-at HEAD --list 'v*.*.*' | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Select-Object -First 1
           if ($existingHeadTag) {
-            Write-Host "HEAD already has stable release tag $existingHeadTag. Skipping duplicate release."
-            "skip=true" >> $env:GITHUB_OUTPUT
-            exit 0
-          }
-
-          $tags = git tag --list 'v*.*.*' | Where-Object { $_ -match '^v(\d+)\.(\d+)\.(\d+)$' }
-          if (-not $tags) {
-            $nextVersion = "1.0.0"
-          } else {
-            $latest = $tags | Sort-Object { [version]($_ -replace '^v', '') } | Select-Object -Last 1
-            $ver = [version]($latest -replace '^v', '')
-
-            $bump = "patch"
-            if ($env:EVENT_NAME -eq "workflow_dispatch" -and -not [string]::IsNullOrWhiteSpace($env:INPUT_BUMP)) {
-              $bump = $env:INPUT_BUMP
-            } else {
-              $commitMsg = git log -1 --pretty=%B
-              if ($commitMsg -match '\[major\]') {
-                $bump = "major"
-              } elseif ($commitMsg -match '\[minor\]') {
-                $bump = "minor"
-              }
+            # 若仅推送了 Tag 但上次建 Release 瞬时失败，允许重跑补建 Release，不永久卡死
+            $relExists = $false
+            try {
+              $null = Invoke-RestMethod -Uri "https://api.github.com/repos/${{ github.repository }}/releases/tags/$existingHeadTag" -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; 'User-Agent' = 'NexPOS-Release' }
+              $relExists = $true
+            } catch {
+              $relExists = $false
             }
+            if ($relExists) {
+              Write-Host "HEAD already has published release $existingHeadTag. Skipping duplicate release."
+              "skip=true" >> $env:GITHUB_OUTPUT
+              exit 0
+            }
+            Write-Host "Tag $existingHeadTag exists on HEAD without a GitHub Release. Continuing to build and publish release."
+            $nextVersion = $existingHeadTag -replace '^v', ''
+            $tagAlreadyExists = "true"
+          } else {
+            $tagAlreadyExists = "false"
+            $tags = git tag --list 'v*.*.*' | Where-Object { $_ -match '^v(\d+)\.(\d+)\.(\d+)$' }
+            if (-not $tags) {
+              $nextVersion = "1.0.0"
+            } else {
+              $latest = $tags | Sort-Object { [version]($_ -replace '^v', '') } | Select-Object -Last 1
+              $ver = [version]($latest -replace '^v', '')
 
-            switch ($bump) {
-              "major" { $nextVersion = "{0}.0.0" -f ($ver.Major + 1) }
-              "minor" { $nextVersion = "{0}.{1}.0" -f $ver.Major, ($ver.Minor + 1) }
-              default { $nextVersion = "{0}.{1}.{2}" -f $ver.Major, $ver.Minor, ($ver.Build + 1) }
+              $bump = "patch"
+              if ($env:EVENT_NAME -eq "workflow_dispatch" -and -not [string]::IsNullOrWhiteSpace($env:INPUT_BUMP)) {
+                $bump = $env:INPUT_BUMP
+              } else {
+                # 扫描上次稳定 Tag 到 HEAD 的完整提交区间，防止多提交合并丢失 [minor]/[major]
+                $commitMsgs = (git log "$latest..HEAD" --pretty=%B) -join "`n"
+                if ($commitMsgs -match '\[major\]') {
+                  $bump = "major"
+                } elseif ($commitMsgs -match '\[minor\]') {
+                  $bump = "minor"
+                }
+              }
+
+              switch ($bump) {
+                "major" { $nextVersion = "{0}.0.0" -f ($ver.Major + 1) }
+                "minor" { $nextVersion = "{0}.{1}.0" -f $ver.Major, ($ver.Minor + 1) }
+                default { $nextVersion = "{0}.{1}.{2}" -f $ver.Major, $ver.Minor, ($ver.Build + 1) }
+              }
             }
           }
 
           $shortSha = (git rev-parse --short HEAD).Trim()
           "skip=false" >> $env:GITHUB_OUTPUT
+          "tag_exists=$tagAlreadyExists" >> $env:GITHUB_OUTPUT
           "value=$nextVersion" >> $env:GITHUB_OUTPUT
           "tag=v$nextVersion" >> $env:GITHUB_OUTPUT
           "assembly_version=$nextVersion.0" >> $env:GITHUB_OUTPUT
@@ -175,7 +192,7 @@ jobs:
           "sha_path=$(Join-Path $outputDir 'SHA256SUMS.txt')" >> $env:GITHUB_OUTPUT
 
       - name: Create and push release tag
-        if: steps.release_version.outputs.skip != 'true'
+        if: steps.release_version.outputs.skip != 'true' && steps.release_version.outputs.tag_exists != 'true'
         shell: pwsh
         run: |
           $tag = "${{ steps.release_version.outputs.tag }}"

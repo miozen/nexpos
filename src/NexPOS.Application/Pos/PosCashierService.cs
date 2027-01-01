@@ -138,11 +138,14 @@ public sealed class PosCashierService
                 await session.AddSalesOrderAsync(order, token);
                 await session.SaveChangesAsync(token); // 取得 order.Id
 
-                // 明细（写入吊牌单价 SalePrice、实际成交单价 GoodsPrice 与锁定成本 PurchasePrice）
+                // 明细（写入吊牌单价 SalePrice、实际成交单价 GoodsPrice 与锁定成本 PurchasePrice；按索引配对支持同商品多行）
                 var persistedItems = new List<SalesOrderItem>(trial.Lines.Count);
-                foreach (var line in trial.Lines)
+                for (var lineIdx = 0; lineIdx < trial.Lines.Count; lineIdx++)
                 {
-                    var cart = request.Trial.Items.First(x => x.GoodsId == line.GoodsId);
+                    var line = trial.Lines[lineIdx];
+                    var cart = lineIdx < request.Trial.Items.Count
+                        ? request.Trial.Items[lineIdx]
+                        : request.Trial.Items.First(x => x.GoodsId == line.GoodsId);
                     var item = SalesOrderItem.Create(
                         orderNo, line.GoodsId, line.BrandId ?? cart.BrandId, cart.Barcode, line.GoodsName,
                         line.MemberPrice, line.RetailPrice, line.CostPrice, cart.MemberPrice ?? line.MemberPrice,
@@ -407,11 +410,11 @@ public sealed class PosCashierService
             });
         }
 
-        // DEF-025: 若指定 RuleId 则回查数据库 CouponRule 权威门槛与减免额，防止前端篡改
+        // DEF-025 / A-07: 使用满减券时强制回查数据库 CouponRule 权威门槛与减免额，防止绕过校验
         PosCalculationEngine.VoucherRule? rule = null;
-        if (request.VoucherRule is not null)
+        if (request.VoucherRule is not null || request.VoucherCount > 0)
         {
-            if (request.VoucherRule.RuleId is > 0)
+            if (request.VoucherRule?.RuleId is > 0)
             {
                 var dbRule = await session.FindCouponRuleByIdAsync(request.VoucherRule.RuleId.Value, ct)
                     ?? throw new BusinessException(BizErrorCode.ValidationFailed, "所选满减券规则不存在。");
@@ -421,17 +424,30 @@ public sealed class PosCashierService
                     DiscountAmount = dbRule.DiscountAmount
                 };
             }
-            else
+            else if (request.VoucherCount > 0)
             {
-                if (request.VoucherRule.ThresholdAmount < 0m || request.VoucherRule.DiscountAmount < 0m)
+                var dbRule = await session.FindCouponRuleByIdAsync(DefaultVoucherRuleId, ct);
+                if (dbRule is not null)
                 {
-                    throw new BusinessException(BizErrorCode.ValidationFailed, "满减券门槛与减免金额不能为负数。");
+                    rule = new PosCalculationEngine.VoucherRule
+                    {
+                        ThresholdAmount = dbRule.ThresholdAmount,
+                        DiscountAmount = dbRule.DiscountAmount
+                    };
                 }
-                rule = new PosCalculationEngine.VoucherRule
+                else if (request.VoucherRule is not null)
                 {
-                    ThresholdAmount = request.VoucherRule.ThresholdAmount,
-                    DiscountAmount = request.VoucherRule.DiscountAmount
-                };
+                    if (request.VoucherRule.ThresholdAmount < 0m || request.VoucherRule.DiscountAmount < 0m ||
+                        (request.VoucherRule.ThresholdAmount > 0m && request.VoucherRule.DiscountAmount > request.VoucherRule.ThresholdAmount))
+                    {
+                        throw new BusinessException(BizErrorCode.ValidationFailed, "满减券门槛与减免金额无效。");
+                    }
+                    rule = new PosCalculationEngine.VoucherRule
+                    {
+                        ThresholdAmount = request.VoucherRule.ThresholdAmount,
+                        DiscountAmount = request.VoucherRule.DiscountAmount
+                    };
+                }
             }
         }
         var priced = PosCalculationEngine.Calculate(new PosCalculationEngine.Request
@@ -463,9 +479,9 @@ public sealed class PosCashierService
             priced.VoucherDeduct, priced.ManualDeduct, priced.FinalPayAmount,
             normalized.TotalPaid, normalized.ChangeAmount, normalized.NetReceived,
             normalized.Payments.Select(ToPaymentView).ToList(),
-            priced.Items.Select(x => new LineView(
+            priced.Items.Select((x, idx) => new LineView(
                 x.GoodsId, x.GoodsName, x.Quantity, x.RetailPrice, x.MemberPrice, x.CouponAmount, x.SubTotalMember,
-                engineItems.FirstOrDefault(e => e.GoodsId == x.GoodsId)?.BrandId,
+                idx < engineItems.Count ? engineItems[idx].BrandId : engineItems.FirstOrDefault(e => e.GoodsId == x.GoodsId)?.BrandId,
                 x.CostPrice)).ToList());
     }
 

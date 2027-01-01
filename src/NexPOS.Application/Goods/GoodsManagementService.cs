@@ -731,20 +731,36 @@ public sealed class GoodsManagementService
             await session.BeginTransactionAsync(token);
             try
             {
-                if (await session.FindProductByIdAsync(skuId, token) is null)
+                var product = await session.FindProductByIdAsync(skuId, token)
+                    ?? throw new BusinessException(BizErrorCode.ValidationFailed, "商品不存在。");
+
+                var normalizedCode = request.LevelCode.Trim().ToUpperInvariant();
+                var couponAmount = request.MemberCoupon;
+                if (product.BrandId.HasValue)
                 {
-                    throw new BusinessException(BizErrorCode.ValidationFailed, "商品不存在。");
+                    var brand = await session.FindProductBrandByIdAsync(product.BrandId.Value, token);
+                    if (brand is not null)
+                    {
+                        var openLevels = brand.GetOpenLevels();
+                        if (openLevels.Count > 0 && !openLevels.Contains(normalizedCode, StringComparer.OrdinalIgnoreCase))
+                        {
+                            throw new BusinessException(BizErrorCode.ValidationFailed, $"等级“{normalizedCode}”未在品牌“{brand.Name}”中开放。");
+                        }
+
+                        // 遵循 D-04：UpsertLevelPriceAsync 保留历史券额字段（由 CouponEffective 动态判定生效），仅钳制在 [0, SalePrice]
+                        couponAmount = Math.Min(Math.Max(0m, couponAmount), product.SalePrice);
+                    }
                 }
 
-                var existing = await session.FindLevelPriceAsync(skuId, request.LevelCode.Trim().ToUpperInvariant(), token);
+                var existing = await session.FindLevelPriceAsync(skuId, normalizedCode, token);
                 if (existing is not null)
                 {
-                    existing.Update(request.LevelCode, request.MemberPrice, request.MemberCoupon, DateTime.UtcNow);
+                    existing.Update(normalizedCode, request.MemberPrice, couponAmount, DateTime.UtcNow);
                 }
                 else
                 {
                     await session.AddLevelPriceAsync(
-                        SkuLevelPrice.Create(skuId, request.LevelCode, request.MemberPrice, request.MemberCoupon, DateTime.UtcNow), token);
+                        SkuLevelPrice.Create(skuId, normalizedCode, request.MemberPrice, couponAmount, DateTime.UtcNow), token);
                 }
 
                 await session.SaveChangesAsync(token);

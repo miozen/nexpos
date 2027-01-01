@@ -12,19 +12,25 @@ namespace NexPOS.Infrastructure.Backup;
 /// <summary>
 /// 零第三方 SDK 依赖的 S3 兼容对象存储客户端（AWS Signature Version 4，支持 Cloudflare R2 / OSS / COS / MinIO）。
 /// </summary>
-public sealed class S3CloudBackupStorageClient : ICloudBackupStorageClient
+public sealed class S3CloudBackupStorageClient : ICloudBackupStorageClient, IDisposable
 {
     private const string Region = "auto";
     private const string Service = "s3";
-    private const string UnsignedPayload = "UNSIGNED-PAYLOAD";
     private readonly HttpClient _http;
+    private readonly bool _ownsClient;
 
     public S3CloudBackupStorageClient(HttpClient? httpClient = null)
     {
+        _ownsClient = httpClient is null;
         _http = httpClient ?? new HttpClient
         {
             Timeout = TimeSpan.FromMinutes(10)
         };
+    }
+
+    public void Dispose()
+    {
+        if (_ownsClient) _http.Dispose();
     }
 
     public async Task TestConnectionAsync(CloudBackupConnectionInfo connection, CancellationToken ct = default)
@@ -142,7 +148,7 @@ public sealed class S3CloudBackupStorageClient : ICloudBackupStorageClient
         string destinationFilePath,
         CancellationToken ct = default)
     {
-        using var req = BuildSignedRequest(HttpMethod.Get, connection, objectKey, query: null, payloadHash: UnsignedPayload);
+        using var req = BuildSignedRequest(HttpMethod.Get, connection, objectKey, query: null, payloadHash: Sha256HexEmpty);
         using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         await EnsureSuccessAsync(resp, "下载云端备份失败", ct).ConfigureAwait(false);
 

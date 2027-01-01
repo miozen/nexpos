@@ -107,6 +107,10 @@ public sealed class MemberAssetBenefitService
                     ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到指定会员。");
                 if (member.Deleted)
                 {
+                    throw new BusinessException(BizErrorCode.StateConflict, "该会员已被删除或合并，禁止执行批量提货。");
+                }
+                if (member.Deleted)
+                {
                     throw new BusinessException(BizErrorCode.StateConflict, "已删除会员不可办理充值或扣减。");
                 }
 
@@ -705,6 +709,10 @@ public sealed class MemberAssetBenefitService
                     ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到指定会员。");
                 if (member.Deleted)
                 {
+                    throw new BusinessException(BizErrorCode.StateConflict, "该会员已被删除或合并，禁止执行批量提货。");
+                }
+                if (member.Deleted)
+                {
                     throw new BusinessException(BizErrorCode.StateConflict, "已删除会员不可购买数量权益。");
                 }
 
@@ -755,6 +763,10 @@ public sealed class MemberAssetBenefitService
                     ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到指定的数量权益记录。");
                 var member = await db.FindMemberByIdAsync(right.MemberId, token)
                     ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到关联会员。");
+                if (member.Deleted)
+                {
+                    throw new BusinessException(BizErrorCode.StateConflict, "该会员已被删除或合并，禁止执行提货。");
+                }
                 var goods = await db.FindProductByIdAsync(request.GoodsId, token)
                     ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到提货商品。");
 
@@ -862,14 +874,24 @@ public sealed class MemberAssetBenefitService
         await _writeCoordinator.ExecuteWriteAsync(async token =>
         {
             await using var db = await _sessionFactory.CreateSessionAsync(token);
-            var right = await db.FindMemberQuantityRightByIdAsync(rightId, token)
-                ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到指定的数量权益。");
-            var now = DateTime.UtcNow;
-            right.Cancel(reason, now);
-            await db.AddMemberQuantityRightLogAsync(MemberQuantityRightLog.Create(
-                right.Id, right.MemberId, "CANCEL", 0m, right.RemainingQty, null, op, reason ?? "作废数量权益", now), token);
-            await db.MarkCloudSyncOutboxAsync(right.MemberId, CloudMemberSyncOutbox.OpUpsert, now, token);
-            await db.SaveChangesAsync(token);
+            await db.BeginTransactionAsync(token);
+            try
+            {
+                var right = await db.FindMemberQuantityRightByIdAsync(rightId, token)
+                    ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到指定的数量权益。");
+                var now = DateTime.UtcNow;
+                right.Cancel(reason, now);
+                await db.AddMemberQuantityRightLogAsync(MemberQuantityRightLog.Create(
+                    right.Id, right.MemberId, "CANCEL", 0m, right.RemainingQty, null, op, reason ?? "作废数量权益", now), token);
+                await db.MarkCloudSyncOutboxAsync(right.MemberId, CloudMemberSyncOutbox.OpUpsert, now, token);
+                await db.SaveChangesAsync(token);
+                await db.CommitAsync(token);
+            }
+            catch
+            {
+                await db.RollbackAsync(token);
+                throw;
+            }
         }, ct);
     }
 
@@ -950,6 +972,10 @@ public sealed class MemberAssetBenefitService
             {
                 var member = await db.FindMemberByIdAsync(request.MemberId, token)
                     ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到指定会员。");
+                if (member.Deleted)
+                {
+                    throw new BusinessException(BizErrorCode.StateConflict, "该会员已被删除或合并，禁止执行批量提货。");
+                }
                 if (member.Deleted)
                 {
                     throw new BusinessException(BizErrorCode.StateConflict, "已删除会员不可购买金额权益包。");
@@ -1039,6 +1065,10 @@ public sealed class MemberAssetBenefitService
                     ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到关联会员。");
                 if (member.Deleted)
                 {
+                    throw new BusinessException(BizErrorCode.StateConflict, "该会员已被删除或合并，禁止执行提货。");
+                }
+                if (member.Deleted)
+                {
                     throw new BusinessException(BizErrorCode.MemberNotFound, "关联会员已删除或已合并，禁止提货。");
                 }
                 var goods = await db.FindProductByIdAsync(request.GoodsId, token)
@@ -1077,7 +1107,7 @@ public sealed class MemberAssetBenefitService
 
                     var balAfter = await db.GetMemberBalanceAsync(member.Id, token);
                     await db.AddMemberTransactionAsync(MemberTransaction.Create(
-                        member.Id, MemberTransaction.TypeConsume, -makeupPay, balAfter,
+                        member.Id, MemberTransaction.TypeConsume, makeupPay, balAfter,
                         pickupNo, $"金额权益提货补差（{goods.Name}）", now), token);
                     await db.AddMemberLogAsync(MemberLog.Create(
                         member.Id, member.Name, member.Phone, "BALANCE", "CONSUME",
@@ -1361,14 +1391,24 @@ public sealed class MemberAssetBenefitService
         await _writeCoordinator.ExecuteWriteAsync(async token =>
         {
             await using var db = await _sessionFactory.CreateSessionAsync(token);
-            var right = await db.FindMemberAmountRightByIdAsync(rightId, token)
-                ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到指定的金额权益包。");
-            var now = DateTime.UtcNow;
-            right.Cancel(reason, now);
-            await db.AddMemberAmountRightLogAsync(MemberAmountRightLog.Create(
-                right.Id, right.MemberId, "CANCEL", 0m, right.RemainingAmount, null, op, reason ?? "作废金额权益包", now), token);
-            await db.MarkCloudSyncOutboxAsync(right.MemberId, CloudMemberSyncOutbox.OpUpsert, now, token);
-            await db.SaveChangesAsync(token);
+            await db.BeginTransactionAsync(token);
+            try
+            {
+                var right = await db.FindMemberAmountRightByIdAsync(rightId, token)
+                    ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到指定的金额权益包。");
+                var now = DateTime.UtcNow;
+                right.Cancel(reason, now);
+                await db.AddMemberAmountRightLogAsync(MemberAmountRightLog.Create(
+                    right.Id, right.MemberId, "CANCEL", 0m, right.RemainingAmount, null, op, reason ?? "作废金额权益包", now), token);
+                await db.MarkCloudSyncOutboxAsync(right.MemberId, CloudMemberSyncOutbox.OpUpsert, now, token);
+                await db.SaveChangesAsync(token);
+                await db.CommitAsync(token);
+            }
+            catch
+            {
+                await db.RollbackAsync(token);
+                throw;
+            }
         }, ct);
     }
 
@@ -1445,6 +1485,10 @@ public sealed class MemberAssetBenefitService
             {
                 var member = await db.FindMemberByIdAsync(request.MemberId, token)
                     ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到指定会员。");
+                if (member.Deleted)
+                {
+                    throw new BusinessException(BizErrorCode.StateConflict, "该会员已被删除或合并，禁止执行批量提货。");
+                }
                 if (member.Deleted)
                 {
                     throw new BusinessException(BizErrorCode.StateConflict, "已删除会员不可开通升级计划。");
@@ -1547,29 +1591,39 @@ public sealed class MemberAssetBenefitService
         await _writeCoordinator.ExecuteWriteAsync(async token =>
         {
             await using var db = await _sessionFactory.CreateSessionAsync(token);
-            var plan = await db.FindMemberTargetPlanByIdAsync(planId, token)
-                ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到指定的目标升级计划。");
-
-            // 1:1 复刻 V1.0.14 取消守卫：仅无后续销售、补差或豁免流水的进行中计划可以取消
-            var logs = await db.ListMemberTargetProgressLogsAsync(planId, token);
-            var hasSubsequentFlow = logs.Any(l =>
-                string.Equals(l.Action, MemberTargetProgressLog.ActionSaleContribution, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(l.Action, MemberTargetProgressLog.ActionSupplement, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(l.Action, MemberTargetProgressLog.ActionWaiver, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(l.Action, MemberTargetProgressLog.ActionManualAdjust, StringComparison.OrdinalIgnoreCase));
-            if (hasSubsequentFlow)
+            await db.BeginTransactionAsync(token);
+            try
             {
-                throw new BusinessException(BizErrorCode.StateConflict, "该升级计划已存在后续销售、补差或豁免流水，禁止取消。");
-            }
+                var plan = await db.FindMemberTargetPlanByIdAsync(planId, token)
+                    ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到指定的目标升级计划。");
 
-            var now = DateTime.UtcNow;
-            plan.Cancel(reason, now);
-            await db.AddMemberTargetProgressLogAsync(MemberTargetProgressLog.Create(
-                plan.Id, plan.MemberId, 0m, plan.CurrentAmount, null, op,
-                reason.Trim(),
-                now, MemberTargetProgressLog.ActionCancel), token);
-            await db.MarkCloudSyncOutboxAsync(plan.MemberId, CloudMemberSyncOutbox.OpUpsert, now, token);
-            await db.SaveChangesAsync(token);
+                // 1:1 复刻 V1.0.14 取消守卫：仅无后续销售、补差或豁免流水的进行中计划可以取消
+                var logs = await db.ListMemberTargetProgressLogsAsync(planId, token);
+                var hasSubsequentFlow = logs.Any(l =>
+                    string.Equals(l.Action, MemberTargetProgressLog.ActionSaleContribution, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(l.Action, MemberTargetProgressLog.ActionSupplement, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(l.Action, MemberTargetProgressLog.ActionWaiver, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(l.Action, MemberTargetProgressLog.ActionManualAdjust, StringComparison.OrdinalIgnoreCase));
+                if (hasSubsequentFlow)
+                {
+                    throw new BusinessException(BizErrorCode.StateConflict, "该升级计划已存在后续销售、补差或豁免流水，禁止取消。");
+                }
+
+                var now = DateTime.UtcNow;
+                plan.Cancel(reason, now);
+                await db.AddMemberTargetProgressLogAsync(MemberTargetProgressLog.Create(
+                    plan.Id, plan.MemberId, 0m, plan.CurrentAmount, null, op,
+                    reason.Trim(),
+                    now, MemberTargetProgressLog.ActionCancel), token);
+                await db.MarkCloudSyncOutboxAsync(plan.MemberId, CloudMemberSyncOutbox.OpUpsert, now, token);
+                await db.SaveChangesAsync(token);
+                await db.CommitAsync(token);
+            }
+            catch
+            {
+                await db.RollbackAsync(token);
+                throw;
+            }
         }, ct);
     }
 
@@ -1659,6 +1713,10 @@ public sealed class MemberAssetBenefitService
             {
                 var member = await db.FindMemberByIdAsync(request.MemberId, token)
                     ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到指定会员。");
+                if (member.Deleted)
+                {
+                    throw new BusinessException(BizErrorCode.StateConflict, "该会员已被删除或合并，禁止执行批量提货。");
+                }
                 var now = DateTime.UtcNow;
                 var localNow = DateTime.Now;
                 var seq = await db.NextDocumentSequenceAsync("QP", localNow.ToString("yyyyMMdd"), now, token);
@@ -1763,6 +1821,10 @@ public sealed class MemberAssetBenefitService
                     ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到指定的金额权益包。");
                 var member = await db.FindMemberByIdAsync(request.MemberId, token)
                     ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到关联会员。");
+                if (member.Deleted)
+                {
+                    throw new BusinessException(BizErrorCode.StateConflict, "该会员已被删除或合并，禁止执行批量提货。");
+                }
 
                 var now = DateTime.UtcNow;
                 var localNow = DateTime.Now;

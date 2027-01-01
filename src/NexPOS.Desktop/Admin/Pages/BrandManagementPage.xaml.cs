@@ -291,8 +291,9 @@ public partial class BrandManagementPage : UserControl, IAdminPage
             return;
         }
 
-        if (MessageBox.Show($"确认删除品牌「{brand.Name}」吗？若该品牌下仍有商品将被拒绝删除。", "删除确认",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "删除确认",
+                $"确认删除品牌「{brand.Name}」吗？若该品牌下仍有商品将被拒绝删除。",
+                confirmText: "确认删除", isDanger: true))
         {
             return;
         }

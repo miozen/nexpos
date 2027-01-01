@@ -13,6 +13,7 @@ public partial class PrintConfigPage : UserControl, IAdminPage
     private readonly CurrentUserSession _session;
     private string? _savedSnapshot;
     private bool _loading;
+    private bool _isSaving;
 
     public PrintConfigPage(StoreConfigService storeConfig, ReceiptPrintCoordinator receiptPrint, CurrentUserSession session)
     {
@@ -63,6 +64,9 @@ public partial class PrintConfigPage : UserControl, IAdminPage
 
     private async void OnSaveClick(object sender, RoutedEventArgs e)
     {
+        if (_isSaving) return;
+        _isSaving = true;
+        if (sender is Button btn) btn.IsEnabled = false;
         try
         {
             using (_session.BeginAdminScope())
@@ -83,6 +87,11 @@ public partial class PrintConfigPage : UserControl, IAdminPage
         catch (Exception ex)
         {
             FeedbackBar.Show(FeedbackLevel.Error, $"保存打印配置失败：{ex.Message}");
+        }
+        finally
+        {
+            _isSaving = false;
+            if (sender is Button btn2) btn2.IsEnabled = true;
         }
     }
 

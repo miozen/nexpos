@@ -522,8 +522,9 @@ public partial class GoodsManagementPage : UserControl, IAdminPage
 
     private async Task DeleteProductAsync(ProductView product)
     {
-        if (MessageBox.Show($"确认删除商品「{product.Name}」？此操作不可撤销。", "删除确认",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "删除确认",
+                $"确认删除商品「{product.Name}」？此操作不可撤销。",
+                confirmText: "确认删除", isDanger: true))
         {
             return;
         }
@@ -582,8 +583,9 @@ public partial class GoodsManagementPage : UserControl, IAdminPage
             return;
         }
 
-        if (MessageBox.Show($"确认删除分类「{item.Category.Name}」吗？若存在子分类或关联商品将被拒绝。", "删除确认",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "删除确认",
+                $"确认删除分类「{item.Category.Name}」吗？若存在子分类或关联商品将被拒绝。",
+                confirmText: "确认删除", isDanger: true))
         {
             return;
         }

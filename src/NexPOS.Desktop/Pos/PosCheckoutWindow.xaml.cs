@@ -627,12 +627,12 @@ public partial class PosCheckoutWindow : Window
     {
         if (_cart.Count > 0)
         {
-            var confirm = MessageBox.Show(
-                "当前购物车还有未结算商品，切换收银员将返回登录页，确定继续吗？",
-                "切换收银员",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
-            if (confirm != MessageBoxResult.Yes)
+            if (!Controls.NebulaConfirmDialog.Confirm(
+                    this,
+                    "切换收银员",
+                    "当前购物车还有未结算商品，切换收银员将返回登录页，确定继续吗？",
+                    confirmText: "确认切换",
+                    isDanger: true))
             {
                 RestoreScanFocus();
                 return;

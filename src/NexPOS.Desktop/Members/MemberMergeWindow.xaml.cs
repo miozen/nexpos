@@ -120,11 +120,9 @@ public partial class MemberMergeWindow : Window
             return;
         }
 
-        if (MessageBox.Show(
+        if (!Controls.NebulaConfirmDialog.Confirm(this, "确认会员合并",
                 $"确认将源会员「{_source.Name}」合并到目标会员「{SelectedTarget.DisplayLabel}」吗？此操作不可撤销。",
-                "确认会员合并",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                confirmText: "确认合并", isDanger: true))
         {
             return;
         }

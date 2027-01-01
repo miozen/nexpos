@@ -11,9 +11,8 @@
         <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="12,10" Margin="0,0,0,10">
             <DockPanel LastChildFill="False">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBox x:Name="SearchBox" Style="{StaticResource AppTextBox}" Width="240" Margin="0,0,8,0"
-                             ToolTip="搜索目录或菜单名称 / 权限标识 / 路由" KeyDown="OnSearchKeyDown" />
-                    <Button Content="搜索" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Click="OnSearchClick" />
+                    <controls:UnifiedSearchBox x:Name="SearchBox" Width="260" Margin="0,0,8,0"
+                                               Placeholder="搜索目录或菜单名称 / 权限标识 / 路由" />
                     <Button x:Name="ToggleAllBtn" Content="展开全部" Style="{StaticResource OutlineButton}" Click="OnToggleAllClick" />
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">

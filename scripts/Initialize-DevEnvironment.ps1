@@ -26,9 +26,9 @@ $ErrorActionPreference = 'Stop'
 
 # ---- 预期配置（本项目固定路径） ----
 $Expected = [ordered]@{
-    'WANXIANG_PROJECT_ROOT' = 'D:\20_Projects\nexpos\nexpos'
-    'WANXIANG_LEGACY_ROOT'  = 'D:\20_Projects\money-pos'
-    'WANXIANG_DATA_ROOT'    = 'D:\30_Data\WanxiangPOS-Dev'
+    'NEXPOS_PROJECT_ROOT'   = 'D:\20_Projects\nexpos'
+    'NEXPOS_LEGACY_ROOT'    = 'D:\20_Projects\nexpos\money-pos'
+    'NEXPOS_DATA_ROOT'      = 'D:\30_Data\NexPOS-Dev'
 }
 
 # ---- 数据子目录 ----

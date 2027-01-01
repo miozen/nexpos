@@ -70,4 +70,13 @@ public partial class ComboEditorWindow : Window
             StatusText.Text = ex.Message;
         }
     }
+
+    private void OnWindowPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape)
+        {
+            e.Handled = true;
+            Close();
+        }
+    }
 }

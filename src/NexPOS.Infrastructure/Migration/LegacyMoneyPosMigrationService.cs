@@ -63,7 +63,8 @@ public sealed class LegacyMoneyPosMigrationService : ILegacyMigrationService
             throw new BusinessException(BizErrorCode.ValidationFailed, "旧版备份 ZIP 文件不存在。");
         }
 
-        var stagingRoot = Path.Combine(Path.GetTempPath(), $"nexpos_r41_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_storage.StagingDirectory);
+        var stagingRoot = Path.Combine(_storage.StagingDirectory, $"nexpos_r41_{Guid.NewGuid():N}");
         var extractDir = Path.Combine(stagingRoot, "extract");
         var stagingDbPath = Path.Combine(stagingRoot, "nexpos.db");
         var stagingAssetsDir = Path.Combine(stagingRoot, "assets");
@@ -321,6 +322,17 @@ public sealed class LegacyMoneyPosMigrationService : ILegacyMigrationService
 
         try
         {
+            // A-09: 删侧车前先对现有库执行 wal_checkpoint(TRUNCATE)，防止未落盘 WAL 帧在回退副本中丢失
+            if (File.Exists(liveDb))
+            {
+                var ckConnStr = new SqliteConnectionStringBuilder { DataSource = liveDb, Pooling = false }.ToString();
+                using var ckConn = new SqliteConnection(ckConnStr);
+                ckConn.Open();
+                using var ckCmd = ckConn.CreateCommand();
+                ckCmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                ckCmd.ExecuteNonQuery();
+            }
+
             // STAB-05: 严格清理 -wal/-shm/-journal 侧车文件（含短暂重试），杜绝旧 WAL 污染迁移库
             DeleteSidecarsStrict(liveDb);
 

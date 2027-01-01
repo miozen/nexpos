@@ -4,7 +4,7 @@
         Title="会员资料"
         Width="660"
         SizeToContent="Height"
-        MaxHeight="760"
+        MaxHeight="680"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         Background="{StaticResource AdminBackgroundBrush}"

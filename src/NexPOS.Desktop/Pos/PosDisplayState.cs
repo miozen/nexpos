@@ -8,7 +8,7 @@ namespace NexPOS.Desktop.Pos;
 public sealed partial class PosDisplayState : ObservableObject
 {
     [ObservableProperty]
-    private string _storeName = "万象门店";
+    private string _storeName = "NexPOS 门店";
 
     [ObservableProperty]
     private string _storeCode = "store-01";

@@ -2,9 +2,11 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using NexPOS.Application.Abstractions;
 using NexPOS.Domain.Shared;
+using NexPOS.Infrastructure.Persistence;
 
 namespace NexPOS.Infrastructure.Backup;
 
@@ -479,6 +481,17 @@ public sealed class BackupService : IBackupService
             }
 
             await EnforceWalAndFullSyncAsync(_storage.DatabasePath, ct);
+
+            // A-08: 恢复旧版本 Schema 备份后自动补齐 EF Core 增量迁移并刷新连接池，防止运行期报缺表/缺列
+            var migrateOptions = new DbContextOptionsBuilder<WanxiangDbContext>()
+                .UseSqlite(new SqliteConnectionStringBuilder { DataSource = _storage.DatabasePath, Pooling = false }.ToString())
+                .Options;
+            await using (var migrateCtx = new WanxiangDbContext(migrateOptions))
+            {
+                await migrateCtx.Database.MigrateAsync(ct);
+            }
+            SqliteConnection.ClearAllPools();
+
             TryDeleteDirectory(backupOldAssetsDir);
         }
         catch

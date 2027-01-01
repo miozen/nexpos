@@ -339,12 +339,12 @@ public partial class UserManagementPage : UserControl, IAdminPage
     private async Task ToggleUserAsync(UserListItem user)
     {
         var actionLabel = user.Enabled ? "停用" : "启用";
-        var confirm = MessageBox.Show(
-            $"确认{actionLabel}员工账号「{user.DisplayName}（{user.Username}）」吗？",
-            "状态变更确认",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
-        if (confirm != MessageBoxResult.Yes)
+        if (!NebulaConfirmDialog.Confirm(
+                Window.GetWindow(this),
+                "状态变更确认",
+                $"确认{actionLabel}员工账号「{user.DisplayName}（{user.Username}）」吗？",
+                confirmText: $"确认{actionLabel}",
+                isDanger: user.Enabled))
         {
             return;
         }

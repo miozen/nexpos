@@ -61,8 +61,9 @@ public partial class MemberLevelManageWindow : Window
     private async void OnDeleteRowClick(object sender, RoutedEventArgs e)
     {
         if (sender is not Button btn || btn.DataContext is not LevelRow row) return;
-        if (MessageBox.Show($"确认删除品牌会员等级「{row.Level.DisplayName}」吗？已被品牌开放或商品引用时将拒绝删除。",
-                "删除确认", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (!Controls.NebulaConfirmDialog.Confirm(this, "删除确认",
+                $"确认删除品牌会员等级「{row.Level.DisplayName}」吗？已被品牌开放或商品引用时将拒绝删除。",
+                confirmText: "确认删除", isDanger: true))
         {
             return;
         }

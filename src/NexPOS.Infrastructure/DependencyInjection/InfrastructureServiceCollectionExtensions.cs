@@ -43,8 +43,13 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddDbContextFactory<WanxiangDbContext>((sp, options) =>
         {
             var interceptor = sp.GetRequiredService<SqlitePragmaInterceptor>();
+            var connStr = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+            {
+                DataSource = storage.DatabasePath,
+                Pooling = true
+            }.ToString();
             options.UseSqlite(
-                $"Data Source={storage.DatabasePath};Pooling=True;",
+                connStr,
                 sqlite => sqlite.MigrationsAssembly(typeof(WanxiangDbContext).Assembly.FullName));
             options.ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));
             options.AddInterceptors(interceptor);

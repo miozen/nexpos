@@ -46,7 +46,7 @@ public sealed record CloudBackupUploadResult(
 /// Cloudflare R2 / S3 兼容加密全库云备份应用服务（D-046 方案 A）：
 /// 复用本地热备 ZIP，经 AES-256-GCM 端到端加密后上传至云端，支持自动轮转、下载解密与一键安全恢复。
 /// </summary>
-public sealed class CloudBackupService
+public sealed class CloudBackupService : IDisposable
 {
     private readonly IPersistenceSessionFactory _sessionFactory;
     private readonly IWriteCoordinator _writeCoordinator;
@@ -59,6 +59,10 @@ public sealed class CloudBackupService
 
     private readonly SemaphoreSlim _runLock = new(1, 1);
     private DateTime _lastAutoAttemptUtc = DateTime.MinValue;
+    private DateTime _lastScheduledLocalDate = DateTime.MinValue;
+    private string? _lastScheduledLocalZipPath;
+
+    public void Dispose() => _runLock.Dispose();
 
     public CloudBackupService(
         IPersistenceSessionFactory sessionFactory,
@@ -291,8 +295,23 @@ public sealed class CloudBackupService
             }
 
             _lastAutoAttemptUtc = nowUtc;
-            var local = await _backupService.CreateBackupAsync(kind: "Scheduled", ct: ct).ConfigureAwait(false);
-            await EncryptAndUploadCoreAsync(config, local.ArchivePath, ct).ConfigureAwait(false);
+            // A-08: 当日若已创建本地定时热备包（例如前次上传因断网失败），重试时复用该本地包避免重复落盘撑爆磁盘
+            string localArchivePath;
+            if (_lastScheduledLocalDate == nowLocal.Date &&
+                !string.IsNullOrWhiteSpace(_lastScheduledLocalZipPath) &&
+                File.Exists(_lastScheduledLocalZipPath))
+            {
+                localArchivePath = _lastScheduledLocalZipPath;
+            }
+            else
+            {
+                var local = await _backupService.CreateBackupAsync(kind: "Daily", ct: ct).ConfigureAwait(false);
+                localArchivePath = local.ArchivePath;
+                _lastScheduledLocalDate = nowLocal.Date;
+                _lastScheduledLocalZipPath = localArchivePath;
+            }
+
+            await EncryptAndUploadCoreAsync(config, localArchivePath, ct).ConfigureAwait(false);
             return true;
         }
         finally
@@ -324,9 +343,13 @@ public sealed class CloudBackupService
             try
             {
                 var remoteList = await _storageClient.ListObjectsAsync(conn, config.KeyPrefix, ct).ConfigureAwait(false);
-                if (remoteList.Count > config.RetentionCount)
+                var ordered = remoteList
+                    .OrderByDescending(x => x.LastModifiedUtc)
+                    .ThenByDescending(x => x.ObjectKey, StringComparer.Ordinal)
+                    .ToList();
+                if (ordered.Count > config.RetentionCount)
                 {
-                    foreach (var obsolete in remoteList.Skip(config.RetentionCount))
+                    foreach (var obsolete in ordered.Skip(config.RetentionCount))
                     {
                         await _storageClient.DeleteObjectAsync(conn, obsolete.ObjectKey, ct).ConfigureAwait(false);
                         pruned++;
@@ -338,12 +361,18 @@ public sealed class CloudBackupService
                 // 清理超期旧包失败不影响本次上传成功状态
             }
 
-            await RecordOutcomeAsync(success: true, encFileName, error: null, ct).ConfigureAwait(false);
+            await RecordOutcomeAsync(success: true, encFileName, error: null, CancellationToken.None).ConfigureAwait(false);
             return new CloudBackupUploadResult(localZipPath, objectKey, encFileName, encLength, pruned);
         }
         catch (Exception ex)
         {
-            await RecordOutcomeAsync(success: false, uploadedFileName: null, error: ex.Message, ct).ConfigureAwait(false);
+            try
+            {
+                await RecordOutcomeAsync(success: false, uploadedFileName: null, error: ex.Message, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch
+            {
+            }
             throw;
         }
         finally

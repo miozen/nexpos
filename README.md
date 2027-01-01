@@ -3,15 +3,15 @@
 > 状态：已由原 Wanxiang POS 正式更名为 **NexPOS**，并切换至 **UI 优先、按功能模块垂直迁移** 路线（方案 B：保留现有工程及公共基础设施，按模块重新组织 UI 与后端接入）。详见 [docs/NexPOS-MIGRATION-DECISIONS.md](docs/NexPOS-MIGRATION-DECISIONS.md)。
 
 本仓库为原 Money-POS 的 Windows 原生桌面端迁移项目（`.NET 10 + WPF + EF Core 10 + SQLite`）。
-旧版参考项目位于 `D:\20_Projects\wanxiang-pos\money-pos`，**严格只读**。
+旧版唯一权威参考项目位于 `D:\20_Projects\nexpos\money-pos`（V1.0.14，见 D-038），**严格只读**。
 
 ## 目录约定
 
 | 路径 | 用途 |
 | --- | --- |
-| `D:\20_Projects\wanxiang-pos\nexpos` | NexPOS 源码仓库（本目录） |
-| `D:\20_Projects\wanxiang-pos\money-pos` | 旧版参考，只读 |
-| `D:\30_Data\WanxiangPOS-Dev` | 独立开发数据目录（不在 Git 仓库内） |
+| `D:\20_Projects\nexpos` | NexPOS 源码仓库（本目录） |
+| `D:\20_Projects\nexpos\money-pos` | 旧版 V1.0.14 参考，只读 |
+| `D:\30_Data\NexPOS-Dev` | 独立开发数据目录（不在 Git 仓库内） |
 
 数据目录子目录：`dev`（开发）、`test`（测试）、`migration`（迁移）、`backup`（备份）、`logs`（日志）。
 
@@ -19,9 +19,9 @@
 
 | 变量 | 值 |
 | --- | --- |
-| `WANXIANG_PROJECT_ROOT` | `D:\20_Projects\wanxiang-pos\nexpos` |
-| `WANXIANG_LEGACY_ROOT` | `D:\20_Projects\wanxiang-pos\money-pos` |
-| `WANXIANG_DATA_ROOT` | `D:\30_Data\WanxiangPOS-Dev` |
+| `NEXPOS_PROJECT_ROOT` | `D:\20_Projects\nexpos` |
+| `NEXPOS_LEGACY_ROOT` | `D:\20_Projects\nexpos\money-pos` |
+| `NEXPOS_DATA_ROOT` | `D:\30_Data\NexPOS-Dev` |
 
 初始化脚本会将以上变量持久化写入 Windows 用户级环境变量（`HKCU:\Environment`），并同步至当前进程；重新启动终端或桌面应用后会自动继承。若在已有终端窗口中执行并希望立即在当前会话生效，可使用点源方式执行（`. .\scripts\Initialize-DevEnvironment.ps1`）。
 

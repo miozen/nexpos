@@ -183,9 +183,9 @@ public partial class ProductEditorWindow : Window
             return;
         }
 
-        if (HasMatrixInput() && MessageBox.Show(
-                "切换品牌会清空当前价格矩阵，是否继续？", "确认切换品牌",
-                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+        if (HasMatrixInput() && !Controls.NebulaConfirmDialog.Confirm(this, "确认切换品牌",
+                "切换品牌会清空当前价格矩阵，是否继续？",
+                confirmText: "确认切换", isDanger: true))
         {
             var previous = _loadedBrandItem;
             BrandCombo.SelectedItem = previous;

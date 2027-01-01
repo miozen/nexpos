@@ -12,7 +12,7 @@ namespace NexPOS.Application.CloudSync;
 /// - 负责本机配置管理、安全显隐密钥、连接测试、状态投影、首次回填/全量重推及 Outbox 调度分发。
 /// - 写 SQLite 均经 IWriteCoordinator；HTTPS 发布绝不持有 SQLite 写锁或业务事务。
 /// </summary>
-public sealed class MemberCloudSyncService
+public sealed class MemberCloudSyncService : IDisposable
 {
     private readonly IPersistenceSessionFactory _sessionFactory;
     private readonly IWriteCoordinator _writeCoordinator;
@@ -22,6 +22,8 @@ public sealed class MemberCloudSyncService
     private readonly ILogger<MemberCloudSyncService> _logger;
     private readonly Func<DateTime> _utcNow;
     private readonly SemaphoreSlim _dispatchGate = new(1, 1);
+
+    public void Dispose() => _dispatchGate.Dispose();
 
     public MemberCloudSyncService(
         IPersistenceSessionFactory sessionFactory,

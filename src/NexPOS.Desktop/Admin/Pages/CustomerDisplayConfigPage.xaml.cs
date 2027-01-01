@@ -31,6 +31,7 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
     private int _currentSlideIndex;
     private string? _savedSnapshot;
     private bool _loading;
+    private bool _isSaving;
 
     public CustomerDisplayConfigPage(
         CustomerDisplayConfigService service,
@@ -135,12 +136,15 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
 
     private async void OnSaveClick(object sender, RoutedEventArgs e)
     {
+        if (_isSaving) return;
         if (!int.TryParse(IntervalBox.Text.Trim(), out var interval) || interval is < 3 or > 60)
         {
             FeedbackBar.Show(FeedbackLevel.Warning, "海报轮播间隔必须为 3 到 60 之间的整数秒。");
             return;
         }
 
+        _isSaving = true;
+        if (sender is Button btn) btn.IsEnabled = false;
         try
         {
             var qrDtos = _qrItems
@@ -172,6 +176,11 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
         catch (Exception ex)
         {
             FeedbackBar.Show(FeedbackLevel.Error, $"保存客显配置失败：{ex.Message}");
+        }
+        finally
+        {
+            _isSaving = false;
+            if (sender is Button btn2) btn2.IsEnabled = true;
         }
     }
 

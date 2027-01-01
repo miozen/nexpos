@@ -441,12 +441,12 @@ public partial class MemberProfileSamplePage : UserControl, IAdminPage
 
     private async Task DeleteMemberAsync(MemberRow row)
     {
-        var confirm = MessageBox.Show(
-            $"确认删除会员「{row.Name}」（{row.Phone}）吗？\n删除前系统会自动执行余额、券额及关联记录守卫校验。",
-            "删除确认",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
-        if (confirm != MessageBoxResult.Yes)
+        if (!NebulaConfirmDialog.Confirm(
+                Window.GetWindow(this),
+                "删除确认",
+                $"确认删除会员「{row.Name}」（{row.Phone}）吗？\n删除前系统会自动执行余额、券额及关联记录守卫校验。",
+                confirmText: "确认删除",
+                isDanger: true))
         {
             return;
         }
@@ -664,12 +664,12 @@ public partial class MemberProfileSamplePage : UserControl, IAdminPage
             return true;
         }
 
-        var result = MessageBox.Show(
-            UnsavedChangesMessage,
-            "未保存修改确认",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
-        if (result == MessageBoxResult.Yes)
+        if (NebulaConfirmDialog.Confirm(
+                Window.GetWindow(this),
+                "未保存修改确认",
+                UnsavedChangesMessage,
+                confirmText: "确认放弃",
+                isDanger: true))
         {
             _isNoteDirty = false;
             UnsavedBadgeText.Visibility = Visibility.Collapsed;

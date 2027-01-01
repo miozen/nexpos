@@ -386,41 +386,49 @@ public sealed class OperatingLedgerService
             var nowUtc = DateTime.UtcNow;
             var copied = 0;
             await session.BeginTransactionAsync(token);
-            foreach (var src in prevFixed)
+            try
             {
-                if (existingTargetCatIds.Contains(src.CategoryId))
+                foreach (var src in prevFixed)
                 {
-                    continue;
+                    if (existingTargetCatIds.Contains(src.CategoryId))
+                    {
+                        continue;
+                    }
+
+                    var day = Math.Min(src.BusinessDate.Day, DateTime.DaysInMonth(targetStart.Year, targetStart.Month));
+                    var newDate = new DateTime(targetStart.Year, targetStart.Month, day);
+                    var newSummary = src.Summary.Replace($"{prevStart.Month}月", $"{targetStart.Month}月", StringComparison.Ordinal);
+                    await session.AddOperatingEntryAsync(OperatingEntry.Create(
+                        newDate,
+                        OperatingCategory.DirectionExpense,
+                        src.CategoryId,
+                        src.CategoryName,
+                        src.Amount,
+                        src.PayMethod,
+                        newSummary,
+                        string.IsNullOrWhiteSpace(src.Remark) ? "由上月固定费用复制" : src.Remark,
+                        operatorName,
+                        nowUtc), token);
+                    copied++;
                 }
 
-                var day = Math.Min(src.BusinessDate.Day, DateTime.DaysInMonth(targetStart.Year, targetStart.Month));
-                var newDate = new DateTime(targetStart.Year, targetStart.Month, day);
-                var newSummary = src.Summary.Replace($"{prevStart.Month}月", $"{targetStart.Month}月", StringComparison.Ordinal);
-                await session.AddOperatingEntryAsync(OperatingEntry.Create(
-                    newDate,
-                    OperatingCategory.DirectionExpense,
-                    src.CategoryId,
-                    src.CategoryName,
-                    src.Amount,
-                    src.PayMethod,
-                    newSummary,
-                    string.IsNullOrWhiteSpace(src.Remark) ? "由上月固定费用复制" : src.Remark,
-                    operatorName,
-                    nowUtc), token);
-                copied++;
-            }
+                if (copied > 0)
+                {
+                    await session.SaveChangesAsync(token);
+                    await session.CommitAsync(token);
+                }
+                else
+                {
+                    await session.RollbackAsync(token);
+                }
 
-            if (copied > 0)
-            {
-                await session.SaveChangesAsync(token);
-                await session.CommitAsync(token);
+                return copied;
             }
-            else
+            catch
             {
-                await session.RollbackAsync(token);
+                await session.RollbackAsync(CancellationToken.None);
+                throw;
             }
-
-            return copied;
         }, ct);
     }
 }

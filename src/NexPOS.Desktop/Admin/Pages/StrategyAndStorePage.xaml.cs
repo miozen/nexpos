@@ -15,6 +15,7 @@ public partial class StrategyAndStorePage : UserControl, IAdminPage
     private bool _loadedCloudSyncEnabled;
     private string? _savedSnapshot;
     private bool _loading;
+    private bool _isSaving;
 
     public StrategyAndStorePage(StoreConfigService storeConfig, CurrentUserSession session)
     {
@@ -75,6 +76,7 @@ public partial class StrategyAndStorePage : UserControl, IAdminPage
 
     private async void OnSaveAllClick(object sender, RoutedEventArgs e)
     {
+        if (_isSaving) return;
         if (!decimal.TryParse(TrafficOrderBox.Text.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var tOrder) ||
             !decimal.TryParse(TrafficValueBox.Text.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var tValue) ||
             !int.TryParse(LeadTimeBox.Text.Trim(), out var lead) ||
@@ -88,6 +90,8 @@ public partial class StrategyAndStorePage : UserControl, IAdminPage
             return;
         }
 
+        _isSaving = true;
+        if (sender is Button btn) btn.IsEnabled = false;
         try
         {
             using (_session.BeginAdminScope())
@@ -124,6 +128,11 @@ public partial class StrategyAndStorePage : UserControl, IAdminPage
         catch (Exception ex)
         {
             FeedbackBar.Show(FeedbackLevel.Error, $"保存配置失败：{ex.Message}");
+        }
+        finally
+        {
+            _isSaving = false;
+            if (sender is Button btn2) btn2.IsEnabled = true;
         }
     }
 

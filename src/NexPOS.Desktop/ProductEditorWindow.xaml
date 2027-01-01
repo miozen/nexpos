@@ -5,7 +5,7 @@
         SizeToContent="Height"
         Width="700"
         MinHeight="500"
-        MaxHeight="880"
+        MaxHeight="680"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource AdminBackgroundBrush}"

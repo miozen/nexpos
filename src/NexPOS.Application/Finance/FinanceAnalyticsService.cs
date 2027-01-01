@@ -344,8 +344,8 @@ public sealed class FinanceAnalyticsService
         var shiftEffective = shiftOrders.Where(o => IsEffective(o.Status)).ToList();
         var shiftPays = pays.Where(p => shiftOrderNos.Contains(p.OrderNo)).ToList();
 
-        // DEF-034 / STAB-20: 交接班统一按扣找零后的 NetAmount 统计，并纳入金额权益提货扫码补差实收
-        var cashPay = PosMath.RoundHalfUp(shiftPays.Where(p => IsCode(p.PayMethodCode, "CASH")).Sum(p => p.NetAmount));
+        // DEF-034 / STAB-20 / A-04: 交接班统一按扣找零后的 NetAmount 统计，并完整纳入金额权益提货现金/扫码补差实收
+        var cashPay = PosMath.RoundHalfUp(shiftPays.Where(p => IsCode(p.PayMethodCode, "CASH")).Sum(p => p.NetAmount) + pickupMakeupCash);
         var balancePay = PosMath.RoundHalfUp(shiftPays.Where(p => IsCode(p.PayMethodCode, "BALANCE")).Sum(p => p.NetAmount));
         var scanPays = shiftPays.Where(p => IsCode(p.PayMethodCode, "AGGREGATE")).ToList();
         var scanPay = PosMath.RoundHalfUp(scanPays.Sum(p => p.NetAmount) + pickupMakeupScan);
@@ -431,7 +431,7 @@ public sealed class FinanceAnalyticsService
         var rechargeTotal = PosMath.RoundHalfUp(shiftRecharges.Sum(r => r.RealAmount));
         var rechargeScan = PosMath.RoundHalfUp(Math.Max(0m, rechargeTotal - rechargeCash));
 
-        var expectedCashDrawer = PosMath.RoundHalfUp(cashPay + rechargeCash + pickupMakeupCash - cashRefund);
+        var expectedCashDrawer = PosMath.RoundHalfUp(cashPay + rechargeCash - cashRefund);
 
         var memberCouponPay = PosMath.RoundHalfUp(shiftEffective.Sum(o => o.ActualCouponDeduct));
         var voucherDiscount = PosMath.RoundHalfUp(shiftEffective.Sum(o => o.UseVoucherAmount));
@@ -1341,7 +1341,13 @@ public sealed class FinanceAnalyticsService
             else
             {
                 var share = PosMath.RoundHalfUp(targetSales / netLines.Count);
-                for (var idx = 0; idx < netLines.Count; idx++) allocated[idx] = share;
+                decimal running = 0m;
+                for (var idx = 0; idx < netLines.Count; idx++)
+                {
+                    allocated[idx] = share;
+                    running += share;
+                }
+                allocated[0] = PosMath.RoundHalfUp(allocated[0] + (targetSales - running));
             }
 
             for (var idx = 0; idx < netLines.Count; idx++)

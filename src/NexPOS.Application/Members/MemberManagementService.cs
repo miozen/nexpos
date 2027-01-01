@@ -260,6 +260,10 @@ public sealed class MemberManagementService
                 {
                     member = await session.FindMemberByIdAsync(request.Id.Value, token)
                         ?? throw new BusinessException(BizErrorCode.MemberNotFound, "会员不存在或已被删除");
+                    if (member.Deleted)
+                    {
+                        throw new BusinessException(BizErrorCode.StateConflict, "会员已被删除或合并，禁止编辑。");
+                    }
                     member.Update(request.Name, request.Type, request.Phone, request.Province ?? string.Empty,
                         request.City ?? string.Empty, request.District ?? string.Empty, request.Address ?? string.Empty,
                         request.Coupon, request.Remark ?? string.Empty, operatorName, DateTime.UtcNow);

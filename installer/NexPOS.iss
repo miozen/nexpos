@@ -100,9 +100,16 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\app\{#MyAppExeName}"; Worki
 Filename: "{app}\app\{#MyAppExeName}"; WorkingDir: "{app}\app"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+const
+  DRIVE_FIXED = 3;
+
+function GetDriveTypeW(lpRootPathName: string): UINT;
+  external 'GetDriveTypeW@kernel32.dll stdcall';
+
 function GetDefaultInstallRoot(Param: string): string;
 begin
-  if DirExists('D:\') then
+  // 仅当 D:\ 为本地固定硬盘（非光驱/只读恢复分区）时默认推荐 D:\NexPOS
+  if (GetDriveTypeW('D:\') = DRIVE_FIXED) and DirExists('D:\') then
     Result := 'D:\NexPOS'
   else
     Result := 'C:\NexPOS';
@@ -125,6 +132,16 @@ begin
   if CurPageID = wpSelectDir then
   begin
     SelectedDir := RemoveBackslashUnlessRoot(Trim(WizardDirValue));
+
+    // 拦截直接选择盘符根目录（如 D:\ 或 C:\）
+    if (Length(SelectedDir) <= 3) and (Pos(':', SelectedDir) = 2) then
+    begin
+      MsgBox(
+        '请勿直接安装到磁盘根目录（如 D:\），建议选择独立文件夹（如 D:\NexPOS）。',
+        mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
 
     if IsPathInsideDir(SelectedDir, ExpandConstant('{commonpf}')) or
        IsPathInsideDir(SelectedDir, ExpandConstant('{commonpf32}')) or

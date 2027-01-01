@@ -178,6 +178,46 @@ public sealed class CloudBackupTests : IDisposable
         Assert.Equal(20480L, items[0].SizeBytes);
         Assert.Equal("nexpos/NexPOS_Backup_20270101_030000.zip.enc", items[1].ObjectKey);
         Assert.Equal(10240L, items[1].SizeBytes);
+
+        // A-01 回归：WebDAV 端点含子路径（如坚果云 /dav）时必须剥离基路径，防止下载/删除双拼 404
+        const string subpathXml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <D:multistatus xmlns:D="DAV:">
+              <D:response>
+                <D:href>https://dav.jianguoyun.com/dav/store-01/NexPOS_Backup_20270103_030000.zip.enc</D:href>
+                <D:propstat><D:prop><D:getcontentlength>4096</D:getcontentlength></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>
+              </D:response>
+            </D:multistatus>
+            """;
+        var subItems = NexPOS.Infrastructure.Backup.WebDavCloudBackupStorageClient.ParsePropfindResponse(
+            subpathXml, "https://dav.jianguoyun.com/dav");
+        Assert.Single(subItems);
+        Assert.Equal("store-01/NexPOS_Backup_20270103_030000.zip.enc", subItems[0].ObjectKey);
+    }
+
+    [Fact]
+    public async Task BackupArchiveCrypto_V2StreamingHandlesMultiChunkFile()
+    {
+        Directory.CreateDirectory(_tempRoot);
+        var plain = Path.Combine(_tempRoot, "large.bin");
+        var enc = Path.Combine(_tempRoot, "large.bin.enc");
+        var dec = Path.Combine(_tempRoot, "large.out");
+
+        // 5 MiB（超过 4 MiB 单块，触发多块流式 AES-256-GCM 加密与解密）
+        var original = new byte[5 * 1024 * 1024 + 123];
+        Random.Shared.NextBytes(original);
+        await File.WriteAllBytesAsync(plain, original);
+
+        await BackupArchiveCrypto.EncryptFileAsync(plain, enc, "StreamPass#2027");
+        var header = new byte[5];
+        await using (var fs = File.OpenRead(enc))
+        {
+            await fs.ReadExactlyAsync(header);
+        }
+        Assert.Equal((byte)2, header[4]); // FormatVersion = 2
+
+        await BackupArchiveCrypto.DecryptFileAsync(enc, dec, "StreamPass#2027");
+        Assert.Equal(original, await File.ReadAllBytesAsync(dec));
     }
 
     public void Dispose()

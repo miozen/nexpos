@@ -29,6 +29,8 @@ public partial class PermissionCatalogPage : UserControl, IAdminPage
         _permService = permService;
         _session = session;
         _onNavigationChanged = onNavigationChanged;
+        SearchBox.SearchSubmitted += RenderVisibleRows;
+        SearchBox.Cleared += RenderVisibleRows;
         Loaded += async (_, _) => await LoadAsync();
     }
 

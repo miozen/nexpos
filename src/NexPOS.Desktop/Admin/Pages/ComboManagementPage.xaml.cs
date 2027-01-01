@@ -284,8 +284,9 @@ public partial class ComboManagementPage : UserControl, IAdminPage
 
     private async Task DeleteComboAsync(ProductView product)
     {
-        if (MessageBox.Show($"确认删除套餐「{product.Name}」吗？此操作不可撤销。", "删除确认",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (!NebulaConfirmDialog.Confirm(Window.GetWindow(this), "删除确认",
+                $"确认删除套餐「{product.Name}」吗？此操作不可撤销。",
+                confirmText: "确认删除", isDanger: true))
         {
             return;
         }

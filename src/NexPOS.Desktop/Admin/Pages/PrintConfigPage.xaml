@@ -82,7 +82,7 @@
                     <Border Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="4"
                             Width="276" HorizontalAlignment="Center" Padding="16,18" Margin="0,0,0,12">
                         <StackPanel>
-                            <TextBlock x:Name="PreviewHeaderText" Text="万象收银" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+                            <TextBlock x:Name="PreviewHeaderText" Text="NexPOS" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
                             <TextBlock x:Name="PreviewWelcomeText" Text="欢迎光临，祝您购物愉快！" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"
                                        HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,4,0,8" />
 
