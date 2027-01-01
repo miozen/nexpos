@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 using NexPOS.Application.Abstractions;
-using NexPOS.Application.Members;
+using NexPOS.Application.Shared;
 using NexPOS.Application.System;
 using NexPOS.Domain.CloudSync;
 using NexPOS.Domain.Goods;

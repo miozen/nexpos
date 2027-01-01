@@ -1,11 +1,12 @@
 using NexPOS.Application.Abstractions;
 using NexPOS.Domain.Members;
 
-namespace NexPOS.Application.Members;
+namespace NexPOS.Application.Shared;
 
 /// <summary>
 /// 会员品牌等级自动晋升守卫（1:1 复刻 V1.0.14 MemberBrandBenefitLedgerService.activateTierIfHigher）：
 /// 等级「只升不降」——仅当会员当前无该品牌等级，或目标等级排序高于当前等级时才执行晋升，绝不自动降级。
+/// 上移至 Application.Shared 供 Pos 与 Members 共同单向依赖，消除跨领域双向引用。
 /// </summary>
 internal static class MemberTierPromotionHelper
 {
