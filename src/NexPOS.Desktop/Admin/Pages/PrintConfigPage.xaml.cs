@@ -11,7 +11,7 @@ public partial class PrintConfigPage : UserControl, IAdminPage
     private readonly StoreConfigService _storeConfig;
     private readonly ReceiptPrintCoordinator _receiptPrint;
     private readonly CurrentUserSession _session;
-    private bool _dirty;
+    private string? _savedSnapshot;
     private bool _loading;
 
     public PrintConfigPage(StoreConfigService storeConfig, ReceiptPrintCoordinator receiptPrint, CurrentUserSession session)
@@ -24,7 +24,7 @@ public partial class PrintConfigPage : UserControl, IAdminPage
     }
 
     public string PageKey => AdminMenuTreeBuilder.KeySysPrintConfig;
-    public bool HasUnsavedChanges => _dirty;
+    public bool HasUnsavedChanges => !_loading && _savedSnapshot is not null && !string.Equals(CaptureFormSnapshot(), _savedSnapshot, StringComparison.Ordinal);
     public string UnsavedChangesMessage => "小票打印配置有未保存修改，确定离开吗？";
     public void SaveState(AdminWorkspaceStateStore store) { }
     public void DisposePage() { }
@@ -48,7 +48,7 @@ public partial class PrintConfigPage : UserControl, IAdminPage
             PhoneBox.Text = p.Phone ?? string.Empty;
             AddressBox.Text = p.Address ?? string.Empty;
             FooterBox.Text = p.FooterText ?? string.Empty;
-            _dirty = false;
+            _savedSnapshot = CaptureFormSnapshot();
             UpdatePreview();
         }
         catch (Exception ex)
@@ -77,7 +77,7 @@ public partial class PrintConfigPage : UserControl, IAdminPage
                     OpenDrawerCheck.IsChecked == true));
             }
 
-            _dirty = false;
+            _savedSnapshot = CaptureFormSnapshot();
             FeedbackBar.Show(FeedbackLevel.Success, "小票打印与硬件设置已保存生效。");
         }
         catch (Exception ex)
@@ -131,15 +131,23 @@ public partial class PrintConfigPage : UserControl, IAdminPage
         }
     }
 
+    private string CaptureFormSnapshot()
+        => string.Join("\u001F",
+            AutoPrintCheck.IsChecked == true ? "1" : "0",
+            OpenDrawerCheck.IsChecked == true ? "1" : "0",
+            HeaderBox.Text,
+            WelcomeBox.Text,
+            PhoneBox.Text,
+            AddressBox.Text,
+            FooterBox.Text);
+
     private void OnFieldChanged(object sender, TextChangedEventArgs e)
     {
-        if (!_loading) _dirty = true;
         UpdatePreview();
     }
 
     private void OnOptionChanged(object sender, RoutedEventArgs e)
     {
-        if (!_loading) _dirty = true;
     }
 
     private void UpdatePreview()

@@ -18,16 +18,18 @@ public partial class CloudSyncPage : UserControl, IAdminPage
 
     private bool _ready;
     private bool _suppressDirty;
-    private bool _isDirty;
     private bool _signingSecretVisible;
     private bool _searchSecretVisible;
+    private string? _savedSnapshot;
+    private string? _revealedSigningSecret;
+    private string? _revealedSearchSecret;
     private int _currentPage = 1;
     private int _pageSize = 50;
     private MemberCloudSyncConfigView? _lastConfig;
     private MemberCloudSyncStatusView? _lastStatus;
 
     public string PageKey => AdminMenuTreeBuilder.KeySysCloudSync;
-    public bool HasUnsavedChanges => _isDirty;
+    public bool HasUnsavedChanges => _ready && !_suppressDirty && _savedSnapshot is not null && !string.Equals(CaptureFormSnapshot(), _savedSnapshot, StringComparison.Ordinal);
     public string UnsavedChangesMessage => "NexPos云同步设置尚未保存，确认放弃修改并离开当前页面吗？";
 
     public CloudSyncPage(MemberCloudSyncService cloudSyncService, CurrentUserSession session)
@@ -150,6 +152,8 @@ public partial class CloudSyncPage : UserControl, IAdminPage
 
             _signingSecretVisible = false;
             _searchSecretVisible = false;
+            _revealedSigningSecret = null;
+            _revealedSearchSecret = null;
             SigningSecretPasswordBox.Password = string.Empty;
             SigningSecretTextBox.Text = string.Empty;
             SigningSecretPasswordBox.Visibility = Visibility.Visible;
@@ -183,9 +187,26 @@ public partial class CloudSyncPage : UserControl, IAdminPage
         }
         finally
         {
+            _savedSnapshot = CaptureFormSnapshot();
             _suppressDirty = false;
-            _isDirty = false;
         }
+    }
+
+    private string CaptureFormSnapshot()
+    {
+        var signingDirty = _signingSecretVisible
+            ? !string.Equals(SigningSecretTextBox.Text, _revealedSigningSecret ?? string.Empty, StringComparison.Ordinal)
+            : !string.IsNullOrEmpty(SigningSecretPasswordBox.Password);
+        var searchDirty = _searchSecretVisible
+            ? !string.Equals(SearchSecretTextBox.Text, _revealedSearchSecret ?? string.Empty, StringComparison.Ordinal)
+            : !string.IsNullOrEmpty(SearchSecretPasswordBox.Password);
+
+        return string.Join("\u001F",
+            EndpointBox.Text,
+            StoreIdBox.Text,
+            EnabledCheckBox.IsChecked == true ? "1" : "0",
+            signingDirty ? "1" : "0",
+            searchDirty ? "1" : "0");
     }
 
     private void ApplyStatus(MemberCloudSyncStatusView status)
@@ -246,17 +267,14 @@ public partial class CloudSyncPage : UserControl, IAdminPage
 
     private void OnFieldChanged(object sender, TextChangedEventArgs e)
     {
-        if (_ready && !_suppressDirty) _isDirty = true;
     }
 
     private void OnPasswordFieldChanged(object sender, RoutedEventArgs e)
     {
-        if (_ready && !_suppressDirty) _isDirty = true;
     }
 
     private void OnEnabledChanged(object sender, RoutedEventArgs e)
     {
-        if (_ready && !_suppressDirty) _isDirty = true;
     }
 
     private async void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -376,6 +394,7 @@ public partial class CloudSyncPage : UserControl, IAdminPage
             }
 
             _suppressDirty = true;
+            _revealedSigningSecret = revealed ?? string.Empty;
             SigningSecretTextBox.Text = revealed ?? SigningSecretPasswordBox.Password;
             SigningSecretPasswordBox.Visibility = Visibility.Collapsed;
             SigningSecretTextBox.Visibility = Visibility.Visible;
@@ -418,6 +437,7 @@ public partial class CloudSyncPage : UserControl, IAdminPage
             }
 
             _suppressDirty = true;
+            _revealedSearchSecret = revealed ?? string.Empty;
             SearchSecretTextBox.Text = revealed ?? SearchSecretPasswordBox.Password;
             SearchSecretPasswordBox.Visibility = Visibility.Collapsed;
             SearchSecretTextBox.Visibility = Visibility.Visible;

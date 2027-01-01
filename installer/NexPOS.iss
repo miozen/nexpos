@@ -58,6 +58,9 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+WizardImageFile=assets\wizard-banner.bmp
+WizardSmallImageFile=assets\wizard-small.bmp
+WizardImageStretch=yes
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputBaseFilename}
 

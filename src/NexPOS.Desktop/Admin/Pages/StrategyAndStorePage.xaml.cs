@@ -12,7 +12,8 @@ public partial class StrategyAndStorePage : UserControl, IAdminPage
     private readonly StoreConfigService _storeConfig;
     private readonly CurrentUserSession _session;
     private StoreProfileView? _loadedProfile;
-    private bool _dirty;
+    private bool _loadedCloudSyncEnabled;
+    private string? _savedSnapshot;
     private bool _loading;
 
     public StrategyAndStorePage(StoreConfigService storeConfig, CurrentUserSession session)
@@ -24,7 +25,7 @@ public partial class StrategyAndStorePage : UserControl, IAdminPage
     }
 
     public string PageKey => AdminMenuTreeBuilder.KeySysStrategy;
-    public bool HasUnsavedChanges => _dirty;
+    public bool HasUnsavedChanges => !_loading && _savedSnapshot is not null && !string.Equals(CaptureFormSnapshot(), _savedSnapshot, StringComparison.Ordinal);
     public string UnsavedChangesMessage => "经营策略与门店配置有未保存修改，确定离开吗？";
     public void SaveState(AdminWorkspaceStateStore store) { }
     public void DisposePage() { }
@@ -59,8 +60,8 @@ public partial class StrategyAndStorePage : UserControl, IAdminPage
             DailyBackupTimeBox.Text = s.DailyBackupTime;
             SnapshotRefreshBox.Text = s.SnapshotRefreshMinutes.ToString(CultureInfo.InvariantCulture);
             LowStockAlertCheck.IsChecked = s.LowStockAlertEnabled;
-            CloudSyncCheck.IsChecked = s.CloudSyncEnabled;
-            _dirty = false;
+            _loadedCloudSyncEnabled = s.CloudSyncEnabled;
+            _savedSnapshot = CaptureFormSnapshot();
         }
         catch (Exception ex)
         {
@@ -103,7 +104,7 @@ public partial class StrategyAndStorePage : UserControl, IAdminPage
                     LowStockAlertCheck.IsChecked == true,
                     DailyBackupTimeBox.Text.Trim(),
                     refreshMin,
-                    CloudSyncCheck.IsChecked == true,
+                    _loadedCloudSyncEnabled,
                     tOrder,
                     tValue,
                     lead,
@@ -113,7 +114,7 @@ public partial class StrategyAndStorePage : UserControl, IAdminPage
                     mDays));
             }
 
-            _dirty = false;
+            _savedSnapshot = CaptureFormSnapshot();
             FeedbackBar.Show(FeedbackLevel.Success, "经营策略与门店基础配置已全部保存生效。");
         }
         catch (BusinessException ex)
@@ -126,6 +127,23 @@ public partial class StrategyAndStorePage : UserControl, IAdminPage
         }
     }
 
-    private void OnFieldChanged(object sender, TextChangedEventArgs e) { if (!_loading) _dirty = true; }
-    private void OnOptionChanged(object sender, RoutedEventArgs e) { if (!_loading) _dirty = true; }
+    private string CaptureFormSnapshot()
+        => string.Join("\u001F",
+            StoreNameBox.Text,
+            ContactPhoneBox.Text,
+            AddressBox.Text,
+            RemarkBox.Text,
+            TrafficOrderBox.Text,
+            TrafficValueBox.Text,
+            LeadTimeBox.Text,
+            TargetDaysBox.Text,
+            DeadStockBox.Text,
+            WeeklyDaysBox.Text,
+            MonthlyDaysBox.Text,
+            DailyBackupTimeBox.Text,
+            SnapshotRefreshBox.Text,
+            LowStockAlertCheck.IsChecked == true ? "1" : "0");
+
+    private void OnFieldChanged(object sender, TextChangedEventArgs e) { }
+    private void OnOptionChanged(object sender, RoutedEventArgs e) { }
 }

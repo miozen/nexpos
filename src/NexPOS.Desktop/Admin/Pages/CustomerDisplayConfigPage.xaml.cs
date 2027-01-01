@@ -29,7 +29,7 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
     private string _paymentCodesCompat = "CASH,BALANCE,AGGREGATE";
     private string _previewMode = "auto";
     private int _currentSlideIndex;
-    private bool _dirty;
+    private string? _savedSnapshot;
     private bool _loading;
 
     public CustomerDisplayConfigPage(
@@ -64,7 +64,7 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
     }
 
     public string PageKey => AdminMenuTreeBuilder.KeySysCustomerDisplay;
-    public bool HasUnsavedChanges => _dirty;
+    public bool HasUnsavedChanges => !_loading && _savedSnapshot is not null && !string.Equals(CaptureFormSnapshot(), _savedSnapshot, StringComparison.Ordinal);
     public string UnsavedChangesMessage => "客显副屏配置有未保存修改，确定离开吗？";
     public void SaveState(AdminWorkspaceStateStore store) { }
 
@@ -121,7 +121,7 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
             RefreshPosterLists();
             UpdateEnabledUi();
             UpdatePreview();
-            _dirty = false;
+            _savedSnapshot = CaptureFormSnapshot();
         }
         catch (Exception ex)
         {
@@ -162,7 +162,7 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
                     qrDtos));
             }
 
-            _dirty = false;
+            _savedSnapshot = CaptureFormSnapshot();
             FeedbackBar.Show(FeedbackLevel.Success, "客显播控与结算收款码配置已保存生效。");
         }
         catch (BusinessException ex)
@@ -193,7 +193,6 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
             }
 
             _library.Insert(0, relPath);
-            _dirty = true;
             RefreshPosterLists();
             UpdatePreview();
             FeedbackBar.Show(FeedbackLevel.Success, "海报素材已上传至隔离资产库，点击「加入轮播」即可排期。");
@@ -210,7 +209,6 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
         if (!_playlist.Contains(item.RelativePath))
         {
             _playlist.Add(item.RelativePath);
-            _dirty = true;
             RefreshPosterLists();
             UpdatePreview();
         }
@@ -220,7 +218,6 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
     {
         if (sender is not Button { DataContext: PlaylistCardItem item }) return;
         _playlist.Remove(item.RelativePath);
-        _dirty = true;
         RefreshPosterLists();
         UpdatePreview();
     }
@@ -237,7 +234,6 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
 
         _library.Remove(item.RelativePath);
         _playlist.Remove(item.RelativePath);
-        _dirty = true;
         RefreshPosterLists();
         UpdatePreview();
     }
@@ -245,7 +241,6 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
     private void OnAddPaymentQrClick(object sender, RoutedEventArgs e)
     {
         _qrItems.Add(new QrCardItem { Name = $"收款通道{_qrItems.Count + 1}", IsDefault = _qrItems.Count == 0 });
-        _dirty = true;
         UpdatePreview();
     }
 
@@ -272,7 +267,6 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
             // 刷新绑定
             var idx = _qrItems.IndexOf(card);
             if (idx >= 0) _qrItems[idx] = card;
-            _dirty = true;
             UpdatePreview();
             FeedbackBar.Show(FeedbackLevel.Success, "收款码图片已上传。");
         }
@@ -287,7 +281,6 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
         if (sender is Button { DataContext: QrCardItem card })
         {
             _qrItems.Remove(card);
-            _dirty = true;
             UpdatePreview();
         }
     }
@@ -495,10 +488,23 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
         PreviewWelcomeText.BeginAnimation(Canvas.LeftProperty, anim);
     }
 
+    private string CaptureFormSnapshot()
+    {
+        var qrSignature = string.Join("|", _qrItems.Select(x => $"{x.Name}\u001E{x.ImagePath}\u001E{(x.IsDefault ? "1" : "0")}"));
+        return string.Join("\u001F",
+            EnabledCheck.IsChecked == true ? "1" : "0",
+            IntervalBox.Text,
+            WelcomeTextBox.Text,
+            PromoThresholdBox.Text,
+            PromoTemplateBox.Text,
+            string.Join("|", _library),
+            string.Join("|", _playlist),
+            qrSignature);
+    }
+
     private void OnEnabledChanged(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded) return;
-        if (!_loading) _dirty = true;
         UpdateEnabledUi();
         UpdatePreview();
     }
@@ -506,12 +512,11 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
     private void OnFieldChanged(object sender, TextChangedEventArgs e)
     {
         if (!IsLoaded) return;
-        if (!_loading) _dirty = true;
         UpdatePreview();
     }
 
-    private void OnQrFieldChanged(object sender, TextChangedEventArgs e) { if (!_loading) { _dirty = true; UpdatePreview(); } }
-    private void OnQrOptionChanged(object sender, RoutedEventArgs e) { if (!_loading) { _dirty = true; UpdatePreview(); } }
+    private void OnQrFieldChanged(object sender, TextChangedEventArgs e) { if (!_loading) UpdatePreview(); }
+    private void OnQrOptionChanged(object sender, RoutedEventArgs e) { if (!_loading) UpdatePreview(); }
 
     private void OnPreviewModeClick(object sender, RoutedEventArgs e)
     {
