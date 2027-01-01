@@ -65,25 +65,28 @@ public sealed class CloudBackupTests : IDisposable
         // 1. 启用云备份时缺少口令被拒绝
         await Assert.ThrowsAsync<BusinessException>(() => cloudBackup.SaveConfigAsync(new SaveCloudBackupConfigRequest(
             Enabled: true,
-            Endpoint: "https://acct.r2.cloudflarestorage.com",
-            BucketName: "nexpos-backups",
-            KeyPrefix: "store-01",
-            AccessKeyId: "ak-test",
-            SecretAccessKey: "sk-test",
+            Protocol: "WEBDAV",
+            Endpoint: "https://backup.example.com",
+            BucketName: "",
+            KeyPrefix: "nexpos",
+            AccessKeyId: "admin",
+            SecretAccessKey: "pass",
             EncryptionPassphrase: "",
             RetentionCount: 7)));
 
-        // 2. 保存完整配置（保留份数设为最小值 7）
+        // 2. 保存完整配置（默认 WebDAV，不需要 Bucket，保留份数设为最小值 7）
         var saved = await cloudBackup.SaveConfigAsync(new SaveCloudBackupConfigRequest(
             Enabled: true,
-            Endpoint: "https://acct.r2.cloudflarestorage.com",
-            BucketName: "nexpos-backups",
+            Protocol: "WEBDAV",
+            Endpoint: "https://backup.example.com",
+            BucketName: "",
             KeyPrefix: "store-01",
             AccessKeyId: "ak-test",
             SecretAccessKey: "sk-test",
             EncryptionPassphrase: "MyStoreSecret!123",
             RetentionCount: 7));
         Assert.True(saved.Enabled);
+        Assert.Equal("WEBDAV", saved.Protocol);
         Assert.True(saved.ConfigurationComplete);
         Assert.True(saved.SecretAccessKeyConfigured);
         Assert.True(saved.EncryptionPassphraseConfigured);
@@ -91,8 +94,9 @@ public sealed class CloudBackupTests : IDisposable
         // 留空密钥更新不覆盖既有密钥
         var kept = await cloudBackup.SaveConfigAsync(new SaveCloudBackupConfigRequest(
             Enabled: true,
-            Endpoint: "https://acct.r2.cloudflarestorage.com",
-            BucketName: "nexpos-backups",
+            Protocol: "WEBDAV",
+            Endpoint: "https://backup.example.com",
+            BucketName: "",
             KeyPrefix: "store-01",
             AccessKeyId: "ak-test",
             SecretAccessKey: null,
@@ -133,8 +137,9 @@ public sealed class CloudBackupTests : IDisposable
         // 5. 修改为错误加密口令后，下载/恢复必须拦截且不损坏现库
         await cloudBackup.SaveConfigAsync(new SaveCloudBackupConfigRequest(
             Enabled: true,
-            Endpoint: "https://acct.r2.cloudflarestorage.com",
-            BucketName: "nexpos-backups",
+            Protocol: "WEBDAV",
+            Endpoint: "https://backup.example.com",
+            BucketName: "",
             KeyPrefix: "store-01",
             AccessKeyId: "ak-test",
             SecretAccessKey: null,
@@ -144,6 +149,35 @@ public sealed class CloudBackupTests : IDisposable
         await Assert.ThrowsAsync<BusinessException>(() => cloudBackup.RestoreFromRemoteBackupAsync(upload.RemoteObjectKey));
         var stillIntact = await storeConfig.GetStoreSettingsAsync();
         Assert.Equal("星云旗舰店", stillIntact.Store.StoreName);
+    }
+
+    [Fact]
+    public void WebDavClient_ParsesPropfindWithAndWithoutLastModifiedHeader()
+    {
+        const string xml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <D:multistatus xmlns:D="DAV:">
+              <D:response>
+                <D:href>/nexpos/</D:href>
+                <D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>
+              </D:response>
+              <D:response>
+                <D:href>/nexpos/NexPOS_Backup_20270101_030000.zip.enc</D:href>
+                <D:propstat><D:prop><D:getcontentlength>10240</D:getcontentlength><D:resourcetype/></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>
+              </D:response>
+              <D:response>
+                <D:href>/nexpos/NexPOS_Backup_20270102_030000.zip.enc</D:href>
+                <D:propstat><D:prop><D:getcontentlength>20480</D:getcontentlength><D:getlastmodified>Sat, 02 Jan 2027 03:00:00 GMT</D:getlastmodified><D:resourcetype/></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>
+              </D:response>
+            </D:multistatus>
+            """;
+
+        var items = NexPOS.Infrastructure.Backup.WebDavCloudBackupStorageClient.ParsePropfindResponse(xml);
+        Assert.Equal(2, items.Count);
+        Assert.Equal("NexPOS_Backup_20270102_030000.zip.enc", items[0].FileName);
+        Assert.Equal(20480L, items[0].SizeBytes);
+        Assert.Equal("nexpos/NexPOS_Backup_20270101_030000.zip.enc", items[1].ObjectKey);
+        Assert.Equal(10240L, items[1].SizeBytes);
     }
 
     public void Dispose()

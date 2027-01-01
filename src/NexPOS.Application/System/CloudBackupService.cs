@@ -7,6 +7,7 @@ namespace NexPOS.Application.System;
 
 public sealed record CloudBackupConfigView(
     bool Enabled,
+    string Protocol,
     string Endpoint,
     string BucketName,
     string KeyPrefix,
@@ -25,6 +26,7 @@ public sealed record CloudBackupSecretsView(
 
 public sealed record SaveCloudBackupConfigRequest(
     bool Enabled,
+    string? Protocol,
     string? Endpoint,
     string? BucketName,
     string? KeyPrefix,
@@ -114,6 +116,7 @@ public sealed class CloudBackupService
 
             config.Update(
                 enabled: request.Enabled,
+                protocol: request.Protocol,
                 endpoint: request.Endpoint,
                 bucketName: request.BucketName,
                 keyPrefix: request.KeyPrefix,
@@ -127,7 +130,9 @@ public sealed class CloudBackupService
             {
                 throw new BusinessException(
                     BizErrorCode.ValidationFailed,
-                    "启用自动云备份前，请完整填写服务地址、存储桶、Access Key、Secret Key 和备份加密口令。");
+                    string.Equals(config.Protocol, CloudBackupConfig.ProtocolWebDav, StringComparison.OrdinalIgnoreCase)
+                        ? "启用自动云备份前，请完整填写服务地址、用户名、密码和备份加密口令。"
+                        : "启用自动云备份前，请完整填写服务地址、存储桶、Access Key、Secret Key 和备份加密口令。");
             }
 
             await session.SaveChangesAsync(token).ConfigureAwait(false);
@@ -409,11 +414,12 @@ public sealed class CloudBackupService
     }
 
     private static CloudBackupConnectionInfo ToConnection(CloudBackupConfig config)
-        => new(config.Endpoint, config.BucketName, config.KeyPrefix, config.AccessKeyId, config.SecretAccessKey);
+        => new(config.Protocol, config.Endpoint, config.BucketName, config.KeyPrefix, config.AccessKeyId, config.SecretAccessKey);
 
     private static CloudBackupConfigView ToView(CloudBackupConfig config)
         => new(
             Enabled: config.Enabled,
+            Protocol: config.Protocol,
             Endpoint: config.Endpoint,
             BucketName: config.BucketName,
             KeyPrefix: config.KeyPrefix,

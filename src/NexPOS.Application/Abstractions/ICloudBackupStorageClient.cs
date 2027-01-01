@@ -1,6 +1,7 @@
 namespace NexPOS.Application.Abstractions;
 
 public sealed record CloudBackupConnectionInfo(
+    string Protocol,
     string Endpoint,
     string BucketName,
     string KeyPrefix,

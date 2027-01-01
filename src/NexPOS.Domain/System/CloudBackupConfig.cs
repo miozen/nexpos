@@ -7,6 +7,8 @@ namespace NexPOS.Domain.System;
 /// </summary>
 public sealed class CloudBackupConfig
 {
+    public const string ProtocolWebDav = "WEBDAV";
+    public const string ProtocolS3 = "S3";
     public const int DefaultRetentionCount = 30;
     public const int MinRetentionCount = 7;
     public const int MaxRetentionCount = 365;
@@ -17,6 +19,7 @@ public sealed class CloudBackupConfig
 
     public long Id { get; private set; }
     public bool Enabled { get; private set; }
+    public string Protocol { get; private set; } = ProtocolWebDav;
     public string Endpoint { get; private set; } = string.Empty;
     public string BucketName { get; private set; } = string.Empty;
     public string KeyPrefix { get; private set; } = "store-01";
@@ -34,9 +37,10 @@ public sealed class CloudBackupConfig
         => new()
         {
             Enabled = false,
+            Protocol = ProtocolWebDav,
             Endpoint = string.Empty,
             BucketName = string.Empty,
-            KeyPrefix = "store-01",
+            KeyPrefix = "nexpos",
             AccessKeyId = string.Empty,
             SecretAccessKey = string.Empty,
             EncryptionPassphrase = string.Empty,
@@ -47,6 +51,7 @@ public sealed class CloudBackupConfig
 
     public void Update(
         bool enabled,
+        string? protocol,
         string? endpoint,
         string? bucketName,
         string? keyPrefix,
@@ -56,6 +61,7 @@ public sealed class CloudBackupConfig
         int retentionCount,
         DateTime utcNow)
     {
+        var normalizedProtocol = NormalizeProtocol(protocol);
         if (retentionCount is < MinRetentionCount or > MaxRetentionCount)
         {
             throw new BusinessException(
@@ -79,6 +85,7 @@ public sealed class CloudBackupConfig
         var normalizedPrefix = NormalizePrefix(keyPrefix);
         var normalizedAccessKey = (accessKeyId ?? string.Empty).Trim();
 
+        Protocol = normalizedProtocol;
         Endpoint = normalizedEndpoint;
         BucketName = normalizedBucket;
         KeyPrefix = normalizedPrefix;
@@ -101,9 +108,15 @@ public sealed class CloudBackupConfig
 
     public bool HasCompleteConnection()
         => !string.IsNullOrWhiteSpace(Endpoint)
-           && !string.IsNullOrWhiteSpace(BucketName)
+           && (string.Equals(Protocol, ProtocolWebDav, StringComparison.OrdinalIgnoreCase)
+               || !string.IsNullOrWhiteSpace(BucketName))
            && !string.IsNullOrWhiteSpace(AccessKeyId)
            && !string.IsNullOrWhiteSpace(SecretAccessKey);
+
+    public static string NormalizeProtocol(string? raw)
+        => string.Equals(raw?.Trim(), ProtocolS3, StringComparison.OrdinalIgnoreCase)
+            ? ProtocolS3
+            : ProtocolWebDav;
 
     public bool HasCompleteConfiguration()
         => HasCompleteConnection()

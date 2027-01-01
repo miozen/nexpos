@@ -1289,6 +1289,7 @@ public sealed class WanxiangDbContext : DbContext
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
             entity.Property(x => x.Enabled).HasColumnName("enabled").HasDefaultValue(false).IsRequired();
+            entity.Property(x => x.Protocol).HasColumnName("protocol").HasMaxLength(16).HasDefaultValue(CloudBackupConfig.ProtocolWebDav).IsRequired();
             entity.Property(x => x.Endpoint).HasColumnName("endpoint").HasMaxLength(500).IsRequired();
             entity.Property(x => x.BucketName).HasColumnName("bucket_name").HasMaxLength(128).IsRequired();
             entity.Property(x => x.KeyPrefix).HasColumnName("key_prefix").HasMaxLength(128).IsRequired();

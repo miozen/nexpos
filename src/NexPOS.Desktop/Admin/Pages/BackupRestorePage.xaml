@@ -140,9 +140,9 @@
                             <StackPanel>
                                 <DockPanel LastChildFill="False" Margin="0,0,0,12">
                                     <StackPanel DockPanel.Dock="Left">
-                                        <TextBlock Text="加密全库云备份（R2 / S3）" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" />
+                                        <TextBlock Text="加密全库云备份（WebDAV / R2）" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource BrandPrimaryBrush}" />
                                         <TextBlock x:Name="CloudBackupStatusText"
-                                                   Text="将全量数据库与商品图片在本地 AES-256-GCM 加密后上传至云端对象存储。"
+                                                   Text="将全量数据库与商品图片在本地 AES-256-GCM 加密后上传至云端存储。"
                                                    FontSize="11.5"
                                                    Foreground="{StaticResource TextSecondaryBrush}"
                                                    Margin="0,3,0,0" />
@@ -166,24 +166,35 @@
 
                                 <Grid Margin="0,0,0,10">
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="170" />
+                                        <ColumnDefinition Width="12" />
                                         <ColumnDefinition Width="2*" />
                                         <ColumnDefinition Width="12" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition x:Name="CloudBucketCol" Width="*" />
+                                        <ColumnDefinition x:Name="CloudBucketGapCol" Width="12" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock Text="服务地址（Endpoint）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
-                                        <TextBox x:Name="CloudEndpointBox"
-                                                 Style="{StaticResource AppTextBox}"
-                                                 ToolTip="例如 https://&lt;AccountId&gt;.r2.cloudflarestorage.com" />
+                                        <TextBlock Text="存储协议" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                        <ComboBox x:Name="CloudProtocolCombo"
+                                                  Style="{StaticResource AppComboBox}"
+                                                  SelectionChanged="OnCloudProtocolChanged">
+                                            <ComboBoxItem Content="WebDAV（R2 Worker）" Tag="WEBDAV" />
+                                            <ComboBoxItem Content="S3 / R2 直连" Tag="S3" />
+                                        </ComboBox>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
+                                        <TextBlock x:Name="CloudEndpointLabel" Text="服务地址" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="CloudEndpointBox"
+                                                 Style="{StaticResource AppTextBox}"
+                                                 ToolTip="WebDAV 填 Worker 域名；S3 填 https://&lt;AccountId&gt;.r2.cloudflarestorage.com" />
+                                    </StackPanel>
+                                    <StackPanel x:Name="CloudBucketPanel" Grid.Column="4">
                                         <TextBlock Text="存储桶（Bucket）" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
                                         <TextBox x:Name="CloudBucketBox" Style="{StaticResource AppTextBox}" />
                                     </StackPanel>
-                                    <StackPanel Grid.Column="4">
-                                        <TextBlock Text="门店目录前缀" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                    <StackPanel Grid.Column="6">
+                                        <TextBlock Text="目录前缀" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
                                         <TextBox x:Name="CloudPrefixBox" Style="{StaticResource AppTextBox}" />
                                     </StackPanel>
                                 </Grid>
@@ -199,11 +210,11 @@
                                         <ColumnDefinition Width="110" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock Text="Access Key ID" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                        <TextBlock x:Name="CloudAccessKeyLabel" Text="用户名" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
                                         <TextBox x:Name="CloudAccessKeyBox" Style="{StaticResource AppTextBox}" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock x:Name="CloudSecretLabel" Text="Secret Access Key" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
+                                        <TextBlock x:Name="CloudSecretLabel" Text="密码" Style="{StaticResource FieldLabelText}" Margin="0,0,0,4" />
                                         <controls:RevealPasswordBox x:Name="CloudSecretBox" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="4">

@@ -435,6 +435,7 @@ public partial class BackupRestorePage : UserControl, IAdminPage
 
     private string CaptureCloudConfigSnapshot()
         => string.Join("\u001F",
+            GetSelectedCloudProtocol(),
             CloudBackupEnabledCheck.IsChecked == true ? "1" : "0",
             CloudEndpointBox.Text,
             CloudBucketBox.Text,
@@ -443,6 +444,30 @@ public partial class BackupRestorePage : UserControl, IAdminPage
             CloudSecretBox.Password,
             CloudPassphraseBox.Password,
             CloudRetentionBox.Text);
+
+    private string GetSelectedCloudProtocol()
+        => (CloudProtocolCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? NexPOS.Domain.System.CloudBackupConfig.ProtocolWebDav;
+
+    private bool _cloudSecretConfigured;
+
+    private void OnCloudProtocolChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        ApplyCloudProtocolUi(GetSelectedCloudProtocol());
+    }
+
+    private void ApplyCloudProtocolUi(string protocol)
+    {
+        var isS3 = string.Equals(protocol, NexPOS.Domain.System.CloudBackupConfig.ProtocolS3, StringComparison.OrdinalIgnoreCase);
+        CloudBucketPanel.Visibility = isS3 ? Visibility.Visible : Visibility.Collapsed;
+        CloudBucketCol.Width = isS3 ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        CloudBucketGapCol.Width = isS3 ? new GridLength(12) : new GridLength(0);
+        CloudEndpointLabel.Text = isS3 ? "服务地址（Endpoint）" : "服务地址（Worker 域名）";
+        CloudAccessKeyLabel.Text = isS3 ? "Access Key ID" : "用户名";
+        CloudSecretLabel.Text = isS3
+            ? (_cloudSecretConfigured ? "Secret Access Key（已设置，留空不变）" : "Secret Access Key")
+            : (_cloudSecretConfigured ? "密码（已设置，留空不变）" : "密码");
+    }
 
     private async Task LoadCloudConfigAsync()
     {
@@ -478,6 +503,11 @@ public partial class BackupRestorePage : UserControl, IAdminPage
 
     private void ApplyCloudConfig(CloudBackupConfigView cfg)
     {
+        _cloudSecretConfigured = cfg.SecretAccessKeyConfigured;
+        var isS3 = string.Equals(cfg.Protocol, NexPOS.Domain.System.CloudBackupConfig.ProtocolS3, StringComparison.OrdinalIgnoreCase);
+        CloudProtocolCombo.SelectedIndex = isS3 ? 1 : 0;
+        ApplyCloudProtocolUi(cfg.Protocol);
+
         CloudBackupEnabledCheck.IsChecked = cfg.Enabled;
         CloudEndpointBox.Text = cfg.Endpoint;
         CloudBucketBox.Text = cfg.BucketName;
@@ -487,9 +517,6 @@ public partial class BackupRestorePage : UserControl, IAdminPage
         CloudPassphraseBox.Password = string.Empty;
         CloudRetentionBox.Text = cfg.RetentionCount.ToString();
 
-        CloudSecretLabel.Text = cfg.SecretAccessKeyConfigured
-            ? "Secret Access Key（已设置，留空不变）"
-            : "Secret Access Key";
         CloudPassphraseLabel.Text = cfg.EncryptionPassphraseConfigured
             ? "备份加密口令（已设置，留空不变）"
             : "备份加密口令（请牢记）";
@@ -526,6 +553,7 @@ public partial class BackupRestorePage : UserControl, IAdminPage
             {
                 updated = await _cloudBackupService.SaveConfigAsync(new SaveCloudBackupConfigRequest(
                     Enabled: CloudBackupEnabledCheck.IsChecked == true,
+                    Protocol: GetSelectedCloudProtocol(),
                     Endpoint: CloudEndpointBox.Text,
                     BucketName: CloudBucketBox.Text,
                     KeyPrefix: CloudPrefixBox.Text,

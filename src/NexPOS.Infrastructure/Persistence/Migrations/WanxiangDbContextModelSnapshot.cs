@@ -3173,6 +3173,14 @@ namespace NexPOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("last_uploaded_file_name");
 
+                    b.Property<string>("Protocol")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("WEBDAV")
+                        .HasColumnName("protocol");
+
                     b.Property<int>("RetentionCount")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")
