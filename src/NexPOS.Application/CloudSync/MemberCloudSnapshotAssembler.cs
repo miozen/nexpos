@@ -44,6 +44,8 @@ public sealed class MemberCloudSnapshotAssembler
 
         var rules = await session.ListCouponRulesAsync(ct);
         var ruleNameById = rules.ToDictionary(x => x.Id, x => x.Name);
+        var ruleValidDaysById = rules.ToDictionary(x => x.Id, x => x.ValidDays);
+        var nowUtc = DateTime.UtcNow;
 
         var products = await session.ListProductsAsync(ct);
         var goodsNameById = products.ToDictionary(x => x.Id, x => x.Name);
@@ -86,7 +88,9 @@ public sealed class MemberCloudSnapshotAssembler
             }
 
             var unusedCouponsRaw = await session.ListUnusedMemberCouponsByMemberAsync(memberId, ct);
+            // D-042 / L-14: 云端快照同样过滤已过期满减券，确保会员端展示与收银可用张数一致
             var unusedCoupons = unusedCouponsRaw
+                .Where(x => !ruleValidDaysById.TryGetValue(x.RuleId, out var vd) || vd <= 0 || x.GetTime.AddDays(vd) >= nowUtc)
                 .GroupBy(x => x.RuleId)
                 .Select(g => new MemberCloudCouponWallet(
                     g.Key,

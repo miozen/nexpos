@@ -342,7 +342,6 @@ public partial class CheckoutDialog : Window
     private void RefreshTargetPlanContributions()
     {
         if (_targetPlanRows.Count == 0) return;
-        var waiveCoupon = WaiveCouponCheck.IsChecked == true;
         var lines = _ctx.CartBrandLines ?? [];
 
         foreach (var row in _targetPlanRows)
@@ -351,8 +350,8 @@ public partial class CheckoutDialog : Window
             foreach (var line in lines)
             {
                 if (line.BrandId != row.Plan.BrandId) continue;
-                var coupon = waiveCoupon ? 0m : line.SubTotalCoupon;
-                var net = Math.Max(0m, PosMath.RoundHalfUp(line.SubTotalMember - coupon));
+                // L-06 (STAB-13): SubTotalMember 已是核券后的会员实付小计，严禁再减 SubTotalCoupon
+                var net = Math.Max(0m, PosMath.RoundHalfUp(line.SubTotalMember));
                 brandSum = PosMath.RoundHalfUp(brandSum + net);
             }
 
@@ -495,7 +494,10 @@ public partial class CheckoutDialog : Window
 
     private void OnManualPlusClick(object sender, RoutedEventArgs e)
     {
-        var cur = Math.Min(_ctx.BaseFinalPay, ParseAmount(ManualDeductBox.Text) + 1m);
+        var voucherOpt = VoucherCombo.SelectedItem as VoucherOption;
+        var voucherDeduct = voucherOpt is { MaxUsable: > 0 } ? PosMath.RoundHalfUp(voucherOpt.DiscountAmount * _usedVoucherCount) : 0m;
+        var afterVoucher = Math.Max(0m, PosMath.RoundHalfUp(_ctx.BaseFinalPay - voucherDeduct));
+        var cur = Math.Min(afterVoucher, ParseAmount(ManualDeductBox.Text) + 1m);
         ManualDeductBox.Text = cur.ToString("0.00", CultureInfo.InvariantCulture);
     }
 
@@ -588,7 +590,9 @@ public partial class CheckoutDialog : Window
         }
 
         var voucherOpt = VoucherCombo.SelectedItem as VoucherOption;
-        var manual = Math.Clamp(ParseAmount(ManualDeductBox.Text), 0m, _ctx.BaseFinalPay);
+        var voucherDeduct = voucherOpt is { MaxUsable: > 0 } ? PosMath.RoundHalfUp(voucherOpt.DiscountAmount * _usedVoucherCount) : 0m;
+        var afterVoucher = Math.Max(0m, PosMath.RoundHalfUp(_ctx.BaseFinalPay - voucherDeduct));
+        var manual = Math.Clamp(ParseAmount(ManualDeductBox.Text), 0m, afterVoucher);
 
         var selectedPlanIds = _targetPlanRows
             .Where(r => r.CheckBox.IsChecked == true)

@@ -60,8 +60,16 @@ public static class PaymentNormalizer
         ArgumentNullException.ThrowIfNull(payments);
         finalPay = PosMath.RoundHalfUp(finalPay);
 
-        // 过滤 payAmount <= 0（旧版 :55）；DEF-026：当最终应付为 0 且无支付项时，允许零元结算落单
-        var positives = payments.Where(p => p.OriginalAmount > 0m).ToList();
+        // 过滤 payAmount <= 0（旧版 :55）；L-14: 入口即按 MoneyScale(2) 归一，消除分位精度抖动；DEF-026：零元结算允许空支付
+        var positives = payments
+            .Select(p => new PaymentInput
+            {
+                PayMethodCode = p.PayMethodCode,
+                PayTag = p.PayTag,
+                OriginalAmount = PosMath.RoundHalfUp(p.OriginalAmount)
+            })
+            .Where(p => p.OriginalAmount > 0m)
+            .ToList();
         if (positives.Count == 0)
         {
             if (finalPay == 0m)

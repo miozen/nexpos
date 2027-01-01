@@ -434,8 +434,12 @@ internal sealed class EfPersistenceSession : IPersistenceSession
 
     public Task<int> DeductStockAtomicallyAsync(long goodsId, decimal qty, CancellationToken ct = default)
     {
-        var nowUtc = DateTime.UtcNow;
         var scaled = PosMath.RoundHalfUp(qty, PosMath.QuantityScale);
+        if (scaled <= 0m)
+        {
+            return Task.FromResult(0);
+        }
+        var nowUtc = DateTime.UtcNow;
         return _dbContext.Products
             .Where(x => x.Id == goodsId && x.Stock >= scaled)
             .ExecuteUpdateAsync(setters => setters
@@ -445,8 +449,12 @@ internal sealed class EfPersistenceSession : IPersistenceSession
 
     public Task<int> AddStockAtomicallyAsync(long goodsId, decimal qty, CancellationToken ct = default)
     {
-        var nowUtc = DateTime.UtcNow;
         var scaled = PosMath.RoundHalfUp(qty, PosMath.QuantityScale);
+        if (scaled <= 0m)
+        {
+            return Task.FromResult(0);
+        }
+        var nowUtc = DateTime.UtcNow;
         return _dbContext.Products
             .Where(x => x.Id == goodsId)
             .ExecuteUpdateAsync(setters => setters
@@ -570,9 +578,15 @@ internal sealed class EfPersistenceSession : IPersistenceSession
     public Task<int> AdjustMemberBalanceAtomicallyAsync(long memberId, decimal delta, CancellationToken ct = default)
     {
         var scaled = PosMath.RoundHalfUp(delta, PosMath.MoneyScale);
-        return _dbContext.Members
-            .Where(x => x.Id == memberId && x.Balance + scaled >= 0m)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Balance, x => x.Balance + scaled), ct);
+        var nowUtc = DateTime.UtcNow;
+        var query = _dbContext.Members.Where(x => x.Id == memberId && x.Balance + scaled >= 0m);
+        if (scaled < 0m)
+        {
+            query = query.Where(x => !x.Deleted);
+        }
+        return query.ExecuteUpdateAsync(setters => setters
+            .SetProperty(x => x.Balance, x => x.Balance + scaled)
+            .SetProperty(x => x.UpdateTime, nowUtc), ct);
     }
 
     public Task<decimal> GetMemberBalanceAsync(long memberId, CancellationToken ct = default)

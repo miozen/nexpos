@@ -2,8 +2,8 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2027-01-01（完成接力电脑 `.NET 10.0.405` 核验，落地 **D-044 / D-045 / D-046**：双轨 GitHub Actions 安装包构建/自动发布、全中文星云品牌安装器与统一根目录 `D:\NexPOS\{app, data, backup, logs}`、主库与日志统一为 `nexpos.db` / `nexpos-yyyyMMdd.log`、前后台动态版本号徽章、4 配置页快照防误报，以及 **Cloudflare R2 / S3 加密全库云备份（方案 A）**全栈落地）
-**当前阶段**：`READY_FOR_FIELD_PERIPHERAL_AND_RELEASE` — 软件功能、业务一致性、稳定性防崩溃及桌面 UI 体验均已收口验收；下一阶段聚焦**实机外设联调（扫码枪/热敏小票打印机/钱箱/客显副屏）**、**NexPos云同步真网冒烟**、**真实生产停业终备演练**及 **`dev → main` 合并发布**
+**快照时间**：2027-01-01（完成全仓库查漏补缺 Batch 1 & 2 及**核心资金生命线专项审查 L-01 ~ L-14 + D-047 精确小数盘点**全部修复与资金级回归测试，零新数据库迁移；同步落地 D-044 / D-045 / D-046：双轨 GitHub Actions、全中文星云安装器与统一根目录 `D:\NexPOS\{app, data, backup, logs}`、R2/S3 & WebDAV 双协议流式分块加密全库云备份）
+**当前阶段**：`READY_FOR_FIELD_PERIPHERAL_AND_RELEASE` — 软件功能、业务一致性、核心资金生命线审计与稳定性防崩溃均已收口；下一步可选：**文件拆分重构讨论**，或直接进入**实机外设联调**、**真网云同步/云备份冒烟**与 **`dev → main` 合并发布**
 **当前分支与提交**：
 - 分支：`dev`（以 `git log -1 --format=%H` 为准，已推送 `origin/dev`，`main` 仍保持基线待最终验收后合并）。
 **权威旧版只读参考仓（D-038 强制锁定）**：
@@ -11,9 +11,9 @@
 - **严禁再将旧路径 `D:\20_Projects\money-pos` 或 `D:\20_Projects\wanxiang-pos\money-pos` 作为 1:1 迁移对照参考**（D-038）。
 **代码与测试基线**：
 - Release 编译：**0 警告 0 错误**（`dotnet build NexPOS.sln -c Release`）；
-- 全量常规测试：**221 / 221 通过**（`Domain.Tests` 72、`IntegrationTests` 88 含 `S4RemediationRegressionTests` 与 `StabilityAuditRegressionTests`、`Desktop.Tests` 61，`--filter "Category!=RealBackup"`）；
+- 全量常规测试：**236 / 236 通过**（`Domain.Tests` 72、`IntegrationTests` 100 含 `S4RemediationRegressionTests`、`StabilityAuditRegressionTests` 与 `LifelineAuditRegressionTests`、`Desktop.Tests` 64，`--filter "Category!=RealBackup"`）；
 - 宿主机真实备份迁移测试：**1 / 1 通过**（`--filter "Category=RealBackup"`，依赖本机或外部旧版 8.58MB V1.0.14 备份样本）；
-- 全局决策已更新至 **D-043**（[DECISIONS.md](DECISIONS.md)）；业务一致性审查台账已闭环归档至 [CONSISTENCY_DEFECT_LEDGER.md](CONSISTENCY_DEFECT_LEDGER.md)（3/3 P0 与 20/20 P1 100% 清零）。
+- 全局决策已更新至 **D-047**（[DECISIONS.md](DECISIONS.md)）；业务一致性审查台账已闭环归档至 [CONSISTENCY_DEFECT_LEDGER.md](CONSISTENCY_DEFECT_LEDGER.md)（3/3 P0 与 20/20 P1 100% 清零）。
 
 ### 接力电脑环境清单（跨机无缝接力必看）
 

@@ -286,7 +286,11 @@ public partial class PosSalesOrderWindow : Window
         }
 
         // 对齐原版：前台单品退货弹出统一星云弹窗，支持在 1 ~ 可退数量 之间自由选择退货件数与退款原因
-        var dialog = new PartialRefundDialog([detailLine], defaultSingleToOne: true, defaultReason: "前台单品退货")
+        var dialog = new PartialRefundDialog(
+            [detailLine],
+            defaultSingleToOne: true,
+            defaultReason: "前台单品退货",
+            maxRefundableAmount: _currentDetail.Header.FinalSalesAmount)
         {
             Owner = this
         };

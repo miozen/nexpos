@@ -119,7 +119,7 @@ public sealed class PosCashierService
             {
                 var nowUtc = DateTime.UtcNow;
                 var localNow = DateTime.Now;
-                var prefix = deferredQuantity || requestNo.StartsWith("QDP", StringComparison.OrdinalIgnoreCase) ? "QDP" : OrderPrefix;
+                var prefix = deferredQuantity ? "QDP" : OrderPrefix;
                 var sequence = await session.NextDocumentSequenceAsync(prefix, localNow.ToString("yyyyMMdd"), nowUtc, token);
                 var orderNo = DocumentSequence.ComposeOrderNo(prefix, localNow, sequence);
 
@@ -148,7 +148,7 @@ public sealed class PosCashierService
                         : request.Trial.Items.First(x => x.GoodsId == line.GoodsId);
                     var item = SalesOrderItem.Create(
                         orderNo, line.GoodsId, line.BrandId ?? cart.BrandId, cart.Barcode, line.GoodsName,
-                        line.MemberPrice, line.RetailPrice, line.CostPrice, cart.MemberPrice ?? line.MemberPrice,
+                        line.MemberPrice, line.RetailPrice, line.CostPrice, line.MemberPrice,
                         PosMath.RoundHalfUp(line.CouponAmount * line.Quantity), line.Quantity, cart.CategoryId, cart.CategoryName);
                     await session.AddSalesOrderItemAsync(item, token);
                     persistedItems.Add(item);
@@ -232,7 +232,9 @@ public sealed class PosCashierService
                     // DEF-025 / DEF-023：按选定规则 ID 精准核销未过期满减券，写入 order_no 与 use_time
                     if (request.Trial.VoucherCount > 0)
                     {
-                        var effectiveRuleId = request.Trial.VoucherRule?.RuleId ?? DefaultVoucherRuleId;
+                        var effectiveRuleId = request.Trial.VoucherRule?.RuleId is > 0
+                            ? request.Trial.VoucherRule.RuleId.Value
+                            : DefaultVoucherRuleId;
                         var dbRule = await session.FindCouponRuleByIdAsync(effectiveRuleId, token);
                         var validDays = dbRule?.ValidDays ?? 0;
                         var consumed = await session.ConsumeMemberCouponsAsync(
@@ -356,13 +358,22 @@ public sealed class PosCashierService
         var engineItems = new List<PosCalculationEngine.Item>(request.Items.Count);
         foreach (var cart in request.Items)
         {
-            productMap.TryGetValue(cart.GoodsId, out var product);
+            if (!productMap.TryGetValue(cart.GoodsId, out var product))
+            {
+                throw new BusinessException(BizErrorCode.ValidationFailed, $"商品【{cart.GoodsName}】(ID:{cart.GoodsId})不存在或已删除，请刷新购物车后重试。");
+            }
+
             // STAB-16: 拦截已下架或停用的商品参与收银/寄存
-            if (product is not null &&
-                (string.Equals(product.Status, Product.StatusUnShelve, StringComparison.OrdinalIgnoreCase) ||
-                 string.Equals(product.Status, Product.StatusDisabled, StringComparison.OrdinalIgnoreCase)))
+            if (string.Equals(product.Status, Product.StatusUnShelve, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(product.Status, Product.StatusDisabled, StringComparison.OrdinalIgnoreCase))
             {
                 throw new BusinessException(BizErrorCode.ValidationFailed, $"商品【{product.Name}】已下架或停用，不可销售。");
+            }
+
+            var normalizedQty = PosMath.RoundHalfUp(cart.Quantity, PosMath.QuantityScale);
+            if (normalizedQty <= 0m)
+            {
+                throw new BusinessException(BizErrorCode.ValidationFailed, $"商品【{product.Name}】购买数量必须大于 0。");
             }
 
             if (cart.MemberPrice is < 0m || cart.CouponAmount is < 0m)
@@ -370,15 +381,16 @@ public sealed class PosCashierService
                 throw new BusinessException(BizErrorCode.ValidationFailed, "商品单价与会员券额不能为负数。");
             }
 
-            var effectiveBrandId = product?.BrandId ?? cart.BrandId;
+            var effectiveBrandId = product.BrandId ?? cart.BrandId;
             // DEF-024 (D-04): 仅当商品归属品牌存在且 CouponEnabled == true 时允许扣券，无品牌或未配置一律归零
             var brandAllowsCoupon = effectiveBrandId.HasValue
                 && brandCouponMap.TryGetValue(effectiveBrandId.Value, out var ce)
                 && ce;
 
-            var retailPrice = product?.SalePrice ?? cart.MemberPrice ?? 0m;
-            decimal? memberPrice = hasMember ? cart.MemberPrice : retailPrice;
-            decimal? couponAmount = hasMember && brandAllowsCoupon ? cart.CouponAmount : 0m;
+            var retailPrice = product.SalePrice;
+            // L-01: 服务端强制以 SKU 等级价表为唯一权威，未命中等级价时回落零售价且券额归零，绝不信任客户端旧会员价/券额
+            decimal? memberPrice = retailPrice;
+            decimal? couponAmount = 0m;
             if (hasMember && effectiveBrandId is { } bid && brandLevels.TryGetValue(bid, out var levelCode))
             {
                 var lp = allLevelPrices.FirstOrDefault(x => x.SkuId == cart.GoodsId &&
@@ -390,21 +402,19 @@ public sealed class PosCashierService
                 }
             }
 
-            var costPrice = product is not null
-                ? (product.AvgCostPrice > 0m ? product.AvgCostPrice : product.PurchasePrice)
-                : 0m;
+            var costPrice = product.AvgCostPrice > 0m ? product.AvgCostPrice : product.PurchasePrice;
 
             engineItems.Add(new PosCalculationEngine.Item
             {
                 GoodsId = cart.GoodsId,
-                GoodsName = product?.Name ?? cart.GoodsName,
+                GoodsName = product.Name,
                 BrandId = effectiveBrandId,
                 RetailPrice = retailPrice,
                 SalePrice = retailPrice,
                 CostPrice = costPrice,
-                Quantity = cart.Quantity,
-                IsDiscountParticipable = product?.IsDiscountParticipable ?? cart.IsDiscountParticipable,
-                IsCombo = product?.IsCombo ?? cart.IsCombo,
+                Quantity = normalizedQty,
+                IsDiscountParticipable = product.IsDiscountParticipable,
+                IsCombo = product.IsCombo,
                 MemberPrice = memberPrice,
                 CouponAmount = couponAmount
             });

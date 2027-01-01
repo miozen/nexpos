@@ -1172,6 +1172,12 @@ public partial class PosCheckoutWindow : Window
                     badges,
                     member.Balance, member.Coupon, member.VoucherCount,
                     new Dictionary<string, string>(member.BrandLevels));
+                // L-01: 切换会员前先重置各行为零售价与零券额，防止 UI 残留上一位会员价格
+                foreach (var row in _cart)
+                {
+                    row.MemberPrice = row.SalePrice;
+                    row.CouponAmount = 0m;
+                }
                 UpdateMemberPanel();
                 ScheduleTrial();
             }

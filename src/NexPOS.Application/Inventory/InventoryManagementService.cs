@@ -122,6 +122,7 @@ public sealed class InventoryManagementService
                     var preStockTrunc = (long)currentStock;
                     var preAvg = product.AvgCostPrice;
                     int changeQty;
+                    decimal logQty;
                     decimal actionCost;
                     long afterStockTrunc;
 
@@ -137,6 +138,7 @@ public sealed class InventoryManagementService
                                 throw new BusinessException(BizErrorCode.ValidationFailed, "进价不能为负数");
                             }
                             changeQty = line.Qty;
+                            logQty = changeQty;
                             actionCost = PosMath.RoundHalfUp(line.CostPrice, PosMath.MoneyScale);
                             product.ApplyInbound(changeQty, actionCost, DateTime.UtcNow);
                             runningStockByGoodsId[line.GoodsId] = product.Stock;
@@ -162,16 +164,19 @@ public sealed class InventoryManagementService
                             runningStockByGoodsId[line.GoodsId] = nextStock;
                             afterStockTrunc = preStockTrunc - line.Qty;
                             changeQty = -line.Qty;
+                            logQty = changeQty;
                             actionCost = preAvg;
                             break;
 
                         case InventoryDoc.TypeCheck:
-                            changeQty = (int)(line.Qty - preStockTrunc);
-                            if (changeQty == 0)
+                            // D-047: 盘点差额改为精确小数（QuantityScale=3），不再对小数库存截断吞并
+                            var target = PosMath.RoundHalfUp(line.Qty, PosMath.QuantityScale);
+                            logQty = PosMath.RoundHalfUp(target - currentStock, PosMath.QuantityScale);
+                            if (logQty == 0m)
                             {
                                 continue;
                             }
-                            var target = PosMath.RoundHalfUp(line.Qty, PosMath.QuantityScale);
+                            changeQty = (int)Math.Truncate(logQty);
                             product.SetStockManually(target, DateTime.UtcNow);
                             runningStockByGoodsId[line.GoodsId] = product.Stock;
                             afterStockTrunc = (long)product.Stock;
@@ -182,13 +187,13 @@ public sealed class InventoryManagementService
                             throw new BusinessException(BizErrorCode.ValidationFailed, "不支持的单据类型。");
                     }
 
-                    // 旧版 afterStock 回读或相加后强转 int；此处统一按 (long) 截断复刻。
+                    // 旧版 afterStock 回读或相加后强转 int；盘点流水按精确小数差额记账（D-047）。
                     items.Add(InventoryDocItem.Create(docNo, line.GoodsId, product.Name, product.Barcode,
                         changeQty, actionCost, preStockTrunc, afterStockTrunc, DateTime.UtcNow));
 
-                    var impact = PosMath.RoundHalfUp(actionCost * changeQty, PosMath.MoneyScale);
+                    var impact = PosMath.RoundHalfUp(actionCost * logQty, PosMath.MoneyScale);
                     logs.Add(StockLog.Create(line.GoodsId, product.Name, product.Barcode, docType,
-                        changeQty, afterStockTrunc, docNo, remark, CurrentOperator(), actionCost, impact, DateTime.UtcNow));
+                        logQty, afterStockTrunc, docNo, remark, CurrentOperator(), actionCost, impact, DateTime.UtcNow));
 
                     totalQty += Math.Abs(changeQty);
                     totalAmount = PosMath.RoundHalfUp(totalAmount + impact, PosMath.MoneyScale);

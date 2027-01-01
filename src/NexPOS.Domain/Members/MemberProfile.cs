@@ -54,6 +54,11 @@ public sealed class MemberProfile
     {
         var member = new MemberProfile();
         ValidateProfile(name, type, phone, remark);
+        var normalizedCoupon = PosMath.RoundHalfUp(coupon, PosMath.MoneyScale);
+        if (normalizedCoupon < 0m)
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "会员券额不能为负数。");
+        }
         member.Code = Require(code, "卡号", 24);
         member.Name = name.Trim();
         member.Type = type.Trim();
@@ -62,7 +67,7 @@ public sealed class MemberProfile
         member.City = city ?? string.Empty;
         member.District = district ?? string.Empty;
         member.Address = address ?? string.Empty;
-        member.Coupon = PosMath.RoundHalfUp(coupon, PosMath.MoneyScale);
+        member.Coupon = normalizedCoupon;
         member.Remark = remark ?? string.Empty;
         member.Balance = 0m;
         member.ConsumeAmount = 0m;
@@ -138,6 +143,11 @@ public sealed class MemberProfile
         DateTime utcNow)
     {
         ValidateProfile(name, type, phone, remark);
+        var normalizedCoupon = PosMath.RoundHalfUp(coupon, PosMath.MoneyScale);
+        if (normalizedCoupon < 0m)
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "会员券额不能为负数。");
+        }
         Name = name.Trim();
         Type = type.Trim();
         Phone = phone.Trim();
@@ -145,7 +155,7 @@ public sealed class MemberProfile
         City = city ?? string.Empty;
         District = district ?? string.Empty;
         Address = address ?? string.Empty;
-        Coupon = PosMath.RoundHalfUp(coupon, PosMath.MoneyScale);
+        Coupon = normalizedCoupon;
         Remark = remark ?? string.Empty;
         UpdateBy = operatorName ?? string.Empty;
         UpdateTime = utcNow;
@@ -168,10 +178,33 @@ public sealed class MemberProfile
         UpdateTime = utcNow;
     }
 
-    /// <summary>合并：目标会员接收来源余额。</summary>
-    public void ReceiveMergedBalance(decimal transferred, string operatorName, DateTime utcNow)
+    /// <summary>合并：目标会员接收来源余额与消费统计（L-13）。</summary>
+    public void ReceiveMergedBalance(
+        decimal transferred,
+        string operatorName,
+        DateTime utcNow,
+        decimal consumeAmountDelta = 0m,
+        decimal consumeCouponDelta = 0m,
+        int consumeTimesDelta = 0,
+        int cancelTimesDelta = 0)
     {
         Balance = PosMath.RoundHalfUp(Balance + transferred, PosMath.MoneyScale);
+        if (consumeAmountDelta > 0m)
+        {
+            ConsumeAmount = PosMath.RoundHalfUp(ConsumeAmount + consumeAmountDelta, PosMath.MoneyScale);
+        }
+        if (consumeCouponDelta > 0m)
+        {
+            ConsumeCoupon = PosMath.RoundHalfUp(ConsumeCoupon + consumeCouponDelta, PosMath.MoneyScale);
+        }
+        if (consumeTimesDelta > 0)
+        {
+            ConsumeTimes += consumeTimesDelta;
+        }
+        if (cancelTimesDelta > 0)
+        {
+            CancelTimes += cancelTimesDelta;
+        }
         UpdateBy = operatorName ?? string.Empty;
         UpdateTime = utcNow;
     }

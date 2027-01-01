@@ -14,6 +14,7 @@ namespace NexPOS.Desktop.Pos;
 public partial class PartialRefundDialog : Window
 {
     private readonly List<(long DetailId, decimal Max, decimal UnitPrice, TextBox Box)> _rows = [];
+    private readonly decimal? _maxRefundableAmount;
 
     public IReadOnlyList<RefundLineRequest>? Result { get; private set; }
     public string? RefundReason { get; private set; }
@@ -21,9 +22,11 @@ public partial class PartialRefundDialog : Window
     public PartialRefundDialog(
         IReadOnlyList<OrderDetailLineView> lines,
         bool defaultSingleToOne = false,
-        string? defaultReason = null)
+        string? defaultReason = null,
+        decimal? maxRefundableAmount = null)
     {
         InitializeComponent();
+        _maxRefundableAmount = maxRefundableAmount;
 
         if (!string.IsNullOrWhiteSpace(defaultReason))
         {
@@ -154,7 +157,15 @@ public partial class PartialRefundDialog : Window
             }
         }
 
-        EstimatedTotalText.Text = $"预计退回：¥{total:N2}";
+        if (_maxRefundableAmount is { } cap && total > cap)
+        {
+            var capped = Math.Max(0m, PosMath.RoundHalfUp(cap));
+            EstimatedTotalText.Text = $"预计退回：¥{capped:N2}（已按剩余实付封顶）";
+        }
+        else
+        {
+            EstimatedTotalText.Text = $"预计退回：¥{total:N2}";
+        }
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)

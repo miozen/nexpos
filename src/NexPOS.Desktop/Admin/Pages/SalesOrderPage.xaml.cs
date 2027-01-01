@@ -350,7 +350,7 @@ public partial class SalesOrderPage : UserControl, IAdminPage
         }
 
         if (!PartialRefundDialog.ConfirmFullRefund(
-                Window.GetWindow(this), row.OrderNo, row.PayAmount, out var reason))
+                Window.GetWindow(this), row.OrderNo, row.FinalSalesAmount, out var reason))
         {
             return;
         }
@@ -383,7 +383,7 @@ public partial class SalesOrderPage : UserControl, IAdminPage
                 return;
             }
 
-            var dialog = new PartialRefundDialog(returnable) { Owner = Window.GetWindow(this) };
+            var dialog = new PartialRefundDialog(returnable, maxRefundableAmount: detail.Header.FinalSalesAmount) { Owner = Window.GetWindow(this) };
             if (dialog.ShowDialog() != true || dialog.Result is null) return;
 
             await ExecuteRefundAsync(new RefundRequest(row.OrderNo, $"PRET{DateTime.UtcNow.Ticks}", false, dialog.Result, dialog.RefundReason));
@@ -455,6 +455,7 @@ public partial class SalesOrderPage : UserControl, IAdminPage
             OrderNo = order.OrderNo;
             MemberName = string.IsNullOrWhiteSpace(order.MemberName) ? "散客" : order.MemberName;
             PayAmount = order.PayAmount;
+            FinalSalesAmount = order.FinalSalesAmount;
             CostAmount = order.CostAmount;
             ProfitAmount = order.PayAmount - order.CostAmount;
             PaymentTimeText = order.PaymentTime.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
@@ -475,6 +476,7 @@ public partial class SalesOrderPage : UserControl, IAdminPage
         public Brush StatusBackground { get; }
         public Brush StatusForeground { get; }
         public decimal PayAmount { get; }
+        public decimal FinalSalesAmount { get; }
         public decimal CostAmount { get; }
         public decimal ProfitAmount { get; }
         public string PaymentTimeText { get; }

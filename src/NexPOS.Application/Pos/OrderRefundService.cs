@@ -70,14 +70,17 @@ public sealed class OrderRefundService
                     ? await ApplyFullRefundAsync(session, order, details, operatorName, nowUtc, token)
                     : await ApplyPartialRefundAsync(session, order, details, request, operatorName, nowUtc, token);
 
-                // D-027 #5：退款原因落库
-                order.SetRefundReason(request.RefundReason);
+                // D-027 #5 / L-14：仅当显式提供退款原因时覆盖，避免后续无原因退货清空既有原因
+                if (!string.IsNullOrWhiteSpace(request.RefundReason))
+                {
+                    order.SetRefundReason(request.RefundReason);
+                }
 
                 // 1:1 复刻 V1.0.14 MemberTargetBenefitService.markRefundReviewRequired：
                 // 计入过升级计划的订单发生整单或部分退款时，写入 REFUND_REVIEW_REQUIRED 复核审计，不自动降级会员等级。
                 await MarkTargetRefundReviewRequiredAsync(session, order.OrderNo, reqId, operatorName, nowUtc, token);
 
-                // 退款审计日志（保留中文不转义，并附带退货明细摘要）
+                // 退款审计日志（保留中文不转义，并附带退货明细摘要；L-14：超长时缩短字段重新序列化，确保合法 JSON）
                 string? itemsSummary = null;
                 if (!request.FullRefund && request.Lines is { Count: > 0 })
                 {
@@ -91,21 +94,30 @@ public sealed class OrderRefundService
                     }
                 }
 
-                var logJson = global::System.Text.Json.JsonSerializer.Serialize(new
-                {
-                    action = request.FullRefund ? "FULL_REFUND" : "PARTIAL_REFUND",
-                    orderNo = order.OrderNo,
-                    reqId,
-                    refundAmount = PosMath.RoundHalfUp(refundAmount),
-                    items = itemsSummary,
-                    reason = request.RefundReason is { Length: > 300 } r ? r[..300] : request.RefundReason
-                }, new global::System.Text.Json.JsonSerializerOptions
+                var logSerializerOptions = new global::System.Text.Json.JsonSerializerOptions
                 {
                     Encoder = global::System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-                });
+                };
+                var reasonForLog = request.RefundReason is { Length: > 300 } r ? r[..300] : request.RefundReason;
+                string SerializeRefundLog(string? itemsText, string? reasonText) =>
+                    global::System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        action = request.FullRefund ? "FULL_REFUND" : "PARTIAL_REFUND",
+                        orderNo = order.OrderNo,
+                        reqId,
+                        refundAmount = PosMath.RoundHalfUp(refundAmount),
+                        items = itemsText,
+                        reason = reasonText
+                    }, logSerializerOptions);
+
+                var logJson = SerializeRefundLog(itemsSummary, reasonForLog);
+                if (logJson.Length > 2000 && itemsSummary is { Length: > 200 })
+                {
+                    logJson = SerializeRefundLog(itemsSummary[..200] + "...", reasonForLog);
+                }
                 if (logJson.Length > 2000)
                 {
-                    logJson = logJson[..2000];
+                    logJson = SerializeRefundLog(null, reasonForLog is { Length: > 100 } sr ? sr[..100] + "..." : reasonForLog);
                 }
                 await session.AddOrderLogAsync(OrderLog.Create(order.Id, logJson, operatorName, nowUtc), token);
 
@@ -216,15 +228,20 @@ public sealed class OrderRefundService
         decimal costDelta = 0m;
         decimal couponDelta = 0m;
         var returnLines = new List<(SalesOrderItem Detail, decimal ReturnQty)>(request.Lines.Count);
+        var plannedReturnByDetail = new Dictionary<long, decimal>();
 
         foreach (var line in request.Lines)
         {
             var detail = details.FirstOrDefault(x => x.Id == line.DetailId)
                 ?? throw new BusinessException(BizErrorCode.RefundNotFound, "退货明细不属于该订单。");
-            if (line.ReturnQty <= 0m || line.ReturnQty > detail.RemainingReturnable)
+            // L-11: 退货数量统一按 QuantityScale(3) 四舍五入后再校验与回库
+            var normalizedQty = PosMath.RoundHalfUp(line.ReturnQty, PosMath.QuantityScale);
+            var alreadyPlanned = plannedReturnByDetail.GetValueOrDefault(detail.Id);
+            if (normalizedQty <= 0m || normalizedQty + alreadyPlanned > detail.RemainingReturnable)
             {
                 throw new BusinessException(BizErrorCode.RefundQtyInvalid, "退货数量无效。");
             }
+            plannedReturnByDetail[detail.Id] = alreadyPlanned + normalizedQty;
 
             // 免券单强制归零（对应 OmsOrderRefundServiceImpl.returnGoods:100-102）
             var totalDetailCoupon = order.CouponAmount <= 0m ? 0m : detail.Coupon;
@@ -232,12 +249,28 @@ public sealed class OrderRefundService
                 ? PosMath.RoundHalfUp(totalDetailCoupon / detail.Quantity, 4)
                 : 0m;
             // DEF-027: 对齐旧版 OmsOrderRefundServiceImpl.returnGoods:107，GoodsPrice 已是扣券后会员实付单价，禁止再减 unitCoupon
-            refundAmount += PosMath.RoundHalfUp(detail.GoodsPrice * line.ReturnQty);
-            costDelta += PosMath.RoundHalfUp(detail.PurchasePrice * line.ReturnQty);
-            couponDelta += PosMath.RoundHalfUp(unitCoupon * line.ReturnQty);
+            refundAmount += PosMath.RoundHalfUp(detail.GoodsPrice * normalizedQty);
+            costDelta += PosMath.RoundHalfUp(detail.PurchasePrice * normalizedQty);
+            couponDelta += PosMath.RoundHalfUp(unitCoupon * normalizedQty);
 
-            returnLines.Add((detail, line.ReturnQty));
+            returnLines.Add((detail, normalizedQty));
         }
+
+        // L-09: 若本次部分退货将把订单全部退完，且该单含余额支付或满减券，则拦截并提示改用整单退款，避免资产锁死
+        var willReturnAll = details.All(d => d.ReturnQuantity + plannedReturnByDetail.GetValueOrDefault(d.Id) >= d.Quantity);
+        if (willReturnAll)
+        {
+            var pays = await session.ListSalesOrderPaysByNoAsync(order.OrderNo, ct);
+            var hasBalancePay = pays.Any(p => string.Equals(p.PayMethodCode, PaymentMethod.Balance, StringComparison.OrdinalIgnoreCase) && p.NetAmount > 0m);
+            if (hasBalancePay || order.UseVoucherAmount > 0m)
+            {
+                throw new BusinessException(BizErrorCode.StateConflict, "该单含余额支付或满减券且即将全部退完，请直接使用整单退款以原路退还余额与满减券。");
+            }
+        }
+
+        // L-02: 封顶退回金额与退回券额，严禁退超当前订单剩余可退实付额 FinalSalesAmount 与剩余券额 CouponAmount
+        refundAmount = PosMath.RoundHalfUp(Math.Min(refundAmount, Math.Max(0m, order.FinalSalesAmount)));
+        couponDelta = PosMath.RoundHalfUp(Math.Min(couponDelta, Math.Max(0m, order.CouponAmount)));
 
         await RestoreRefundInventoryAsync(session, order.OrderNo, returnLines, operatorName, utcNow, ct);
 
@@ -330,7 +363,8 @@ public sealed class OrderRefundService
                         var latestSubStock = (int)latestSub.Stock;
                         var subIntQty = (int)subQty;
                         var cost = latestSub.AvgCostPrice > 0m ? latestSub.AvgCostPrice : latestSub.PurchasePrice;
-                        var impact = PosMath.RoundHalfUp(cost * subIntQty);
+                        // L-05: 精确按小数数量计算回库成本影响额，禁止对小数退货量 (int) 截断导致成本失真
+                        var impact = PosMath.RoundHalfUp(cost * subQty);
                         totalCost += impact;
                         totalQty += subIntQty;
 
@@ -355,7 +389,8 @@ public sealed class OrderRefundService
                 var latestStock = latestGoods is not null ? (int)latestGoods.Stock : 0;
                 var intQty = (int)returnQty;
                 var cost = detail.PurchasePrice;
-                var impact = PosMath.RoundHalfUp(cost * intQty);
+                // L-05: 精确按小数数量计算回库成本影响额，防止 0.5kg 等称重商品退货成本归零
+                var impact = PosMath.RoundHalfUp(cost * returnQty);
                 totalCost += impact;
                 totalQty += intQty;
 

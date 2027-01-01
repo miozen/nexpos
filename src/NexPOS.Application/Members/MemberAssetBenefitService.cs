@@ -107,10 +107,6 @@ public sealed class MemberAssetBenefitService
                     ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到指定会员。");
                 if (member.Deleted)
                 {
-                    throw new BusinessException(BizErrorCode.StateConflict, "该会员已被删除或合并，禁止执行批量提货。");
-                }
-                if (member.Deleted)
-                {
                     throw new BusinessException(BizErrorCode.StateConflict, "已删除会员不可办理充值或扣减。");
                 }
 
@@ -709,10 +705,6 @@ public sealed class MemberAssetBenefitService
                     ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到指定会员。");
                 if (member.Deleted)
                 {
-                    throw new BusinessException(BizErrorCode.StateConflict, "该会员已被删除或合并，禁止执行批量提货。");
-                }
-                if (member.Deleted)
-                {
                     throw new BusinessException(BizErrorCode.StateConflict, "已删除会员不可购买数量权益。");
                 }
 
@@ -769,6 +761,17 @@ public sealed class MemberAssetBenefitService
                 }
                 var goods = await db.FindProductByIdAsync(request.GoodsId, token)
                     ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到提货商品。");
+                // L-03: 强校验数量权益与提货商品/品牌一致性，防止跨商品或跨品牌提货
+                if (right.GoodsId is > 0 && goods.Id != right.GoodsId.Value)
+                {
+                    throw new BusinessException(BizErrorCode.ValidationFailed, $"提货商品【{goods.Name}】与数量权益绑定商品不一致。");
+                }
+                if (right.BrandId > 0 && goods.BrandId != right.BrandId)
+                {
+                    throw new BusinessException(BizErrorCode.ValidationFailed, $"提货商品【{goods.Name}】不属于该数量权益所属品牌。");
+                }
+                // L-12: 拦截已下架/停用商品提货
+                EnsureGoodsActiveForPickup(goods);
 
                 var now = DateTime.UtcNow;
                 var qty = PosMath.RoundHalfUp(request.Quantity, PosMath.QuantityScale);
@@ -974,10 +977,6 @@ public sealed class MemberAssetBenefitService
                     ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到指定会员。");
                 if (member.Deleted)
                 {
-                    throw new BusinessException(BizErrorCode.StateConflict, "该会员已被删除或合并，禁止执行批量提货。");
-                }
-                if (member.Deleted)
-                {
                     throw new BusinessException(BizErrorCode.StateConflict, "已删除会员不可购买金额权益包。");
                 }
 
@@ -1065,14 +1064,11 @@ public sealed class MemberAssetBenefitService
                     ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到关联会员。");
                 if (member.Deleted)
                 {
-                    throw new BusinessException(BizErrorCode.StateConflict, "该会员已被删除或合并，禁止执行提货。");
-                }
-                if (member.Deleted)
-                {
                     throw new BusinessException(BizErrorCode.MemberNotFound, "关联会员已删除或已合并，禁止提货。");
                 }
                 var goods = await db.FindProductByIdAsync(request.GoodsId, token)
                     ?? throw new BusinessException(BizErrorCode.ValidationFailed, "未找到提货商品。");
+                EnsureGoodsActiveForPickup(goods);
                 if (right.BrandId > 0 && goods.BrandId != right.BrandId)
                 {
                     throw new BusinessException(BizErrorCode.ValidationFailed, $"商品【{goods.Name}】不属于该权益包所属品牌。");
@@ -1180,7 +1176,10 @@ public sealed class MemberAssetBenefitService
                 var member = await db.FindMemberByIdAsync(right.MemberId, token);
 
                 var now = DateTime.UtcNow;
-                var returnDocNo = $"MPR-{basePickupNo}";
+                var localNow = DateTime.Now;
+                // L-12: 使用独立文档序列号生成 MPR 单据号，避免复用旧提货单号发生唯一索引冲突
+                var mprSeq = await db.NextDocumentSequenceAsync("MPR", localNow.ToString("yyyyMMdd"), now, token);
+                var returnDocNo = DocumentSequence.ComposeOrderNo("MPR", localNow, mprSeq);
                 var returnDoc = InventoryDoc.Create(returnDocNo, "MEMBER_PICKUP_RETURN", op,
                     string.IsNullOrWhiteSpace(reason) ? $"金额权益提货整单退回({basePickupNo})" : reason, now);
                 decimal totalDocCost = 0m;
@@ -1280,7 +1279,16 @@ public sealed class MemberAssetBenefitService
         return dash > 0 && int.TryParse(pickupNo[(dash + 1)..], out _) ? pickupNo[..dash] : pickupNo;
     }
 
-    /// <summary>DEF-019 / STAB-21: 统一会员权益提货扣库（实时回查扣后库存防 EF 缓存脏读 + 套餐子品汇总到单据总量/总成本）。</summary>
+    private static void EnsureGoodsActiveForPickup(Domain.Goods.Product goods)
+    {
+        if (string.Equals(goods.Status, Domain.Goods.Product.StatusUnShelve, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(goods.Status, Domain.Goods.Product.StatusDisabled, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, $"商品【{goods.Name}】已下架或停用，不可提货。");
+        }
+    }
+
+    /// <summary>DEF-019 / STAB-21 / L-04: 统一会员权益提货扣库（实时回查扣后库存防 EF 缓存脏读 + 套餐主品成本置零避免双重计入）。</summary>
     private static async Task<(int Qty, decimal Cost)> DeductBenefitPickupStockAsync(
         IPersistenceSession db, string docNo, string pickupNo, Domain.Goods.Product goods, decimal qty,
         string op, string remark, DateTime utcNow, CancellationToken ct)
@@ -1296,7 +1304,8 @@ public sealed class MemberAssetBenefitService
         var afterStock = latestMain?.Stock ?? PosMath.RoundHalfUp(goods.Stock - qty, PosMath.QuantityScale);
         var preStock = PosMath.RoundHalfUp(afterStock + qty, PosMath.QuantityScale);
         var intQty = Math.Max(1, (int)Math.Truncate(qty));
-        var cost = goods.AvgCostPrice > 0m ? goods.AvgCostPrice : goods.PurchasePrice;
+        // L-04: 套餐主品仅扣配额，成本按 0 记账，真实成本由套餐子品逐一计入，与普通收银保持一致
+        var cost = goods.IsCombo ? 0m : (goods.AvgCostPrice > 0m ? goods.AvgCostPrice : goods.PurchasePrice);
         await db.AddStockLogAsync(StockLog.Create(
             goods.Id, goods.Name, goods.Barcode, "MEMBER_PICKUP",
             -qty, afterStock, pickupNo, remark, op, cost, PosMath.RoundHalfUp(-qty * cost), utcNow), ct);
@@ -1309,6 +1318,10 @@ public sealed class MemberAssetBenefitService
         if (goods.IsCombo)
         {
             var combos = await db.ListCombosByGoodsIdAsync(goods.Id, ct);
+            if (combos.Count == 0)
+            {
+                throw new BusinessException(BizErrorCode.ValidationFailed, $"套餐商品【{goods.Name}】未配置子商品，无法提货。");
+            }
             foreach (var combo in combos)
             {
                 var sub = await db.FindProductByIdAsync(combo.SubGoodsId, ct)
@@ -1337,7 +1350,7 @@ public sealed class MemberAssetBenefitService
         return (totalQty, totalCost);
     }
 
-    /// <summary>DEF-019 / STAB-21: 统一会员权益提货退货回库（实时回查回库后库存 + 套餐子品汇总到单据总量/总成本）。</summary>
+    /// <summary>DEF-019 / STAB-21 / L-04: 统一会员权益提货退货回库（实时回查回库后库存 + 套餐主品成本置零避免双重计入）。</summary>
     private static async Task<(int Qty, decimal Cost)> RestoreBenefitPickupStockAsync(
         IPersistenceSession db, string docNo, string pickupNo, Domain.Goods.Product goods, decimal qty,
         string op, string remark, DateTime utcNow, CancellationToken ct)
@@ -1347,7 +1360,8 @@ public sealed class MemberAssetBenefitService
         var afterStock = latestMain?.Stock ?? PosMath.RoundHalfUp(goods.Stock + qty, PosMath.QuantityScale);
         var preStock = Math.Max(0m, PosMath.RoundHalfUp(afterStock - qty, PosMath.QuantityScale));
         var intQty = Math.Max(1, (int)Math.Truncate(qty));
-        var cost = goods.AvgCostPrice > 0m ? goods.AvgCostPrice : goods.PurchasePrice;
+        // L-04: 套餐主品仅回补配额，成本按 0 记账，真实成本由套餐子品逐一计入
+        var cost = goods.IsCombo ? 0m : (goods.AvgCostPrice > 0m ? goods.AvgCostPrice : goods.PurchasePrice);
         await db.AddStockLogAsync(StockLog.Create(
             goods.Id, goods.Name, goods.Barcode, "MEMBER_PICKUP_RETURN",
             qty, afterStock, pickupNo, remark, op, cost, PosMath.RoundHalfUp(qty * cost), utcNow), ct);
@@ -1485,10 +1499,6 @@ public sealed class MemberAssetBenefitService
             {
                 var member = await db.FindMemberByIdAsync(request.MemberId, token)
                     ?? throw new BusinessException(BizErrorCode.MemberNotFound, "未找到指定会员。");
-                if (member.Deleted)
-                {
-                    throw new BusinessException(BizErrorCode.StateConflict, "该会员已被删除或合并，禁止执行批量提货。");
-                }
                 if (member.Deleted)
                 {
                     throw new BusinessException(BizErrorCode.StateConflict, "已删除会员不可开通升级计划。");
@@ -1746,6 +1756,7 @@ public sealed class MemberAssetBenefitService
                     {
                         throw new BusinessException(BizErrorCode.ValidationFailed, $"寄存项【{right.TierName}】未关联具体商品。");
                     }
+                    EnsureGoodsActiveForPickup(goods);
 
                     right.Pickup(qty, now);
                     var rowPickupNo = validLines.Count == 1 ? batchPickupNo : $"{batchPickupNo}-{i + 1}";
@@ -1893,6 +1904,7 @@ public sealed class MemberAssetBenefitService
                     var line = preview.Lines[i];
                     var goods = await db.FindProductByIdAsync(line.GoodsId, token)
                         ?? throw new BusinessException(BizErrorCode.ValidationFailed, $"未找到商品 #{line.GoodsId}。");
+                    EnsureGoodsActiveForPickup(goods);
                     var (lQty, lCost) = await DeductBenefitPickupStockAsync(
                         db, mpDocNo, batchPickupNo, goods, line.Quantity, op,
                         string.IsNullOrWhiteSpace(request.Remark) ? $"会员金额权益提货（{member.Name}）" : request.Remark, now, token);

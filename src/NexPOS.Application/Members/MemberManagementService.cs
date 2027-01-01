@@ -423,6 +423,25 @@ public sealed class MemberManagementService
                     }
 
                     var existing = await session.FindMemberByPhoneAsync(row.Phone, token);
+                    // L-13: 禁止导入复活已被合并的源会员（若源会员已合并，引导至存活目标会员或拦截冲突）
+                    if (existing is { Deleted: true, MergedToMemberId: > 0 })
+                    {
+                        var visited = new HashSet<long> { existing.Id };
+                        var resolved = existing;
+                        while (resolved is { Deleted: true, MergedToMemberId: > 0 } && visited.Add(resolved.MergedToMemberId.Value))
+                        {
+                            var next = await session.FindMemberByIdAsync(resolved.MergedToMemberId.Value, token);
+                            if (next is null) break;
+                            resolved = next;
+                        }
+
+                        if (resolved is null || resolved.Deleted)
+                        {
+                            throw new BusinessException(BizErrorCode.StateConflict,
+                                $"手机号 {row.Phone} 对应的会员已被合并失效，无法通过导入复活。");
+                        }
+                        existing = resolved;
+                    }
                     long targetId;
                     MemberProfile target;
 
@@ -652,7 +671,9 @@ public sealed class MemberManagementService
                     await session.TransferUnusedMemberCouponsAsync(source.Id, target.Id, token);
                 }
 
-                target.ReceiveMergedBalance(sourceBalance, operatorName, now);
+                target.ReceiveMergedBalance(
+                    sourceBalance, operatorName, now,
+                    source.ConsumeAmount, source.ConsumeCoupon, source.ConsumeTimes, source.CancelTimes);
                 source.MarkMerged(target.Id, now);
 
                 if (sourceBalance != 0m)
@@ -704,8 +725,20 @@ public sealed class MemberManagementService
         }
 
         var ids = members.Select(x => x.Id).ToHashSet();
+        var nowUtc = DateTime.UtcNow;
+        var rules = await session.ListCouponRulesAsync(ct);
+        var ruleValidDays = rules.ToDictionary(r => r.Id, r => r.ValidDays);
         var coupons = await session.ListMemberCouponsAsync(ct);
-        var voucherCounts = coupons.Where(x => x.Status == "UNUSED" && ids.Contains(x.MemberId))
+        // D-042 / L-14: 过滤已过期满减券，与收银核销口径保持一致
+        var voucherCounts = coupons.Where(x =>
+            {
+                if (x.Status != "UNUSED" || !ids.Contains(x.MemberId)) return false;
+                if (ruleValidDays.TryGetValue(x.RuleId, out var vd) && vd > 0 && x.GetTime.AddDays(vd) < nowUtc)
+                {
+                    return false;
+                }
+                return true;
+            })
             .GroupBy(x => x.MemberId)
             .ToDictionary(x => x.Key, x => x.Count());
 

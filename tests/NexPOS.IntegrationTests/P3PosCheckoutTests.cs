@@ -181,12 +181,12 @@ public sealed class P3PosCheckoutTests : IDisposable
         Assert.Equal("PARTIAL_REFUNDED", middle!.Header.Status);
         Assert.Equal(10m, CheckManualDiscount(checkout.OrderNo, storage)); // 手工优惠未被部分退清零
 
-        // 第二次部分退剩余 1 件：触发升级整单退（D-03 只改状态，不清零优惠字段）。
+        // 第二次部分退剩余 1 件：触发升级整单退（D-03 只改状态，不清零优惠字段；L-02 按剩余实付 90 封顶防止超退）。
         var result = await refund.RefundAsync(new RefundRequest(
             checkout.OrderNo, "REQ-P3-PARTIAL-REQ-2", FullRefund: false,
             Lines: [new RefundLineRequest(lineId, 1m)], RefundReason: "整单质量退货"));
         Assert.Equal("REFUNDED", result.Status); // 升级为整单退状态
-        Assert.Equal(100m, result.RefundAmount);
+        Assert.Equal(90m, result.RefundAmount);
 
         var detailAfter = await query.GetDetailAsync(checkout.OrderNo);
         Assert.NotNull(detailAfter);
@@ -436,8 +436,16 @@ public sealed class P3PosCheckoutTests : IDisposable
         var query = sp.GetRequiredService<OrderQueryService>();
         var members = sp.GetRequiredService<NexPOS.Application.Members.MemberManagementService>();
 
+        var couponBrandId = await goods.AddBrandAsync(new CreateProductBrandRequest("绿叶用券品牌", null, null));
+        await goods.SetBrandPricingAsync(couponBrandId, new SetBrandPricingRequest(true, "VIP"));
+        var productId = await goods.AddProductAsync(new CreateProductRequest(
+            couponBrandId, null, "P3-MBR-1", "会员商品", 50m, 100m, null, null, null, true, false,
+            [new LevelPriceInput("VIP", 90m, 10m)]));
+        await inventory.InboundAsync(new CreateInboundRequest([new InventoryLineInput(productId, 10, 50m)], "备货"));
+
         var memberId = await members.UpsertAsync(new NexPOS.Application.Members.MemberUpsertRequest(
-            null, "测试会员", "VIP", "13800138000", null, null, null, null, 50m, null, null));
+            null, "测试会员", "VIP", "13800138000", null, null, null, null, 50m, null,
+            new Dictionary<string, string> { [couponBrandId.ToString()] = "VIP" }));
         // 预设 100 元余额、2 张未使用满减券
         await using (var conn = new SqliteConnection($"Data Source={storage.DatabasePath};Pooling=False;"))
         {
@@ -451,12 +459,6 @@ public sealed class P3PosCheckoutTests : IDisposable
             cmd.Parameters.AddWithValue("$id", memberId);
             await cmd.ExecuteNonQueryAsync();
         }
-
-        var couponBrandId = await goods.AddBrandAsync(new CreateProductBrandRequest("绿叶用券品牌", null, null));
-        await goods.SetBrandPricingAsync(couponBrandId, new SetBrandPricingRequest(true, "VIP"));
-        var productId = await goods.AddProductAsync(new CreateProductRequest(
-            couponBrandId, null, "P3-MBR-1", "会员商品", 50m, 100m, null, null, null, true, false));
-        await inventory.InboundAsync(new CreateInboundRequest([new InventoryLineInput(productId, 10, 50m)], "备货"));
 
         // 订单 A：2 件×100（会员价 90，单品券 10）+ 1 张满减券（门槛 100 减 20）+ 余额 60 + 现金 100 → 应付 160
         var orderA = await cashier.CheckoutAsync(new CheckoutRequest(
@@ -496,11 +498,14 @@ public sealed class P3PosCheckoutTests : IDisposable
             Assert.Equal(1L, QueryScalarLong(conn, "SELECT COUNT(*) FROM member_coupon WHERE member_id=$id AND status='USED' AND order_no=$no", memberId, orderA.OrderNo)); // 满减券未退
         }
 
-        // 订单 B：1 件×100（会员价 100，无单品券）+ 1 张满减券（门槛 100 减 20）+ 余额 40 + 现金 40 → 应付 80，然后整单退
+        // 订单 B：1 件×100（无等级价，零售价 100，无单品券）+ 1 张满减券（门槛 100 减 20）+ 余额 40 + 现金 40 → 应付 80，然后整单退
+        var productIdB = await goods.AddProductAsync(new CreateProductRequest(
+            null, null, "P3-MBR-2", "普通满减商品", 50m, 100m, null, null, null, true, false));
+        await inventory.InboundAsync(new CreateInboundRequest([new InventoryLineInput(productIdB, 10, 50m)], "备货"));
         var orderB = await cashier.CheckoutAsync(new CheckoutRequest(
             "REQ-P3-MBR-B",
             new TrialRequest(
-                Items: [new CartLineRequest(productId, "会员商品", null, "P3-MBR-1", 1m, 100m, 0m, true, false, null, null)],
+                Items: [new CartLineRequest(productIdB, "普通满减商品", null, "P3-MBR-2", 1m, 100m, 0m, true, false, null, null)],
                 MemberId: memberId, VoucherCount: 1, VoucherRule: new VoucherRuleRequest(100m, 20m),
                 ManualDeduct: 0m, WaiveCoupon: false,
                 Payments: [new PaymentRequest(PaymentMethod.Balance, null, 40m), new PaymentRequest(PaymentMethod.Cash, null, 40m)]),
