@@ -414,3 +414,20 @@
   5. **默认分支 `main` 仅同步非发布工作流（方案 A）**：在业务代码尚未合并 `main` 前，仅将 `.github/workflows/ci.yml` 与 `.github/workflows/build-test-installer.yml` 同步至 `main`（不放入 `publish-release.yml`、不合并业务代码），以在 GitHub Actions 刷新 `NexPOS CI` 名称并开放 `Build NexPOS Test Installer` 手动构建入口。
 - 依据：用户 2027-01-01 明确确认（程序目录与数据目录物理分离合理，且要求数据目录及库名统一为 `NexPOS` / `nexpos.db`）。
 - 状态：已确认并实施（2027-01-01）。
+
+---
+
+## D-046 — 统一根目录布局（`D:\NexPOS\{app, data, backup, logs}`）与云端全库备份路线定案（2027-01-01）
+
+- 决定：
+  1. **统一根目录 + 四子目录物理隔离（方案一）**：为避免重装系统导致 C 盘业务数据与备份丢失，安装向导默认优先推荐非系统盘 **`D:\NexPOS`**（无 D 盘时回退 **`C:\NexPOS`**），允许用户自选任意非系统保护目录，并在其下自动创建 4 个独立子目录：
+     - `<Root>\app\`：主程序与依赖 DLL（安装与升级仅更新此目录，`appsettings.json` 标记 `onlyifdoesntexist` 不覆盖）；
+     - `<Root>\data\`：主库 `nexpos.db`、商品媒体 `assets\`、挂单与暂存目录（升级与卸载绝不覆盖或删除）；
+     - `<Root>\backup\`：本地热备归档与 `pre-restore\`（脱离系统盘，升级与卸载绝不删除）；
+     - `<Root>\logs\`：运行日志 `nexpos-yyyyMMdd.log`（升级与卸载绝不删除）。
+  2. **零配置父目录识别与防呆校验**：
+     - `WanxiangStorageOptions.Resolve` 在无 `--data-dir` / `NEXPOS_DATA_DIR` / `Development` 环境变量覆盖时，若检测到程序位于 `<Root>\app\`，自动将存储根目录解析为 `<Root>`（实现整目录绿色搬家与重装后一键恢复），否则兜底 `%LocalAppData%\NexPOS`；
+     - `installer/NexPOS.iss` 向导拦截 `Program Files` / `Windows` 等受保护目录，并防误选 `\app` 子目录套娃；卸载时不提供一键删数据按钮，卸载完成后弹窗明确告知 `data` / `backup` / `logs` 的保留路径。
+  3. **全库云端灾备路线定案（方案 A，下一阶段独立实施）**：保持现有 `NexPos云同步`（Cloudflare Worker + D1）专注会员实时查询不变；全库灾备（100% 覆盖商品、库存、订单、会员、权益、财务、图片与配置）定案采用 **Cloudflare R2 加密全库归档**（基于现有 `NexPOS_Backup_*.zip` 本地 AES-256-GCM 加密后异步上传至 R2，支持保留策略与后台一键拉取恢复），待本轮安装目录改造提交推送后作为下一独立切片实施。
+- 依据：用户 2027-01-01 方案讨论确认。
+- 状态：第 1~2 项已实施；第 3 项已定案待下一轮实施（2027-01-01）。

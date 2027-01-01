@@ -19,7 +19,8 @@ public sealed class WanxiangStorageOptions
         string? explicitDataDir = null,
         string? wanxiangDataRootEnv = null,
         string? environmentName = null,
-        string? localAppDataPath = null)
+        string? localAppDataPath = null,
+        string? appBaseDirectory = null)
     {
         var effectiveEnv = string.IsNullOrWhiteSpace(environmentName) ? "Production" : environmentName.Trim();
 
@@ -63,10 +64,52 @@ public sealed class WanxiangStorageOptions
             };
         }
 
+        if (TryResolveUnifiedInstallRoot(appBaseDirectory, out var unifiedRoot))
+        {
+            return BuildRootLayout(effectiveEnv, unifiedRoot);
+        }
+
         var appLocal = !string.IsNullOrWhiteSpace(localAppDataPath)
             ? localAppDataPath
             : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var prodRoot = Path.GetFullPath(Path.Combine(appLocal, "NexPOS"));
+        return BuildRootLayout(effectiveEnv, prodRoot);
+    }
+
+    private static bool TryResolveUnifiedInstallRoot(string? appBaseDirectory, out string unifiedRoot)
+    {
+        unifiedRoot = string.Empty;
+        if (string.IsNullOrWhiteSpace(appBaseDirectory))
+        {
+            return false;
+        }
+
+        var trimmed = appBaseDirectory.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return false;
+        }
+
+        var fullAppDir = Path.GetFullPath(trimmed);
+        var leafName = Path.GetFileName(fullAppDir);
+        if (!string.Equals(leafName, "app", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var parent = Directory.GetParent(fullAppDir);
+        if (parent is null)
+        {
+            return false;
+        }
+
+        unifiedRoot = parent.FullName;
+        return true;
+    }
+
+    private static WanxiangStorageOptions BuildRootLayout(string effectiveEnv, string rootPath)
+    {
+        var prodRoot = Path.GetFullPath(rootPath);
         var prodData = Path.Combine(prodRoot, "data");
         var prodBackup = Path.Combine(prodRoot, "backup");
         var prodStaging = Path.Combine(prodData, "staging");

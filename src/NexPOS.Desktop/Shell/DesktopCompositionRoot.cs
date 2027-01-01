@@ -68,7 +68,8 @@ public static class DesktopCompositionRoot
         var storage = WanxiangStorageOptions.Resolve(
             explicitDataDir: explicitDataDir,
             wanxiangDataRootEnv: nexposDataRoot,
-            environmentName: envName);
+            environmentName: envName,
+            appBaseDirectory: contentRoot);
 
         var mutexName = FirstNonEmpty(
             ReadArgValue(args, "--mutex-name"),
