@@ -162,7 +162,23 @@
                            VerticalAlignment="Center"
                            Margin="0,0,10,0" />
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="门店极速收银" FontSize="16" FontWeight="Bold" Foreground="White" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="门店极速收银" FontSize="16" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+                            <Border x:Name="PosVersionBadge"
+                                    Background="#312E81"
+                                    BorderBrush="#4338CA"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="6,1"
+                                    Margin="8,1,0,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock x:Name="PosVersionText"
+                                           Text="v1.0.0"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           Foreground="#C7D2FE" />
+                            </Border>
+                        </StackPanel>
                         <TextBlock Text="NEXPOS · PROFESSIONAL POS" FontSize="9" Foreground="#94A3B8" />
                     </StackPanel>
                 </StackPanel>

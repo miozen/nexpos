@@ -115,6 +115,8 @@ public partial class PosCheckoutWindow : Window
         SystemDictService? dictService = null)
     {
         InitializeComponent();
+        PosVersionText.Text = Shell.AppVersionInfo.DisplayBadge;
+        PosVersionBadge.ToolTip = Shell.AppVersionInfo.FullDisplayText;
 
         _cashier = cashier;
         _goodsService = goodsService;

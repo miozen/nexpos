@@ -27,6 +27,22 @@ public sealed class DesktopShellComponentsTests
     }
 
     [Fact]
+    public void AppVersionInfo_FormatsStableDevAndFallbackVersionsCleanly()
+    {
+        var stable = AppVersionInfo.Format("1.0.1+c63d21d", new Version(1, 0, 1, 0));
+        Assert.Equal("v1.0.1", stable.Badge);
+        Assert.Equal("NexPOS v1.0.1+c63d21d", stable.FullText);
+
+        var dev = AppVersionInfo.Format("1.0.2-dev.15+abc1234", new Version(1, 0, 2, 0));
+        Assert.Equal("v1.0.2-dev", dev.Badge);
+        Assert.Equal("NexPOS v1.0.2-dev.15+abc1234", dev.FullText);
+
+        var fallback = AppVersionInfo.Format(null, new Version(1, 0, 0, 0));
+        Assert.Equal("v1.0.0", fallback.Badge);
+        Assert.Equal("NexPOS v1.0.0", fallback.FullText);
+    }
+
+    [Fact]
     public void PosDisplayState_UpdatesCustomerGreeting_WhenStoreNameChanges()
     {
         var state = new PosDisplayState();

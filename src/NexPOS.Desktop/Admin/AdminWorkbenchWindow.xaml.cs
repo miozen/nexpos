@@ -82,6 +82,9 @@ public partial class AdminWorkbenchWindow : Window
         OperatingLedgerService? operatingLedgerService = null)
     {
         InitializeComponent();
+        AdminVersionText.Text = Shell.AppVersionInfo.DisplayBadge;
+        AdminVersionBadge.ToolTip = Shell.AppVersionInfo.FullDisplayText;
+        BrandCollapsedPanel.ToolTip = Shell.AppVersionInfo.FullDisplayText;
         _authService = authService;
         _session = session;
         _memberService = memberService;
