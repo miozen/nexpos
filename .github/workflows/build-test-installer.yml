@@ -1,0 +1,141 @@
+name: Build NexPOS Test Installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: '要构建的分支、标签或提交（默认 dev）'
+        required: true
+        default: 'dev'
+        type: string
+
+# 最小权限：仅读取源码与上传测试 Artifact，绝不递增正式版本、提交、打标签或创建 Release。
+permissions:
+  contents: read
+
+concurrency:
+  group: nexpos-test-build-${{ inputs.source_ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-test-installer:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout selected source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref }}
+          fetch-depth: 0
+
+      - name: Setup .NET SDK from global.json
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Resolve test build version
+        id: build_identity
+        shell: pwsh
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          $tags = git tag --list 'v*.*.*' | Where-Object { $_ -match '^v(\d+)\.(\d+)\.(\d+)$' }
+          if ($tags) {
+            $latest = $tags | Sort-Object { [version]($_ -replace '^v', '') } | Select-Object -Last 1
+            $ver = [version]($latest -replace '^v', '')
+            $baseVersion = "{0}.{1}.{2}" -f $ver.Major, $ver.Minor, ($ver.Build + 1)
+          } else {
+            $baseVersion = "1.0.0"
+          }
+
+          $shortSha = (git rev-parse --short HEAD).Trim()
+          $safeRef = ($env:SOURCE_REF -replace '[^0-9A-Za-z._-]', '-')
+          $informationalVersion = "$baseVersion-dev.$env:RUN_NUMBER+$shortSha"
+          $installerBaseName = "NexPOS-Test-$safeRef-v$baseVersion-$env:RUN_NUMBER-win-x64"
+
+          "base_version=$baseVersion" >> $env:GITHUB_OUTPUT
+          "assembly_version=$baseVersion.0" >> $env:GITHUB_OUTPUT
+          "informational_version=$informationalVersion" >> $env:GITHUB_OUTPUT
+          "safe_ref=$safeRef" >> $env:GITHUB_OUTPUT
+          "installer_base_name=$installerBaseName" >> $env:GITHUB_OUTPUT
+
+      - name: Restore solution
+        run: dotnet restore NexPOS.sln
+
+      - name: Build solution (Release)
+        run: dotnet build NexPOS.sln --configuration Release --no-restore
+
+      - name: Run automated tests (excluding RealBackup)
+        run: dotnet test NexPOS.sln --configuration Release --no-build --filter "Category!=RealBackup" --logger "console;verbosity=normal"
+
+      - name: Publish self-contained Desktop app (win-x64)
+        shell: pwsh
+        run: |
+          $publishDir = Join-Path $env:RUNNER_TEMP "nexpos-publish"
+          if (Test-Path $publishDir) { Remove-Item -Recurse -Force $publishDir }
+
+          dotnet publish src/NexPOS.Desktop/NexPOS.Desktop.csproj `
+            --configuration Release `
+            --runtime win-x64 `
+            --self-contained true `
+            --output $publishDir `
+            -p:Version=${{ steps.build_identity.outputs.base_version }} `
+            -p:AssemblyVersion=${{ steps.build_identity.outputs.assembly_version }} `
+            -p:FileVersion=${{ steps.build_identity.outputs.assembly_version }} `
+            -p:InformationalVersion="${{ steps.build_identity.outputs.informational_version }}" `
+            -p:ApplicationDisplayVersion=${{ steps.build_identity.outputs.base_version }}
+
+          "publish_dir=$publishDir" >> $env:GITHUB_OUTPUT
+        id: publish
+
+      - name: Build Inno Setup installer
+        id: installer
+        shell: pwsh
+        run: |
+          $outputDir = Join-Path $env:RUNNER_TEMP "nexpos-installer"
+          if (Test-Path $outputDir) { Remove-Item -Recurse -Force $outputDir }
+          New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
+
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue)?.Source
+          if (-not $iscc) {
+            $candidates = @(
+              "${env:ProgramFiles}\Inno Setup 7\ISCC.exe",
+              "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+              "${env:ProgramFiles}\Inno Setup 6\ISCC.exe"
+            )
+            $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) {
+            throw "Inno Setup Compiler (ISCC.exe) not found on runner."
+          }
+
+          $baseName = "${{ steps.build_identity.outputs.installer_base_name }}"
+          & $iscc `
+            "/DMyAppVersion=${{ steps.build_identity.outputs.base_version }}" `
+            "/DPublishDir=${{ steps.publish.outputs.publish_dir }}" `
+            "/DOutputDir=$outputDir" `
+            "/DOutputBaseFilename=$baseName" `
+            "installer/NexPOS.iss"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "ISCC failed with exit code $LASTEXITCODE"
+          }
+
+          $exePath = Join-Path $outputDir "$baseName.exe"
+          if (-not (Test-Path $exePath)) {
+            throw "Expected installer not found: $exePath"
+          }
+
+          $hash = (Get-FileHash -Path $exePath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $baseName.exe" | Out-File -FilePath (Join-Path $outputDir "SHA256SUMS.txt") -Encoding ascii
+
+          "output_dir=$outputDir" >> $env:GITHUB_OUTPUT
+
+      - name: Upload test installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.build_identity.outputs.installer_base_name }}
+          path: ${{ steps.installer.outputs.output_dir }}
+          if-no-files-found: error
+          retention-days: 7

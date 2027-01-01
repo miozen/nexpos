@@ -1,0 +1,28 @@
+name: NexPOS CI
+
+on:
+  push:
+    branches: [ main, dev, 'feature/*' ]
+  pull_request:
+    branches: [ main, dev ]
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK from global.json
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore solution
+        run: dotnet restore NexPOS.sln
+
+      - name: Build solution (Release)
+        run: dotnet build NexPOS.sln --configuration Release --no-restore
+
+      - name: Run automated tests (excluding RealBackup)
+        run: dotnet test NexPOS.sln --configuration Release --no-build --filter "Category!=RealBackup" --logger "console;verbosity=normal"
