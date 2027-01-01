@@ -48,7 +48,7 @@ public sealed class ReceiptPrintCoordinator
             }
 
             var bytes = ReceiptBuilder.BuildShiftHandover(dto);
-            var written = WindowsRawPrinterService.SendRawBytes(printer, bytes, "WanxiangPOS-ShiftHandover");
+            var written = WindowsRawPrinterService.SendRawBytes(printer, bytes, "NexPOS-ShiftHandover");
             _logger.LogInformation("交接班对账单已发送 Printer={Printer} Written={Written}/{Total}",
                 printer, written, bytes.Length);
             return written == bytes.Length;
@@ -77,7 +77,7 @@ public sealed class ReceiptPrintCoordinator
             }
 
             var bytes = ReceiptBuilder.BuildOpenCashDrawerOnly();
-            var written = WindowsRawPrinterService.SendRawBytes(printer, bytes, "WanxiangPOS-CashDrawer");
+            var written = WindowsRawPrinterService.SendRawBytes(printer, bytes, "NexPOS-CashDrawer");
             _logger.LogInformation("手动开钱箱指令已发送 Printer={Printer} Written={Written}/{Total}",
                 printer, written, bytes.Length);
             return written == bytes.Length;

@@ -112,7 +112,7 @@ public static class WindowsRawPrinterService
     }
 
     /// <summary>向指定打印队列发送 RAW 字节，返回实际写入字节数。</summary>
-    public static int SendRawBytes(string printerName, byte[] bytes, string documentName = "WanxiangPOS-Receipt")
+    public static int SendRawBytes(string printerName, byte[] bytes, string documentName = "NexPOS-Receipt")
     {
         if (string.IsNullOrWhiteSpace(printerName))
         {

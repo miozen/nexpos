@@ -2,7 +2,7 @@
 ; 设计原则：
 ; 1. 全部目录与快捷方式统一使用 NexPOS，不含历史旧名称；
 ; 2. 固定 AppId 实现原地覆盖升级，不清空用户目录；
-; 3. 生产数据位于 %LocalAppData%\NexPOS（或外部 WANXIANG_DATA_DIR），与程序目录物理隔离，升级与卸载绝不覆盖或删除数据；
+; 3. 生产数据位于 %LocalAppData%\NexPOS（或外部 NEXPOS_DATA_DIR），与程序目录物理隔离，升级与卸载绝不覆盖或删除数据；
 ; 4. 通过 AppMutex 检测运行中的 NexPOS 实例，防止 SQLite 文件占用；
 ; 5. appsettings.json 使用 onlyifdoesntexist，避免升级覆盖门店自定义配置。
 
@@ -43,7 +43,7 @@ DisableProgramGroupPage=yes
 UsePreviousAppDir=yes
 UsePreviousGroup=yes
 ; 升级/卸载前检测单实例互斥锁并提示关闭正在运行的程序，防止 SQLite 锁死
-AppMutex=Local\WanxiangPOS.SingleInstance
+AppMutex=Local\NexPOS.SingleInstance
 CloseApplications=yes
 CloseApplicationsFilter=*.exe,*.dll
 RestartApplications=no

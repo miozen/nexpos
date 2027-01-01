@@ -12,7 +12,7 @@ public sealed class DesktopShellComponentsTests
     [Fact]
     public void SingleInstanceGuard_BlocksSecondAcquireUntilReleased()
     {
-        var mutexName = $@"Local\WanxiangPOS.Test.{Guid.NewGuid():N}";
+        var mutexName = $@"Local\NexPOS.Test.{Guid.NewGuid():N}";
 
         using (var first = SingleInstanceGuard.TryAcquire(mutexName))
         {

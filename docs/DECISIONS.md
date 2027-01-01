@@ -410,5 +410,7 @@
   1. 解除 D-029 中关于 `wanxiang.db` 文件名的暂保留状态，在正式上线前一次性将主 SQLite 数据库文件名由 `wanxiang.db` 统一为 **`nexpos.db`**（位于 `%LocalAppData%\NexPOS\data\nexpos.db` 或外部指定目录）。
   2. 运行日志文件名同步由 `wanxiang-yyyyMMdd.log` 统一为 **`nexpos-yyyyMMdd.log`**。
   3. **向后兼容**：`BackupService` 新生成的热备/恢复前/迁移前归档写入 `nexpos.db`，同时在校验与恢复阶段自动兼容历史备份包中的 `wanxiang.db`，确保历史备份归档可无缝校验与恢复。
+  4. **运行期旧名称全面清理**：`appsettings.json` 根配置节统一为 `NexPOS`，单实例互斥锁统一为 `Local\NexPOS.SingleInstance`（同步更新 `installer/NexPOS.iss`），打印作业名统一为 `NexPOS-Receipt` / `NexPOS-ShiftHandover` / `NexPOS-CashDrawer`，环境变量优先支持 `NEXPOS_*`（同时向后兜底兼容 `WANXIANG_*`）。
+  5. **默认分支 `main` 仅同步非发布工作流（方案 A）**：在业务代码尚未合并 `main` 前，仅将 `.github/workflows/ci.yml` 与 `.github/workflows/build-test-installer.yml` 同步至 `main`（不放入 `publish-release.yml`、不合并业务代码），以在 GitHub Actions 刷新 `NexPOS CI` 名称并开放 `Build NexPOS Test Installer` 手动构建入口。
 - 依据：用户 2027-01-01 明确确认（程序目录与数据目录物理分离合理，且要求数据目录及库名统一为 `NexPOS` / `nexpos.db`）。
 - 状态：已确认并实施（2027-01-01）。

@@ -46,8 +46,9 @@ public static class DesktopCompositionRoot
         var captureR30Dir = ReadArgValue(args, "--capture-r30");
         var seedUatDemoData = args.Any(a => string.Equals(a, "--seed-uat", StringComparison.OrdinalIgnoreCase));
 
-        var configEnv = config["WanxiangPOS:Environment"];
+        var configEnv = FirstNonEmpty(config["NexPOS:Environment"], config["WanxiangPOS:Environment"]);
         var envName = FirstNonEmpty(
+            getEnv("NEXPOS_ENVIRONMENT"),
             getEnv("WANXIANG_ENVIRONMENT"),
             getEnv("DOTNET_ENVIRONMENT"),
             configEnv,
@@ -55,30 +56,41 @@ public static class DesktopCompositionRoot
 
         var explicitDataDir = FirstNonEmpty(
             cliDataDir,
+            getEnv("NEXPOS_DATA_DIR"),
             getEnv("WANXIANG_DATA_DIR"),
+            config["NexPOS:Storage:ExplicitDataDirectory"],
             config["WanxiangPOS:Storage:ExplicitDataDirectory"]);
 
-        var wanxiangDataRoot = getEnv("WANXIANG_DATA_ROOT");
+        var nexposDataRoot = FirstNonEmpty(
+            getEnv("NEXPOS_DATA_ROOT"),
+            getEnv("WANXIANG_DATA_ROOT"));
 
         var storage = WanxiangStorageOptions.Resolve(
             explicitDataDir: explicitDataDir,
-            wanxiangDataRootEnv: wanxiangDataRoot,
+            wanxiangDataRootEnv: nexposDataRoot,
             environmentName: envName);
 
         var mutexName = FirstNonEmpty(
             ReadArgValue(args, "--mutex-name"),
+            config["NexPOS:SingleInstance:MutexName"],
             config["WanxiangPOS:SingleInstance:MutexName"],
-            @"Local\WanxiangPOS.SingleInstance")!;
+            @"Local\NexPOS.SingleInstance")!;
 
         var heartbeatSeconds = 60;
-        if (int.TryParse(config["WanxiangPOS:Scheduling:HeartbeatIntervalSeconds"], out var parsedSeconds) &&
+        var rawHeartbeat = FirstNonEmpty(
+            config["NexPOS:Scheduling:HeartbeatIntervalSeconds"],
+            config["WanxiangPOS:Scheduling:HeartbeatIntervalSeconds"]);
+        if (int.TryParse(rawHeartbeat, out var parsedSeconds) &&
             parsedSeconds > 0)
         {
             heartbeatSeconds = parsedSeconds;
         }
 
         var minLevel = LogLevel.Information;
-        if (Enum.TryParse<LogLevel>(config["WanxiangPOS:Logging:MinimumLevel"], ignoreCase: true, out var parsedLevel))
+        var rawMinLevel = FirstNonEmpty(
+            config["NexPOS:Logging:MinimumLevel"],
+            config["WanxiangPOS:Logging:MinimumLevel"]);
+        if (Enum.TryParse<LogLevel>(rawMinLevel, ignoreCase: true, out var parsedLevel))
         {
             minLevel = parsedLevel;
         }
