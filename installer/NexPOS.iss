@@ -1,14 +1,14 @@
-; NexPOS Windows Installer Script (Inno Setup 6 / 7)
+﻿; NexPOS Windows Installer Script (Inno Setup 6 / 7)
 ; 设计原则（D-044 / D-045 / D-046）：
 ; 1. 统一总根目录布局（方案一）：默认优先推荐 D:\NexPOS（无 D 盘回退 C:\NexPOS），允许用户自选任意非系统保护盘符：
-;      <Root>\app\     —— 主程序与依赖 DLL（升级仅更新此子目录）
+;      <Root>\app\     —— 主程序与依赖 DLL（原地覆盖升级仅更新此子目录）
 ;      <Root>\data\    —— 业务数据库 nexpos.db、商品媒体 assets\、挂单与暂存目录（升级/卸载绝不覆盖或删除）
 ;      <Root>\backup\  —— 本地热备与 pre-restore 归档（脱离系统盘，升级/卸载绝不删除）
 ;      <Root>\logs\    —— 运行日志 nexpos-yyyyMMdd.log（升级/卸载绝不删除）
-; 2. 固定永久 AppId 原地升级，不清空根目录；
+; 2. 固定永久 AppId 原地覆盖升级：先清理 app\ 下旧版二进制防止残留 DLL，绝不触碰 appsettings.json 与 data/backup/logs；
 ; 3. 通过 AppMutex 检测运行中的 NexPOS 实例，防止 SQLite 文件占用；
-; 4. app\appsettings.json 使用 onlyifdoesntexist，升级绝不覆盖门店自定义配置；
-; 5. 拦截 Program Files / Windows 等系统写保护目录，以及误选 \app 子目录造成的套娃路径。
+; 4. 拦截 Program Files / Windows 等系统写保护目录，以及误选 \app 子目录造成的套娃路径；
+; 5. 卸载仅清理主程序与快捷方式，保留全部业务数据并在卸载完成后弹出中文提示。
 
 #ifndef MyAppVersion
   #define MyAppVersion "1.0.0"
@@ -31,7 +31,7 @@
 #define MyAppExeName "NexPOS.exe"
 
 [Setup]
-; 固定永久 AppId，确保后续所有版本执行原地升级而非重复安装
+; 固定永久 AppId，确保后续所有版本执行原地覆盖升级而非重复安装
 AppId={{8E5F3D2A-9C41-4B78-A2D6-1F7E9B4C3A52}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
@@ -62,7 +62,7 @@ OutputDir={#OutputDir}
 OutputBaseFilename={#OutputBaseFilename}
 
 [Languages]
-Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -75,6 +75,13 @@ Name: "{app}\data\assets"
 Name: "{app}\backup"
 Name: "{app}\logs"
 
+[InstallDelete]
+; 原地覆盖升级前仅清理 app\ 下的旧版二进制与运行时清单，防止废弃 DLL 残留；绝不触碰 appsettings.json 与 data/backup/logs
+Type: files; Name: "{app}\app\*.dll"
+Type: files; Name: "{app}\app\*.exe"
+Type: files; Name: "{app}\app\NexPOS.deps.json"
+Type: files; Name: "{app}\app\NexPOS.runtimeconfig.json"
+
 [Files]
 ; 首次安装释放 app\appsettings.json；升级安装保留用户已修改的配置，绝不覆盖
 Source: "{#PublishDir}\appsettings.json"; DestDir: "{app}\app"; Flags: ignoreversion onlyifdoesntexist
@@ -83,7 +90,7 @@ Source: "{#PublishDir}\*"; DestDir: "{app}\app"; Excludes: "appsettings.json,*.p
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\app\{#MyAppExeName}"; WorkingDir: "{app}\app"
-Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
+Name: "{group}\卸载 {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\app\{#MyAppExeName}"; WorkingDir: "{app}\app"; Tasks: desktopicon
 
 [Run]
@@ -121,9 +128,9 @@ begin
        IsPathInsideDir(SelectedDir, ExpandConstant('{win}')) then
     begin
       MsgBox(
-        'NexPOS stores program, data, backup, and log subfolders under the selected root directory.' + #13#10 +
-        'Please do not install into a write-protected Windows system folder (such as Program Files).' + #13#10 +
-        'Recommended path: D:\NexPOS (or C:\NexPOS).',
+        'NexPOS 会在所选根目录下统一存放主程序、数据、备份与日志子目录。' + #13#10 +
+        '请勿安装到受系统写保护的目录（如 Program Files 或 Windows）。' + #13#10 +
+        '建议安装路径：D:\NexPOS（无 D 盘时可选 C:\NexPOS）。',
         mbError, MB_OK);
       Result := False;
       Exit;
@@ -137,9 +144,9 @@ begin
       begin
         WizardForm.DirEdit.Text := ParentDir;
         MsgBox(
-          'Please select the NexPOS root folder (for example D:\NexPOS) rather than the "app" subfolder.' + #13#10 +
-          'The path has been adjusted to: ' + ParentDir + #13#10 +
-          'Click Next again to confirm.',
+          '请选择 NexPOS 总根目录（例如 D:\NexPOS），不要直接选择 app 子目录。' + #13#10 +
+          '已自动为您修正为：' + ParentDir + #13#10 +
+          '请再次点击“下一步”确认。',
           mbInformation, MB_OK);
         Result := False;
         Exit;
@@ -156,13 +163,13 @@ begin
   begin
     RootDir := ExpandConstant('{app}');
     MsgBox(
-      'NexPOS program has been uninstalled.' + #13#10 + #13#10 +
-      'To protect store business data, the following folders are preserved under:' + #13#10 +
+      'NexPOS 主程序已卸载完成。' + #13#10 + #13#10 +
+      '为保护门店营业数据，以下目录仍安全保留在：' + #13#10 +
       RootDir + #13#10 +
-      '  - data (database and media)' + #13#10 +
-      '  - backup (local backup archives)' + #13#10 +
-      '  - logs (application logs)' + #13#10 + #13#10 +
-      'Delete those folders manually only if you intend to remove all data permanently.',
+      '  · data（数据库与商品图片）' + #13#10 +
+      '  · backup（本地备份归档）' + #13#10 +
+      '  · logs（运行日志）' + #13#10 + #13#10 +
+      '如确认永久放弃全部历史数据，请手动删除上述目录。',
       mbInformation, MB_OK);
   end;
 end;
