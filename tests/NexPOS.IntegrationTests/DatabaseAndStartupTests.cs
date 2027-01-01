@@ -84,7 +84,7 @@ public sealed class DatabaseAndStartupTests : IDisposable
             Assert.Equal(12346L, reader.GetInt64(1));
         }
 
-        var logFiles = Directory.GetFiles(storage.LogsDirectory, "wanxiang-*.log");
+        var logFiles = Directory.GetFiles(storage.LogsDirectory, "nexpos-*.log");
         Assert.NotEmpty(logFiles);
     }
 

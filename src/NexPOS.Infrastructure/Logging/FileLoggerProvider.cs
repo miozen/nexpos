@@ -36,7 +36,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
             return;
         }
 
-        var fileName = $"wanxiang-{DateTime.Now:yyyyMMdd}.log";
+        var fileName = $"nexpos-{DateTime.Now:yyyyMMdd}.log";
         var path = Path.Combine(_logsDirectory, fileName);
 
         try

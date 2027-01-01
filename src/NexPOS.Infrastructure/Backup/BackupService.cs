@@ -286,7 +286,7 @@ public sealed class BackupService : IBackupService
 
         try
         {
-            var backupDbPath = Path.Combine(workDir, "wanxiang.db");
+            var backupDbPath = Path.Combine(workDir, "nexpos.db");
             await BackupSqliteDatabaseOnlineAsync(_storage.DatabasePath, backupDbPath, ct);
 
             var integrity = await CheckSqliteIntegrityAsync(backupDbPath, ct);
@@ -300,7 +300,7 @@ public sealed class BackupService : IBackupService
             var migrationVersion = await ReadCurrentMigrationVersionAsync(backupDbPath, ct);
             var fileEntries = new List<BackupManifestFileEntry>
             {
-                await BuildFileEntryAsync(workDir, backupDbPath, "wanxiang.db", ct)
+                await BuildFileEntryAsync(workDir, backupDbPath, "nexpos.db", ct)
             };
 
             if (Directory.Exists(_storage.AssetsDirectory))
@@ -424,10 +424,14 @@ public sealed class BackupService : IBackupService
 
     private async Task SwapExtractedPayloadIntoLiveAsync(string extractedDir, bool allowTestHook, CancellationToken ct)
     {
-        var stagedDbPath = Path.Combine(extractedDir, "wanxiang.db");
+        var stagedDbPath = Path.Combine(extractedDir, "nexpos.db");
         if (!File.Exists(stagedDbPath))
         {
-            throw new BusinessException(BizErrorCode.BackupRestoreFailed, "暂存目录缺少 wanxiang.db。");
+            stagedDbPath = Path.Combine(extractedDir, "wanxiang.db");
+        }
+        if (!File.Exists(stagedDbPath))
+        {
+            throw new BusinessException(BizErrorCode.BackupRestoreFailed, "暂存目录缺少 nexpos.db。");
         }
 
         // STAB-05: 严格清理旧库的 -wal/-shm/-journal 侧车文件；若仍被并发读连接锁定则直接失败，严禁带着旧 WAL 覆盖主库导致损库
@@ -598,9 +602,14 @@ public sealed class BackupService : IBackupService
                 }
             }
 
-            if (!manifestPaths.Contains("wanxiang.db"))
+            var dbRelPath = manifestPaths.Contains("nexpos.db")
+                ? "nexpos.db"
+                : manifestPaths.Contains("wanxiang.db")
+                    ? "wanxiang.db"
+                    : null;
+            if (dbRelPath is null)
             {
-                return (null, "manifest.json 未声明主数据库文件 wanxiang.db。");
+                return (null, "manifest.json 未声明主数据库文件 nexpos.db（或兼容旧版 wanxiang.db）。");
             }
 
             foreach (var actualRel in actualFiles.Keys)
@@ -612,7 +621,7 @@ public sealed class BackupService : IBackupService
                 }
             }
 
-            var extractedDbPath = actualFiles["wanxiang.db"];
+            var extractedDbPath = actualFiles[dbRelPath];
             var integrity = await CheckSqliteIntegrityAsync(extractedDbPath, ct);
             if (!string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase))
             {

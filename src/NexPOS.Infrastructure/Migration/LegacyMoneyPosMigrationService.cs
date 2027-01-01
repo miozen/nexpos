@@ -65,7 +65,7 @@ public sealed class LegacyMoneyPosMigrationService : ILegacyMigrationService
 
         var stagingRoot = Path.Combine(Path.GetTempPath(), $"nexpos_r41_{Guid.NewGuid():N}");
         var extractDir = Path.Combine(stagingRoot, "extract");
-        var stagingDbPath = Path.Combine(stagingRoot, "wanxiang.db");
+        var stagingDbPath = Path.Combine(stagingRoot, "nexpos.db");
         var stagingAssetsDir = Path.Combine(stagingRoot, "assets");
         Directory.CreateDirectory(extractDir);
         Directory.CreateDirectory(stagingAssetsDir);

@@ -10,7 +10,7 @@ public sealed class DesignTimeWanxiangDbContextFactory : IDesignTimeDbContextFac
 {
     public WanxiangDbContext CreateDbContext(string[] args)
     {
-        var tempDbPath = Path.Combine(Path.GetTempPath(), "wanxiang-design-time.db");
+        var tempDbPath = Path.Combine(Path.GetTempPath(), "nexpos-design-time.db");
         var optionsBuilder = new DbContextOptionsBuilder<WanxiangDbContext>();
         optionsBuilder.UseSqlite(
             $"Data Source={tempDbPath}",

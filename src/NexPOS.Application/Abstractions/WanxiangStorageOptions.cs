@@ -32,7 +32,7 @@ public sealed class WanxiangStorageOptions
             {
                 EnvironmentName = effectiveEnv,
                 DataDirectory = root,
-                DatabasePath = Path.Combine(root, "wanxiang.db"),
+                DatabasePath = Path.Combine(root, "nexpos.db"),
                 AssetsDirectory = Path.Combine(root, "assets"),
                 BackupDirectory = backupDir,
                 PreRestoreDirectory = Path.Combine(backupDir, "pre-restore"),
@@ -53,7 +53,7 @@ public sealed class WanxiangStorageOptions
             {
                 EnvironmentName = effectiveEnv,
                 DataDirectory = devDataDir,
-                DatabasePath = Path.Combine(devDataDir, "wanxiang.db"),
+                DatabasePath = Path.Combine(devDataDir, "nexpos.db"),
                 AssetsDirectory = Path.Combine(devDataDir, "assets"),
                 BackupDirectory = backupDir,
                 PreRestoreDirectory = Path.Combine(backupDir, "pre-restore"),
@@ -75,7 +75,7 @@ public sealed class WanxiangStorageOptions
         {
             EnvironmentName = effectiveEnv,
             DataDirectory = prodData,
-            DatabasePath = Path.Combine(prodData, "wanxiang.db"),
+            DatabasePath = Path.Combine(prodData, "nexpos.db"),
             AssetsDirectory = Path.Combine(prodData, "assets"),
             BackupDirectory = prodBackup,
             PreRestoreDirectory = Path.Combine(prodBackup, "pre-restore"),

@@ -20,7 +20,7 @@ public sealed class StorageAndLaunchOptionsTests
             localAppDataPath: localApp);
 
         Assert.Equal(Path.Combine(devRoot, "dev"), devOptions.DataDirectory);
-        Assert.Equal(Path.Combine(devRoot, "dev", "wanxiang.db"), devOptions.DatabasePath);
+        Assert.Equal(Path.Combine(devRoot, "dev", "nexpos.db"), devOptions.DatabasePath);
         Assert.Equal(Path.Combine(devRoot, "backup"), devOptions.BackupDirectory);
         Assert.Equal(Path.Combine(devRoot, "logs"), devOptions.LogsDirectory);
 
@@ -51,7 +51,7 @@ public sealed class StorageAndLaunchOptionsTests
             });
 
         Assert.Equal(Path.GetFullPath(cliDir), launch.Storage.DataDirectory);
-        Assert.Equal(Path.Combine(Path.GetFullPath(cliDir), "wanxiang.db"), launch.Storage.DatabasePath);
+        Assert.Equal(Path.Combine(Path.GetFullPath(cliDir), "nexpos.db"), launch.Storage.DatabasePath);
         Assert.Equal(Path.Combine(Path.GetFullPath(cliDir), "logs"), launch.Storage.LogsDirectory);
         Assert.Equal("smoke.json", launch.SmokeReportPath);
         Assert.Equal(1500, launch.SmokeHoldMs);
