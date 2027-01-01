@@ -22,20 +22,20 @@ public sealed class LayerBoundaryTests
     }
 
     [Fact]
-    public async Task WanxiangDbContext_ModelMatchesInitialCreateMigrationWithoutPendingChanges()
+    public async Task NexPosDbContext_ModelMatchesInitialCreateMigrationWithoutPendingChanges()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"wx_model_check_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         try
         {
             var dbPath = Path.Combine(tempDir, "model.db");
-            var options = new DbContextOptionsBuilder<NexPOS.Infrastructure.Persistence.WanxiangDbContext>()
+            var options = new DbContextOptionsBuilder<NexPOS.Infrastructure.Persistence.NexPosDbContext>()
                 .UseSqlite(
                     $"Data Source={dbPath};Pooling=False;",
-                    sqlite => sqlite.MigrationsAssembly(typeof(NexPOS.Infrastructure.Persistence.WanxiangDbContext).Assembly.FullName))
+                    sqlite => sqlite.MigrationsAssembly(typeof(NexPOS.Infrastructure.Persistence.NexPosDbContext).Assembly.FullName))
                 .Options;
 
-            await using var db = new NexPOS.Infrastructure.Persistence.WanxiangDbContext(options);
+            await using var db = new NexPOS.Infrastructure.Persistence.NexPosDbContext(options);
             Assert.False(db.Database.HasPendingModelChanges());
         }
         finally

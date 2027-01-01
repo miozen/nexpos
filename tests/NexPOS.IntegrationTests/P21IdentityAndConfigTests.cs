@@ -235,7 +235,7 @@ public sealed class P21IdentityAndConfigTests : IDisposable
 
         await using (var sp0 = BuildProvider(storage))
         {
-            var factory = sp0.GetRequiredService<IDbContextFactory<WanxiangDbContext>>();
+            var factory = sp0.GetRequiredService<IDbContextFactory<NexPosDbContext>>();
             await using var db = await factory.CreateDbContextAsync();
             await db.Database.MigrateAsync("20261130101500_InitialCreate");
         }
@@ -269,15 +269,15 @@ public sealed class P21IdentityAndConfigTests : IDisposable
         Assert.True(summary.IdentityBootstrap.AdminUserCreated);
     }
 
-    private WanxiangStorageOptions CreateStorage()
-        => WanxiangStorageOptions.Resolve(
+    private NexPosStorageOptions CreateStorage()
+        => NexPosStorageOptions.Resolve(
             explicitDataDir: Path.Combine(_tempRoot, Guid.NewGuid().ToString("N")),
             environmentName: "Testing");
 
-    private static ServiceProvider BuildProvider(WanxiangStorageOptions storage)
+    private static ServiceProvider BuildProvider(NexPosStorageOptions storage)
     {
         var services = new ServiceCollection();
-        services.AddWanxiangInfrastructure(storage);
+        services.AddNexPosInfrastructure(storage);
         return services.BuildServiceProvider();
     }
 

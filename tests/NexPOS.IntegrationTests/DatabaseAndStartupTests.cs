@@ -23,7 +23,7 @@ public sealed class DatabaseAndStartupTests : IDisposable
     [Fact]
     public async Task Startup_InitializesWalAndFullSync_AndPreservesDataAcrossRestarts()
     {
-        var storage = WanxiangStorageOptions.Resolve(explicitDataDir: _tempRoot, environmentName: "Testing");
+        var storage = NexPosStorageOptions.Resolve(explicitDataDir: _tempRoot, environmentName: "Testing");
 
         long storeId;
         await using (var sp1 = BuildProvider(storage))
@@ -67,7 +67,7 @@ public sealed class DatabaseAndStartupTests : IDisposable
             Assert.Equal(storeId, result2.StoreProfile.Id);
 
             // 直接检查 SQLite 底层定点整数存储（金额 scale=2，数量 scale=3）
-            var factory = sp2.GetRequiredService<IDbContextFactory<WanxiangDbContext>>();
+            var factory = sp2.GetRequiredService<IDbContextFactory<NexPosDbContext>>();
             await using var db = await factory.CreateDbContextAsync();
             var conn = db.Database.GetDbConnection();
             await conn.OpenAsync();
@@ -91,7 +91,7 @@ public sealed class DatabaseAndStartupTests : IDisposable
     [Fact]
     public async Task WriteCoordinator_AndAtomicConditionalUpdate_PreventNegativeBalanceAndBusyFailures()
     {
-        var storage = WanxiangStorageOptions.Resolve(explicitDataDir: _tempRoot, environmentName: "Testing");
+        var storage = NexPosStorageOptions.Resolve(explicitDataDir: _tempRoot, environmentName: "Testing");
         await using var sp = BuildProvider(storage);
 
         var startup = sp.GetRequiredService<StartupRuntimeService>();
@@ -131,7 +131,7 @@ public sealed class DatabaseAndStartupTests : IDisposable
     [Fact]
     public async Task DatabaseInitializer_CreatesPreMigrationBackup_WhenExistingDbHasPendingMigrations()
     {
-        var storage = WanxiangStorageOptions.Resolve(explicitDataDir: _tempRoot, environmentName: "Testing");
+        var storage = NexPosStorageOptions.Resolve(explicitDataDir: _tempRoot, environmentName: "Testing");
         storage.EnsureDirectoriesExist();
 
         // 构造一个已存在但未迁移 __EFMigrationsHistory 的旧表场景（空数据库文件）
@@ -155,7 +155,7 @@ public sealed class DatabaseAndStartupTests : IDisposable
     [Fact]
     public async Task DatabaseInitializer_HaltsSafelyWithMigrationFailed_WhenSchemaConflictsWithMigration()
     {
-        var storage = WanxiangStorageOptions.Resolve(explicitDataDir: _tempRoot, environmentName: "Testing");
+        var storage = NexPosStorageOptions.Resolve(explicitDataDir: _tempRoot, environmentName: "Testing");
         storage.EnsureDirectoriesExist();
 
         // 预先制造同名冲突表导致 InitialCreate CREATE TABLE 失败
@@ -174,10 +174,10 @@ public sealed class DatabaseAndStartupTests : IDisposable
         Assert.Equal(BizErrorCode.MigrationFailed, ex.ErrorCode);
     }
 
-    private static ServiceProvider BuildProvider(WanxiangStorageOptions storage)
+    private static ServiceProvider BuildProvider(NexPosStorageOptions storage)
     {
         var services = new ServiceCollection();
-        services.AddWanxiangInfrastructure(storage);
+        services.AddNexPosInfrastructure(storage);
         return services.BuildServiceProvider();
     }
 

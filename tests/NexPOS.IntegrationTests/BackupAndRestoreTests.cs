@@ -25,7 +25,7 @@ public sealed class BackupAndRestoreTests : IDisposable
     [Fact]
     public async Task BackupAndRestore_RoundTripsDatabaseAndAssets_WithManifestAndSha256()
     {
-        var storage = WanxiangStorageOptions.Resolve(explicitDataDir: _tempRoot, environmentName: "Testing");
+        var storage = NexPosStorageOptions.Resolve(explicitDataDir: _tempRoot, environmentName: "Testing");
         await using var sp = BuildProvider(storage);
 
         var startup = sp.GetRequiredService<StartupRuntimeService>();
@@ -90,7 +90,7 @@ public sealed class BackupAndRestoreTests : IDisposable
     [Fact]
     public async Task VerifyBackup_RejectsTamperedChecksumAndZipSlipTraversal()
     {
-        var storage = WanxiangStorageOptions.Resolve(explicitDataDir: _tempRoot, environmentName: "Testing");
+        var storage = NexPosStorageOptions.Resolve(explicitDataDir: _tempRoot, environmentName: "Testing");
         await using var sp = BuildProvider(storage);
 
         await sp.GetRequiredService<StartupRuntimeService>().InitializeRuntimeAsync();
@@ -134,7 +134,7 @@ public sealed class BackupAndRestoreTests : IDisposable
     [Fact]
     public async Task RestoreBackup_RollsBackBothDatabaseAndAssets_WhenInterruptedMidSwap()
     {
-        var storage = WanxiangStorageOptions.Resolve(explicitDataDir: _tempRoot, environmentName: "Testing");
+        var storage = NexPosStorageOptions.Resolve(explicitDataDir: _tempRoot, environmentName: "Testing");
         await using var sp = BuildProvider(storage);
 
         await sp.GetRequiredService<StartupRuntimeService>().InitializeRuntimeAsync();
@@ -181,7 +181,7 @@ public sealed class BackupAndRestoreTests : IDisposable
     [Fact]
     public async Task StartupRuntime_RecoversFromInterruptedRestoreMarker_OnNextBoot()
     {
-        var storage = WanxiangStorageOptions.Resolve(explicitDataDir: _tempRoot, environmentName: "Testing");
+        var storage = NexPosStorageOptions.Resolve(explicitDataDir: _tempRoot, environmentName: "Testing");
         await using (var sp1 = BuildProvider(storage))
         {
             await sp1.GetRequiredService<StartupRuntimeService>().InitializeRuntimeAsync();
@@ -227,10 +227,10 @@ public sealed class BackupAndRestoreTests : IDisposable
         Assert.Equal("HEALTHY-ASSET", await File.ReadAllTextAsync(Path.Combine(storage.AssetsDirectory, "photo.txt")));
     }
 
-    private static ServiceProvider BuildProvider(WanxiangStorageOptions storage)
+    private static ServiceProvider BuildProvider(NexPosStorageOptions storage)
     {
         var services = new ServiceCollection();
-        services.AddWanxiangInfrastructure(storage);
+        services.AddNexPosInfrastructure(storage);
         return services.BuildServiceProvider();
     }
 

@@ -26,13 +26,13 @@ public sealed class R31AuthAndAdminScopeTests : IDisposable
     [Fact]
     public async Task AdminScopedUserRoleManagement_EnforcesPermissionsAndProtections()
     {
-        var storage = WanxiangStorageOptions.Resolve(
+        var storage = NexPosStorageOptions.Resolve(
             explicitDataDir: Path.Combine(_tempRoot, "data"),
             wanxiangDataRootEnv: null,
             environmentName: "Test");
 
         var services = new ServiceCollection();
-        services.AddWanxiangInfrastructure(storage);
+        services.AddNexPosInfrastructure(storage);
         await using var sp = services.BuildServiceProvider();
 
         await sp.GetRequiredService<StartupRuntimeService>().InitializeRuntimeAsync();

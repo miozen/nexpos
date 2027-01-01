@@ -551,7 +551,7 @@ public partial class App : System.Windows.Application
 
         var authService = _serviceProvider.GetRequiredService<AuthenticationService>();
         var session = _serviceProvider.GetRequiredService<CurrentUserSession>();
-        var storage = _serviceProvider.GetRequiredService<WanxiangStorageOptions>();
+        var storage = _serviceProvider.GetRequiredService<NexPosStorageOptions>();
 
         var authDialog = new AdminAuthDialog(authService, session, storage.DataDirectory)
         {

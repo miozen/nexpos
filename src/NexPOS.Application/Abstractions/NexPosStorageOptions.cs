@@ -3,7 +3,7 @@ namespace NexPOS.Application.Abstractions;
 /// <summary>
 /// 运行环境路径解析结果：明确隔离开发、测试、生产数据、日志与备份目录，绝不落入源码仓。
 /// </summary>
-public sealed class WanxiangStorageOptions
+public sealed class NexPosStorageOptions
 {
     public string EnvironmentName { get; init; } = "Production";
     public string DataDirectory { get; init; } = string.Empty;
@@ -15,7 +15,7 @@ public sealed class WanxiangStorageOptions
     public string StagingDirectory { get; init; } = string.Empty;
     public string RestoreStateMarkerPath { get; init; } = string.Empty;
 
-    public static WanxiangStorageOptions Resolve(
+    public static NexPosStorageOptions Resolve(
         string? explicitDataDir = null,
         string? wanxiangDataRootEnv = null,
         string? environmentName = null,
@@ -29,7 +29,7 @@ public sealed class WanxiangStorageOptions
             var root = Path.GetFullPath(explicitDataDir.Trim());
             var backupDir = Path.Combine(root, "backup");
             var stagingDir = Path.Combine(root, "staging");
-            return new WanxiangStorageOptions
+            return new NexPosStorageOptions
             {
                 EnvironmentName = effectiveEnv,
                 DataDirectory = root,
@@ -50,7 +50,7 @@ public sealed class WanxiangStorageOptions
             var devDataDir = Path.Combine(envRoot, "dev");
             var backupDir = Path.Combine(envRoot, "backup");
             var stagingDir = Path.Combine(devDataDir, "staging");
-            return new WanxiangStorageOptions
+            return new NexPosStorageOptions
             {
                 EnvironmentName = effectiveEnv,
                 DataDirectory = devDataDir,
@@ -107,14 +107,14 @@ public sealed class WanxiangStorageOptions
         return true;
     }
 
-    private static WanxiangStorageOptions BuildRootLayout(string effectiveEnv, string rootPath)
+    private static NexPosStorageOptions BuildRootLayout(string effectiveEnv, string rootPath)
     {
         var prodRoot = Path.GetFullPath(rootPath);
         var prodData = Path.Combine(prodRoot, "data");
         var prodBackup = Path.Combine(prodRoot, "backup");
         var prodStaging = Path.Combine(prodData, "staging");
 
-        return new WanxiangStorageOptions
+        return new NexPosStorageOptions
         {
             EnvironmentName = effectiveEnv,
             DataDirectory = prodData,

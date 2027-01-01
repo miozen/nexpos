@@ -20,9 +20,9 @@ namespace NexPOS.Infrastructure.DependencyInjection;
 
 public static class InfrastructureServiceCollectionExtensions
 {
-    public static IServiceCollection AddWanxiangInfrastructure(
+    public static IServiceCollection AddNexPosInfrastructure(
         this IServiceCollection services,
-        WanxiangStorageOptions storage,
+        NexPosStorageOptions storage,
         LogLevel minimumLogLevel = LogLevel.Information)
     {
         ArgumentNullException.ThrowIfNull(storage);
@@ -40,7 +40,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<SqlitePragmaInterceptor>();
         services.AddSingleton<IWriteCoordinator, SqliteWriteCoordinator>();
 
-        services.AddDbContextFactory<WanxiangDbContext>((sp, options) =>
+        services.AddDbContextFactory<NexPosDbContext>((sp, options) =>
         {
             var interceptor = sp.GetRequiredService<SqlitePragmaInterceptor>();
             var connStr = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
@@ -50,7 +50,7 @@ public static class InfrastructureServiceCollectionExtensions
             }.ToString();
             options.UseSqlite(
                 connStr,
-                sqlite => sqlite.MigrationsAssembly(typeof(WanxiangDbContext).Assembly.FullName));
+                sqlite => sqlite.MigrationsAssembly(typeof(NexPosDbContext).Assembly.FullName));
             options.ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));
             options.AddInterceptors(interceptor);
         });

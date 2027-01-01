@@ -26,13 +26,13 @@ public sealed class R30AdminSessionIsolationTests : IDisposable
     [Fact]
     public async Task IndependentAdminSession_IsolatesPermissionsAndReleasesOnExit()
     {
-        var storage = WanxiangStorageOptions.Resolve(
+        var storage = NexPosStorageOptions.Resolve(
             explicitDataDir: Path.Combine(_tempRoot, "data"),
             wanxiangDataRootEnv: null,
             environmentName: "Test");
 
         var services = new ServiceCollection();
-        services.AddWanxiangInfrastructure(storage);
+        services.AddNexPosInfrastructure(storage);
         await using var sp = services.BuildServiceProvider();
 
         var startup = sp.GetRequiredService<StartupRuntimeService>();

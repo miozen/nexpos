@@ -13,7 +13,7 @@ public sealed class StorageAndLaunchOptionsTests
         var devRoot = Path.Combine(Path.GetTempPath(), "WanxiangDataRootSample");
         var localApp = Path.Combine(Path.GetTempPath(), "WanxiangLocalAppSample");
 
-        var devOptions = WanxiangStorageOptions.Resolve(
+        var devOptions = NexPosStorageOptions.Resolve(
             explicitDataDir: null,
             wanxiangDataRootEnv: devRoot,
             environmentName: "Development",
@@ -24,7 +24,7 @@ public sealed class StorageAndLaunchOptionsTests
         Assert.Equal(Path.Combine(devRoot, "backup"), devOptions.BackupDirectory);
         Assert.Equal(Path.Combine(devRoot, "logs"), devOptions.LogsDirectory);
 
-        var prodOptions = WanxiangStorageOptions.Resolve(
+        var prodOptions = NexPosStorageOptions.Resolve(
             explicitDataDir: null,
             wanxiangDataRootEnv: devRoot,
             environmentName: "Production",
@@ -63,7 +63,7 @@ public sealed class StorageAndLaunchOptionsTests
         var unifiedRoot = Path.Combine(Path.GetTempPath(), "NexPOS_UnifiedRootSample");
         var appDir = Path.Combine(unifiedRoot, "app");
 
-        var options = WanxiangStorageOptions.Resolve(
+        var options = NexPosStorageOptions.Resolve(
             explicitDataDir: null,
             wanxiangDataRootEnv: null,
             environmentName: "Production",

@@ -14,9 +14,9 @@ namespace NexPOS.Infrastructure.Persistence;
 
 public sealed class EfPersistenceSessionFactory : IPersistenceSessionFactory
 {
-    private readonly IDbContextFactory<WanxiangDbContext> _dbContextFactory;
+    private readonly IDbContextFactory<NexPosDbContext> _dbContextFactory;
 
-    public EfPersistenceSessionFactory(IDbContextFactory<WanxiangDbContext> dbContextFactory)
+    public EfPersistenceSessionFactory(IDbContextFactory<NexPosDbContext> dbContextFactory)
     {
         _dbContextFactory = dbContextFactory;
     }
@@ -30,10 +30,10 @@ public sealed class EfPersistenceSessionFactory : IPersistenceSessionFactory
 
 internal sealed partial class EfPersistenceSession : IPersistenceSession
 {
-    private readonly WanxiangDbContext _dbContext;
+    private readonly NexPosDbContext _dbContext;
     private IDbContextTransaction? _transaction;
 
-    public EfPersistenceSession(WanxiangDbContext dbContext)
+    public EfPersistenceSession(NexPosDbContext dbContext)
     {
         _dbContext = dbContext;
     }

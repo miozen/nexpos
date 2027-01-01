@@ -149,9 +149,9 @@ public sealed class R39SystemAndBackupTests : IDisposable
 
     private async Task<ServiceProvider> InitAsync()
     {
-        var storage = WanxiangStorageOptions.Resolve(explicitDataDir: _tempRoot, environmentName: "Testing");
+        var storage = NexPosStorageOptions.Resolve(explicitDataDir: _tempRoot, environmentName: "Testing");
         var services = new ServiceCollection();
-        services.AddWanxiangInfrastructure(storage);
+        services.AddNexPosInfrastructure(storage);
         var sp = services.BuildServiceProvider();
         await sp.GetRequiredService<StartupRuntimeService>().InitializeRuntimeAsync();
 

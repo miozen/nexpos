@@ -10,7 +10,7 @@ using NexPOS.Infrastructure.Persistence;
 
 namespace NexPOS.Infrastructure.Persistence.Migrations
 {
-    [DbContext(typeof(WanxiangDbContext))]
+    [DbContext(typeof(NexPosDbContext))]
     [Migration("20261201000917_P22GoodsCatalog")]
     partial class P22GoodsCatalog
     {

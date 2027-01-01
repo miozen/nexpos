@@ -8,13 +8,13 @@ using NexPOS.Infrastructure.Persistence;
 
 namespace NexPOS.Infrastructure.Persistence.Migrations
 {
-    [DbContext(typeof(WanxiangDbContext))]
+    [DbContext(typeof(NexPosDbContext))]
     [Migration("20261228110000_R35BenefitP1PaymentsJson")]
     partial class R35BenefitP1PaymentsJson
     {
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
-            // Uses WanxiangDbContextModelSnapshot as authoritative target model.
+            // Uses NexPosDbContextModelSnapshot as authoritative target model.
         }
     }
 }

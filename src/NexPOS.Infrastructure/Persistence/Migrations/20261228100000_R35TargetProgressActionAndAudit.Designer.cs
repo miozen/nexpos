@@ -8,13 +8,13 @@ using NexPOS.Infrastructure.Persistence;
 
 namespace NexPOS.Infrastructure.Persistence.Migrations
 {
-    [DbContext(typeof(WanxiangDbContext))]
+    [DbContext(typeof(NexPosDbContext))]
     [Migration("20261228100000_R35TargetProgressActionAndAudit")]
     partial class R35TargetProgressActionAndAudit
     {
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
-            // Uses WanxiangDbContextModelSnapshot as authoritative target model.
+            // Uses NexPosDbContextModelSnapshot as authoritative target model.
         }
     }
 }

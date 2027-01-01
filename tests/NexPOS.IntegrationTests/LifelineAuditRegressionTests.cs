@@ -21,18 +21,18 @@ public sealed class LifelineAuditRegressionTests : IDisposable
 {
     private readonly List<string> _tempRoots = [];
 
-    private WanxiangStorageOptions CreateStorage()
+    private NexPosStorageOptions CreateStorage()
     {
         var root = Path.Combine(Path.GetTempPath(), $"wx_lifeline_reg_{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
         _tempRoots.Add(root);
-        return WanxiangStorageOptions.Resolve(explicitDataDir: Path.Combine(root, "data"), environmentName: "Testing");
+        return NexPosStorageOptions.Resolve(explicitDataDir: Path.Combine(root, "data"), environmentName: "Testing");
     }
 
-    private static ServiceProvider BuildProvider(WanxiangStorageOptions storage)
+    private static ServiceProvider BuildProvider(NexPosStorageOptions storage)
     {
         var services = new ServiceCollection();
-        services.AddWanxiangInfrastructure(storage);
+        services.AddNexPosInfrastructure(storage);
         return services.BuildServiceProvider();
     }
 

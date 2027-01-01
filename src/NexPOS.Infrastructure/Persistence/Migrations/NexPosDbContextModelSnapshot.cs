@@ -9,8 +9,8 @@ using NexPOS.Infrastructure.Persistence;
 
 namespace NexPOS.Infrastructure.Persistence.Migrations
 {
-    [DbContext(typeof(WanxiangDbContext))]
-    partial class WanxiangDbContextModelSnapshot : ModelSnapshot
+    [DbContext(typeof(NexPosDbContext))]
+    partial class NexPosDbContextModelSnapshot : ModelSnapshot
     {
         protected override void BuildModel(ModelBuilder modelBuilder)
         {

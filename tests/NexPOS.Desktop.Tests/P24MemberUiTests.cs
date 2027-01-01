@@ -27,10 +27,10 @@ public sealed class P24MemberUiTests
         Exception? failure = null;
         try
         {
-            var storage = WanxiangStorageOptions.Resolve(
+            var storage = NexPosStorageOptions.Resolve(
                 explicitDataDir: Path.Combine(root, "data"), environmentName: "Testing");
             var services = new ServiceCollection();
-            services.AddWanxiangInfrastructure(storage);
+            services.AddNexPosInfrastructure(storage);
             using var provider = services.BuildServiceProvider();
 
             var thread = new Thread(() =>

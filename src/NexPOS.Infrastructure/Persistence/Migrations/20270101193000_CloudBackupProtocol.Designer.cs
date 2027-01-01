@@ -8,13 +8,13 @@ using NexPOS.Infrastructure.Persistence;
 
 namespace NexPOS.Infrastructure.Persistence.Migrations
 {
-    [DbContext(typeof(WanxiangDbContext))]
+    [DbContext(typeof(NexPosDbContext))]
     [Migration("20270101193000_CloudBackupProtocol")]
     partial class CloudBackupProtocol
     {
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
-            // Uses WanxiangDbContextModelSnapshot as authoritative target model.
+            // Uses NexPosDbContextModelSnapshot as authoritative target model.
         }
     }
 }

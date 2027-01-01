@@ -10,7 +10,7 @@ using NexPOS.Infrastructure.Persistence;
 
 namespace NexPOS.Infrastructure.Persistence.Migrations
 {
-    [DbContext(typeof(WanxiangDbContext))]
+    [DbContext(typeof(NexPosDbContext))]
     [Migration("20261201004809_P22BrandPriceMatrix")]
     partial class P22BrandPriceMatrix
     {

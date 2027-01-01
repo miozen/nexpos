@@ -15,7 +15,7 @@ namespace NexPOS.Infrastructure.Persistence;
 /// <summary>
 /// 万象收银系统主持久化上下文（仅限 Infrastructure 内部使用）。
 /// </summary>
-public sealed class WanxiangDbContext : DbContext
+public sealed class NexPosDbContext : DbContext
 {
     public DbSet<StoreProfile> StoreProfiles => Set<StoreProfile>();
     public DbSet<AppUser> AppUsers => Set<AppUser>();
@@ -88,7 +88,7 @@ public sealed class WanxiangDbContext : DbContext
     // D-046 加密全库云备份
     public DbSet<CloudBackupConfig> CloudBackupConfigs => Set<CloudBackupConfig>();
 
-    public WanxiangDbContext(DbContextOptions<WanxiangDbContext> options)
+    public NexPosDbContext(DbContextOptions<NexPosDbContext> options)
         : base(options)
     {
     }

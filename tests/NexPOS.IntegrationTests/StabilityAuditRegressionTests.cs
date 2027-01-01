@@ -27,18 +27,18 @@ public sealed class StabilityAuditRegressionTests : IDisposable
 {
     private readonly List<string> _tempRoots = [];
 
-    private WanxiangStorageOptions CreateStorage()
+    private NexPosStorageOptions CreateStorage()
     {
         var root = Path.Combine(Path.GetTempPath(), $"wx_stab_reg_{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
         _tempRoots.Add(root);
-        return WanxiangStorageOptions.Resolve(explicitDataDir: Path.Combine(root, "data"), environmentName: "Testing");
+        return NexPosStorageOptions.Resolve(explicitDataDir: Path.Combine(root, "data"), environmentName: "Testing");
     }
 
-    private static ServiceProvider BuildProvider(WanxiangStorageOptions storage, ICloudMemberSyncPublisher? publisher = null)
+    private static ServiceProvider BuildProvider(NexPosStorageOptions storage, ICloudMemberSyncPublisher? publisher = null)
     {
         var services = new ServiceCollection();
-        services.AddWanxiangInfrastructure(storage);
+        services.AddNexPosInfrastructure(storage);
         if (publisher is not null)
         {
             services.AddSingleton(publisher);

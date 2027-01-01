@@ -16,11 +16,11 @@ namespace NexPOS.Application.Finance.Analytics;
 internal sealed class ShiftHandoverService(
     IPersistenceSessionFactory sessionFactory,
     CurrentUserSession? currentUser,
-    WanxiangStorageOptions? storage)
+    NexPosStorageOptions? storage)
 {
     private readonly IPersistenceSessionFactory _sessionFactory = sessionFactory;
     private readonly CurrentUserSession? _currentUser = currentUser;
-    private readonly WanxiangStorageOptions? _storage = storage;
+    private readonly NexPosStorageOptions? _storage = storage;
 
     // ==================== 3. 交接班对账单 ====================
 

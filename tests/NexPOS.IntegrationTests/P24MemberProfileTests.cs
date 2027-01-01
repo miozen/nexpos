@@ -249,7 +249,7 @@ public sealed class P24MemberProfileTests : IDisposable
         var summary = await sp.GetRequiredService<StartupRuntimeService>().InitializeRuntimeAsync();
         await LoginAdminAsync(sp);
 
-        var factory = sp.GetRequiredService<IDbContextFactory<WanxiangDbContext>>();
+        var factory = sp.GetRequiredService<IDbContextFactory<NexPosDbContext>>();
         await using var db = await factory.CreateDbContextAsync();
         var connection = db.Database.GetDbConnection();
         await connection.OpenAsync();
@@ -290,15 +290,15 @@ public sealed class P24MemberProfileTests : IDisposable
     private static async Task LoginAdminAsync(ServiceProvider sp)
         => await sp.GetRequiredService<AuthenticationService>().LoginAsync("admin", SystemBootstrapService.InitialAdminPassword);
 
-    private WanxiangStorageOptions CreateStorage()
-        => WanxiangStorageOptions.Resolve(
+    private NexPosStorageOptions CreateStorage()
+        => NexPosStorageOptions.Resolve(
             explicitDataDir: Path.Combine(_tempRoot, Guid.NewGuid().ToString("N")),
             environmentName: "Testing");
 
-    private static ServiceProvider BuildProvider(WanxiangStorageOptions storage)
+    private static ServiceProvider BuildProvider(NexPosStorageOptions storage)
     {
         var services = new ServiceCollection();
-        services.AddWanxiangInfrastructure(storage);
+        services.AddNexPosInfrastructure(storage);
         return services.BuildServiceProvider();
     }
 

@@ -22,13 +22,13 @@ public sealed class LegacyMoneyPosMigrationService : ILegacyMigrationService
     private const int MaxZipEntries = 50_000;
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
-    private readonly WanxiangStorageOptions _storage;
+    private readonly NexPosStorageOptions _storage;
     private readonly IWriteCoordinator _writeCoordinator;
     private readonly IBackupService _backupService;
     private readonly ILogger<LegacyMoneyPosMigrationService> _logger;
 
     public LegacyMoneyPosMigrationService(
-        WanxiangStorageOptions storage,
+        NexPosStorageOptions storage,
         IWriteCoordinator writeCoordinator,
         IBackupService backupService,
         ILogger<LegacyMoneyPosMigrationService> logger)
@@ -120,11 +120,11 @@ public sealed class LegacyMoneyPosMigrationService : ILegacyMigrationService
                 CopyAssetsToStaging(contentRoot, stagingAssetsDir);
 
             // 6. 在隔离目录创建目标 SQLite 并执行全量 EF Core 迁移
-            var optionsBuilder = new DbContextOptionsBuilder<WanxiangDbContext>();
+            var optionsBuilder = new DbContextOptionsBuilder<NexPosDbContext>();
             optionsBuilder.UseSqlite(
                 $"Data Source={stagingDbPath};Pooling=False;",
-                sqlite => sqlite.MigrationsAssembly(typeof(WanxiangDbContext).Assembly.FullName));
-            await using (var db = new WanxiangDbContext(optionsBuilder.Options))
+                sqlite => sqlite.MigrationsAssembly(typeof(NexPosDbContext).Assembly.FullName));
+            await using (var db = new NexPosDbContext(optionsBuilder.Options))
             {
                 await db.Database.MigrateAsync(ct);
             }

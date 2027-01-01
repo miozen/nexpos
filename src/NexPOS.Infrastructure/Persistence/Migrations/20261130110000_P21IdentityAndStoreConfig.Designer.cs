@@ -10,7 +10,7 @@ using NexPOS.Infrastructure.Persistence;
 
 namespace NexPOS.Infrastructure.Persistence.Migrations
 {
-    [DbContext(typeof(WanxiangDbContext))]
+    [DbContext(typeof(NexPosDbContext))]
     [Migration("20261130110000_P21IdentityAndStoreConfig")]
     partial class P21IdentityAndStoreConfig
     {

@@ -18,7 +18,7 @@ public sealed class FinanceAnalyticsService
     public FinanceAnalyticsService(
         IPersistenceSessionFactory sessionFactory,
         CurrentUserSession? currentUser = null,
-        WanxiangStorageOptions? storage = null)
+        NexPosStorageOptions? storage = null)
     {
         _dashboard = new DashboardFinanceService(sessionFactory, currentUser);
         _shiftHandover = new ShiftHandoverService(sessionFactory, currentUser, storage);

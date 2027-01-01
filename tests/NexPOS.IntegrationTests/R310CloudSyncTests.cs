@@ -166,9 +166,9 @@ public sealed class R310CloudSyncTests : IDisposable
 
     private async Task<ServiceProvider> InitAsync(ICloudMemberSyncPublisher publisher, Func<DateTime> clock)
     {
-        var storage = WanxiangStorageOptions.Resolve(_tempRoot, null, "Test");
+        var storage = NexPosStorageOptions.Resolve(_tempRoot, null, "Test");
         var services = new ServiceCollection();
-        services.AddWanxiangInfrastructure(storage);
+        services.AddNexPosInfrastructure(storage);
         services.AddSingleton(publisher);
         services.AddSingleton(sp => new MemberCloudSyncService(
             sp.GetRequiredService<IPersistenceSessionFactory>(),

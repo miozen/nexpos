@@ -16,7 +16,7 @@ public sealed record StartupRuntimeSummary(
 /// </summary>
 public sealed class StartupRuntimeService
 {
-    private readonly WanxiangStorageOptions _storage;
+    private readonly NexPosStorageOptions _storage;
     private readonly IBackupService _backupService;
     private readonly IDatabaseInitializer _databaseInitializer;
     private readonly IWriteCoordinator _writeCoordinator;
@@ -25,7 +25,7 @@ public sealed class StartupRuntimeService
     private readonly ILogger<StartupRuntimeService> _logger;
 
     public StartupRuntimeService(
-        WanxiangStorageOptions storage,
+        NexPosStorageOptions storage,
         IBackupService backupService,
         IDatabaseInitializer databaseInitializer,
         IWriteCoordinator writeCoordinator,

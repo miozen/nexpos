@@ -10,7 +10,7 @@ using NexPOS.Infrastructure.Persistence;
 
 namespace NexPOS.Infrastructure.Persistence.Migrations
 {
-    [DbContext(typeof(WanxiangDbContext))]
+    [DbContext(typeof(NexPosDbContext))]
     [Migration("20261201014839_P23TurnoverSnapshot")]
     partial class P23TurnoverSnapshot
     {

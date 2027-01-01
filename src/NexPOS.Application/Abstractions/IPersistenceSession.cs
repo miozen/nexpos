@@ -9,7 +9,7 @@ using NexPOS.Domain.System;
 namespace NexPOS.Application.Abstractions;
 
 /// <summary>
-/// 短生命周期持久化会话契约：解耦 Application 与 Infrastructure 中的 WanxiangDbContext。
+/// 短生命周期持久化会话契约：解耦 Application 与 Infrastructure 中的 NexPosDbContext。
 /// </summary>
 public interface IPersistenceSession : IAsyncDisposable
 {

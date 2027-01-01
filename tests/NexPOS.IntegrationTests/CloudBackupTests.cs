@@ -47,12 +47,12 @@ public sealed class CloudBackupTests : IDisposable
     public async Task CloudBackupService_EncryptsUploadsPrunesAndRestoresFullDatabaseSafely()
     {
         var fakeStorage = new InMemoryCloudBackupStorageClient();
-        var storage = WanxiangStorageOptions.Resolve(
+        var storage = NexPosStorageOptions.Resolve(
             explicitDataDir: Path.Combine(_tempRoot, "data"),
             environmentName: "Testing");
 
         var services = new ServiceCollection();
-        services.AddWanxiangInfrastructure(storage);
+        services.AddNexPosInfrastructure(storage);
         services.AddSingleton<ICloudBackupStorageClient>(fakeStorage);
         await using var sp = services.BuildServiceProvider();
 

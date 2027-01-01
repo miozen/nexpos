@@ -265,7 +265,7 @@ public sealed class P22GoodsCatalogTests : IDisposable
 
         await using (var sp0 = BuildProvider(storage))
         {
-            var factory = sp0.GetRequiredService<IDbContextFactory<WanxiangDbContext>>();
+            var factory = sp0.GetRequiredService<IDbContextFactory<NexPosDbContext>>();
             await using var db = await factory.CreateDbContextAsync();
             await db.Database.MigrateAsync("20261130110000_P21IdentityAndStoreConfig");
         }
@@ -286,15 +286,15 @@ public sealed class P22GoodsCatalogTests : IDisposable
         Assert.True(Directory.Exists(storage.AssetsDirectory));
     }
 
-    private WanxiangStorageOptions CreateStorage()
-        => WanxiangStorageOptions.Resolve(
+    private NexPosStorageOptions CreateStorage()
+        => NexPosStorageOptions.Resolve(
             explicitDataDir: Path.Combine(_tempRoot, Guid.NewGuid().ToString("N")),
             environmentName: "Testing");
 
-    private static ServiceProvider BuildProvider(WanxiangStorageOptions storage)
+    private static ServiceProvider BuildProvider(NexPosStorageOptions storage)
     {
         var services = new ServiceCollection();
-        services.AddWanxiangInfrastructure(storage);
+        services.AddNexPosInfrastructure(storage);
         return services.BuildServiceProvider();
     }
 

@@ -61,10 +61,10 @@ public sealed class P23InventoryUiTests
         Exception? failure = null;
         try
         {
-            var storage = WanxiangStorageOptions.Resolve(
+            var storage = NexPosStorageOptions.Resolve(
                 explicitDataDir: Path.Combine(root, "data"), environmentName: "Testing");
             var services = new ServiceCollection();
-            services.AddWanxiangInfrastructure(storage);
+            services.AddNexPosInfrastructure(storage);
             using var provider = services.BuildServiceProvider();
 #pragma warning disable xUnit1031 // 该用例必须在 STA 线程构造 WPF 资源，不能改成异步测试主线程
             provider.GetRequiredService<StartupRuntimeService>().InitializeRuntimeAsync().GetAwaiter().GetResult();

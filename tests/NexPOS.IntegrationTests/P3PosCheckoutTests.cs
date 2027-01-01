@@ -600,7 +600,7 @@ public sealed class P3PosCheckoutTests : IDisposable
         return Convert.ToInt64(cmd.ExecuteScalar());
     }
 
-    private static decimal CheckManualDiscount(string orderNo, WanxiangStorageOptions storage)
+    private static decimal CheckManualDiscount(string orderNo, NexPosStorageOptions storage)
     {
         using var conn = new SqliteConnection($"Data Source={storage.DatabasePath};Pooling=False;");
         conn.Open();
@@ -622,15 +622,15 @@ public sealed class P3PosCheckoutTests : IDisposable
     private static async Task LoginAdminAsync(ServiceProvider sp)
         => await sp.GetRequiredService<AuthenticationService>().LoginAsync("admin", SystemBootstrapService.InitialAdminPassword);
 
-    private WanxiangStorageOptions CreateStorage()
-        => WanxiangStorageOptions.Resolve(
+    private NexPosStorageOptions CreateStorage()
+        => NexPosStorageOptions.Resolve(
             explicitDataDir: Path.Combine(_tempRoot, Guid.NewGuid().ToString("N")),
             environmentName: "Testing");
 
-    private static ServiceProvider BuildProvider(WanxiangStorageOptions storage)
+    private static ServiceProvider BuildProvider(NexPosStorageOptions storage)
     {
         var services = new ServiceCollection();
-        services.AddWanxiangInfrastructure(storage);
+        services.AddNexPosInfrastructure(storage);
         return services.BuildServiceProvider();
     }
 

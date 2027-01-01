@@ -16,7 +16,7 @@ public sealed record DesktopLaunchOptions(
     string? CaptureR30Directory,
     string MutexName,
     int HeartbeatIntervalSeconds,
-    WanxiangStorageOptions Storage,
+    NexPosStorageOptions Storage,
     LogLevel MinimumLogLevel,
     bool SeedUatDemoData = false);
 
@@ -65,7 +65,7 @@ public static class DesktopCompositionRoot
             getEnv("NEXPOS_DATA_ROOT"),
             getEnv("WANXIANG_DATA_ROOT"));
 
-        var storage = WanxiangStorageOptions.Resolve(
+        var storage = NexPosStorageOptions.Resolve(
             explicitDataDir: explicitDataDir,
             wanxiangDataRootEnv: nexposDataRoot,
             environmentName: envName,
@@ -112,7 +112,7 @@ public static class DesktopCompositionRoot
     {
         var services = new ServiceCollection();
         services.AddSingleton(options);
-        services.AddWanxiangInfrastructure(options.Storage, options.MinimumLogLevel);
+        services.AddNexPosInfrastructure(options.Storage, options.MinimumLogLevel);
         services.AddSingleton<PosDisplayState>();
         services.AddSingleton<ReceiptPrintCoordinator>();
         services.AddSingleton(new SuspendedCartStore(options.Storage.DataDirectory));

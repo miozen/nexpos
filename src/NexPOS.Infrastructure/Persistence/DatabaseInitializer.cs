@@ -14,15 +14,15 @@ namespace NexPOS.Infrastructure.Persistence;
 /// </summary>
 public sealed class DatabaseInitializer : IDatabaseInitializer
 {
-    private readonly WanxiangStorageOptions _storage;
-    private readonly IDbContextFactory<WanxiangDbContext> _dbContextFactory;
+    private readonly NexPosStorageOptions _storage;
+    private readonly IDbContextFactory<NexPosDbContext> _dbContextFactory;
     private readonly IWriteCoordinator _writeCoordinator;
     private readonly IBackupService _backupService;
     private readonly ILogger<DatabaseInitializer> _logger;
 
     public DatabaseInitializer(
-        WanxiangStorageOptions storage,
-        IDbContextFactory<WanxiangDbContext> dbContextFactory,
+        NexPosStorageOptions storage,
+        IDbContextFactory<NexPosDbContext> dbContextFactory,
         IWriteCoordinator writeCoordinator,
         IBackupService backupService,
         ILogger<DatabaseInitializer> logger)
@@ -107,7 +107,7 @@ public sealed class DatabaseInitializer : IDatabaseInitializer
     }
 
     private static async Task<(string JournalMode, int SynchronousMode, int ForeignKeys)> VerifyPragmasAsync(
-        WanxiangDbContext db,
+        NexPosDbContext db,
         CancellationToken ct)
     {
         var conn = db.Database.GetDbConnection();

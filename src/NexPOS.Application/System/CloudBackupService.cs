@@ -53,7 +53,7 @@ public sealed class CloudBackupService : IDisposable
     private readonly IBackupService _backupService;
     private readonly BackupOperationService _backupOperations;
     private readonly ICloudBackupStorageClient _storageClient;
-    private readonly WanxiangStorageOptions _storageOptions;
+    private readonly NexPosStorageOptions _storageOptions;
     private readonly CurrentUserSession _currentUser;
     private readonly Func<DateTime> _utcNow;
 
@@ -70,7 +70,7 @@ public sealed class CloudBackupService : IDisposable
         IBackupService backupService,
         BackupOperationService backupOperations,
         ICloudBackupStorageClient storageClient,
-        WanxiangStorageOptions storageOptions,
+        NexPosStorageOptions storageOptions,
         CurrentUserSession currentUser,
         Func<DateTime>? utcNow = null)
     {

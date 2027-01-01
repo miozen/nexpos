@@ -122,11 +122,11 @@ public sealed class FinanceRestructureTests : IDisposable
 
     private async Task<ServiceProvider> InitAsync()
     {
-        var storage = WanxiangStorageOptions.Resolve(
+        var storage = NexPosStorageOptions.Resolve(
             explicitDataDir: Path.Combine(_tempRoot, Guid.NewGuid().ToString("N")),
             environmentName: "Testing");
         var services = new ServiceCollection();
-        services.AddWanxiangInfrastructure(storage);
+        services.AddNexPosInfrastructure(storage);
         var sp = services.BuildServiceProvider();
         await sp.GetRequiredService<StartupRuntimeService>().InitializeRuntimeAsync();
         await sp.GetRequiredService<AuthenticationService>().LoginAsync("admin", SystemBootstrapService.InitialAdminPassword);

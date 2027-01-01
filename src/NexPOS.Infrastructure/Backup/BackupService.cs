@@ -24,14 +24,14 @@ public sealed class BackupService : IBackupService
     private const long MaxExtractedTotalBytes = 2L * 1024 * 1024 * 1024;
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
-    private readonly WanxiangStorageOptions _storage;
+    private readonly NexPosStorageOptions _storage;
     private readonly IWriteCoordinator _writeCoordinator;
     private readonly ILogger<BackupService> _logger;
     private readonly Action? _beforeAssetsSwapHook;
     private string? _customBackupDirectory;
 
     public BackupService(
-        WanxiangStorageOptions storage,
+        NexPosStorageOptions storage,
         IWriteCoordinator writeCoordinator,
         ILogger<BackupService> logger)
         : this(storage, writeCoordinator, logger, beforeAssetsSwapHook: null)
@@ -39,7 +39,7 @@ public sealed class BackupService : IBackupService
     }
 
     internal BackupService(
-        WanxiangStorageOptions storage,
+        NexPosStorageOptions storage,
         IWriteCoordinator writeCoordinator,
         ILogger<BackupService> logger,
         Action? beforeAssetsSwapHook)
@@ -483,10 +483,10 @@ public sealed class BackupService : IBackupService
             await EnforceWalAndFullSyncAsync(_storage.DatabasePath, ct);
 
             // A-08: 恢复旧版本 Schema 备份后自动补齐 EF Core 增量迁移并刷新连接池，防止运行期报缺表/缺列
-            var migrateOptions = new DbContextOptionsBuilder<WanxiangDbContext>()
+            var migrateOptions = new DbContextOptionsBuilder<NexPosDbContext>()
                 .UseSqlite(new SqliteConnectionStringBuilder { DataSource = _storage.DatabasePath, Pooling = false }.ToString())
                 .Options;
-            await using (var migrateCtx = new WanxiangDbContext(migrateOptions))
+            await using (var migrateCtx = new NexPosDbContext(migrateOptions))
             {
                 await migrateCtx.Database.MigrateAsync(ct);
             }
