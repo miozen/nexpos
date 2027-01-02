@@ -21,10 +21,19 @@ public static class GoodsXlsx
         var validations = new Dictionary<int, IReadOnlyList<string>>();
         if (includeDropdowns)
         {
-            if (view.BrandNames.Count > 0) validations[2] = view.BrandNames;
-            if (view.CategoryNames.Count > 0) validations[3] = view.CategoryNames;
-            if (view.StatusNames.Count > 0) validations[8] = view.StatusNames;
-            validations[9] = ["是", "否"];
+            int FindCol(string title, int fallback)
+            {
+                for (var i = 0; i < view.Headers.Count; i++)
+                {
+                    if (string.Equals(view.Headers[i], title, StringComparison.Ordinal)) return i;
+                }
+                return fallback;
+            }
+
+            if (view.BrandNames.Count > 0) validations[FindCol("品牌", 2)] = view.BrandNames;
+            if (view.CategoryNames.Count > 0) validations[FindCol("分类", 3)] = view.CategoryNames;
+            if (view.StatusNames.Count > 0) validations[FindCol("状态", 9)] = view.StatusNames;
+            validations[FindCol("参与满减", 10)] = ["是", "否"];
         }
 
         XlsxExport.Write(path, view.SheetName, view.Headers, rows, validations);
@@ -80,11 +89,37 @@ public static class GoodsXlsx
             }
         }
 
+        // 按表头名动态定位固定列（向下兼容不含「库存」列的旧版 Excel 模板）
+        int ResolveCol(int fallback, params string[] names)
+        {
+            for (var i = 0; i < headers.Count; i++)
+            {
+                if (names.Any(n => string.Equals(headers[i], n, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return i;
+                }
+            }
+            return fallback;
+        }
+
+        var colBarcode = ResolveCol(0, "条码", "商品条码");
+        var colName = ResolveCol(1, "商品名称", "名称");
+        var colBrand = ResolveCol(2, "品牌");
+        var colCategory = ResolveCol(3, "分类");
+        var colUnit = ResolveCol(4, "单位");
+        var colSize = ResolveCol(5, "规格");
+        var colPurchase = ResolveCol(6, "进价");
+        var colSale = ResolveCol(7, "零售价", "售价");
+        var colStock = ResolveCol(-1, "库存", "当前库存");
+        var colStatus = ResolveCol(colStock >= 0 ? 9 : 8, "状态");
+        var colDiscount = ResolveCol(colStock >= 0 ? 10 : 9, "参与满减");
+        var colDesc = ResolveCol(colStock >= 0 ? 11 : 10, "描述", "商品描述");
+
         var result = new List<GoodsImportRow>();
         foreach (var row in rows)
         {
-            var barcode = Get(row, 0);
-            var name = Get(row, 1);
+            var barcode = Get(row, colBarcode);
+            var name = Get(row, colName);
             if (string.IsNullOrWhiteSpace(barcode) && string.IsNullOrWhiteSpace(name))
             {
                 continue;
@@ -107,24 +142,35 @@ public static class GoodsXlsx
                 levelPrices[levelKey] = (levelPrices.TryGetValue(levelKey, out var cur) ? cur.MemberPrice : 0m, coupon);
             }
 
-            var discText = Get(row, 9);
+            var discText = Get(row, colDiscount);
             var isDiscount = !(discText.Equals("否", StringComparison.OrdinalIgnoreCase)
                 || discText.Equals("false", StringComparison.OrdinalIgnoreCase)
                 || discText == "0");
 
+            decimal? stock = null;
+            if (colStock >= 0)
+            {
+                var rawStock = Get(row, colStock);
+                if (!string.IsNullOrWhiteSpace(rawStock))
+                {
+                    stock = ParseDecimal(rawStock);
+                }
+            }
+
             result.Add(new GoodsImportRow(
                 barcode,
                 name,
-                NullIfEmpty(Get(row, 2)),
-                NullIfEmpty(Get(row, 3)),
-                NullIfEmpty(Get(row, 4)),
-                NullIfEmpty(Get(row, 5)),
-                ParseDecimal(Get(row, 6)),
-                ParseDecimal(Get(row, 7)),
-                NullIfEmpty(Get(row, 8)),
+                NullIfEmpty(Get(row, colBrand)),
+                NullIfEmpty(Get(row, colCategory)),
+                NullIfEmpty(Get(row, colUnit)),
+                NullIfEmpty(Get(row, colSize)),
+                ParseDecimal(Get(row, colPurchase)),
+                ParseDecimal(Get(row, colSale)),
+                NullIfEmpty(Get(row, colStatus)),
                 isDiscount,
-                NullIfEmpty(Get(row, 10)),
-                levelPrices));
+                NullIfEmpty(Get(row, colDesc)),
+                levelPrices,
+                stock));
         }
 
         return result;

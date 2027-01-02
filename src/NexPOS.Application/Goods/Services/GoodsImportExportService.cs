@@ -1,7 +1,9 @@
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 using NexPOS.Application.Abstractions;
 using NexPOS.Application.System;
 using NexPOS.Domain.Goods;
+using NexPOS.Domain.Inventory;
 using NexPOS.Domain.Shared;
 using NexPOS.Domain.System;
 
@@ -69,6 +71,7 @@ internal sealed class GoodsImportExportService(
                     p.Size ?? string.Empty,
                     p.PurchasePrice,
                     p.SalePrice,
+                    p.Stock.ToString("0.###", CultureInfo.InvariantCulture),
                     FormatStatusText(p.Status),
                     p.IsDiscountParticipable ? "是" : "否",
                     p.Description ?? string.Empty
@@ -160,6 +163,13 @@ internal sealed class GoodsImportExportService(
                         continue;
                     }
 
+                    if (row.Stock.HasValue && row.Stock.Value < 0m)
+                    {
+                        skipped++;
+                        errors.Add($"第 {rowNo} 行（{row.Barcode}）库存为负数，已跳过。");
+                        continue;
+                    }
+
                     ProductBrand? brand = null;
                     if (!string.IsNullOrWhiteSpace(row.BrandName))
                     {
@@ -245,6 +255,33 @@ internal sealed class GoodsImportExportService(
                         created++;
                     }
 
+                    // 库存同步：表格留空保持原库存不变；非套餐商品填了非负库存且有变动时更新并记 MANUAL 流水（D-024）
+                    if (row.Stock.HasValue && !product.IsCombo)
+                    {
+                        var targetStock = PosMath.RoundHalfUp(row.Stock.Value, PosMath.QuantityScale);
+                        var delta = PosMath.RoundHalfUp(targetStock - product.Stock, PosMath.QuantityScale);
+                        if (delta != 0m)
+                        {
+                            product.SetStockManually(targetStock, now);
+                            var costUnit = product.AvgCostPrice > 0m ? product.AvgCostPrice : product.PurchasePrice;
+                            var impact = PosMath.RoundHalfUp(delta * costUnit, PosMath.MoneyScale);
+                            var operatorName = currentUser.Current?.Username ?? "admin";
+                            await session.AddStockLogAsync(StockLog.Create(
+                                product.Id,
+                                product.Name,
+                                product.Barcode,
+                                InventoryDoc.TypeManual,
+                                delta,
+                                targetStock,
+                                null,
+                                "商品Excel导入调整",
+                                operatorName,
+                                costUnit,
+                                impact,
+                                now), token);
+                        }
+                    }
+
                     if (row.LevelPrices.Count > 0)
                     {
                         var effectiveBrand = brand
@@ -297,7 +334,7 @@ internal sealed class GoodsImportExportService(
     {
         var headers = new List<string>
         {
-            "条码", "商品名称", "品牌", "分类", "单位", "规格", "进价", "零售价", "状态", "参与满减", "描述"
+            "条码", "商品名称", "品牌", "分类", "单位", "规格", "进价", "零售价", "库存", "状态", "参与满减", "描述"
         };
         foreach (var l in levels)
         {

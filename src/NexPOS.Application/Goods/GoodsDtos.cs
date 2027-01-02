@@ -136,7 +136,8 @@ public sealed record GoodsImportRow(
     string? Status,
     bool IsDiscountParticipable,
     string? Description,
-    IReadOnlyDictionary<string, (decimal MemberPrice, decimal MemberCoupon)> LevelPrices);
+    IReadOnlyDictionary<string, (decimal MemberPrice, decimal MemberCoupon)> LevelPrices,
+    decimal? Stock = null);
 
 /// <summary>DEF-002: 商品 Excel 批量导入汇总结果。</summary>
 public sealed record GoodsImportResult(

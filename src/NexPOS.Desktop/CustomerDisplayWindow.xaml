@@ -25,20 +25,20 @@
             </Border>
         </Grid>
 
-        <!-- 加购态 & 结算态（左右分屏：左蓝头购物清单 + 右白底金额/收款码） -->
-        <Grid x:Name="SplitLivePanel" Visibility="Collapsed" Background="White">
+        <!-- 加购态 & 结算态（左右分屏深色主题：与待机无图态统一深蓝黑质感） -->
+        <Grid x:Name="SplitLivePanel" Visibility="Collapsed" Background="#0B1120">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="52*" />
                 <ColumnDefinition Width="48*" />
             </Grid.ColumnDefinitions>
 
-            <!-- 左侧：蓝色抬头清单 + 会员脱敏角标 + 结构化商品卡片列表 -->
-            <DockPanel Grid.Column="0" Background="#F8FAFC">
-                <Border DockPanel.Dock="Top" Background="#2563EB" Padding="24,16">
+            <!-- 左侧：深海蓝抬头清单 + 会员脱敏角标 + 深岩蓝商品卡片列表 -->
+            <DockPanel Grid.Column="0" Background="#0F172A">
+                <Border DockPanel.Dock="Top" Background="#1E3A8A" Padding="24,16">
                     <DockPanel LastChildFill="False">
-                        <TextBlock x:Name="LiveCartTitleText" DockPanel.Dock="Left" Text="清单 (0)" FontSize="24" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+                        <TextBlock x:Name="LiveCartTitleText" DockPanel.Dock="Left" Text="清单 (0)" FontSize="24" FontWeight="Bold" Foreground="#F8FAFC" VerticalAlignment="Center" />
                         <Border x:Name="LiveMemberBadge" DockPanel.Dock="Right" Background="#FACC15" CornerRadius="6" Padding="12,4" Visibility="Collapsed">
-                            <TextBlock x:Name="LiveMemberBadgeText" Text="" FontSize="18" FontWeight="Bold" Foreground="#1E293B" />
+                            <TextBlock x:Name="LiveMemberBadgeText" Text="" FontSize="18" FontWeight="Bold" Foreground="#0F172A" />
                         </Border>
                     </DockPanel>
                 </Border>
@@ -46,7 +46,7 @@
                     <ItemsControl x:Name="LiveCartLinesList">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="18,14" Margin="0,0,0,12">
+                                <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="10" Padding="18,14" Margin="0,0,0,12">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -54,17 +54,17 @@
                                             <ColumnDefinition Width="120" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Name}" FontSize="20" FontWeight="SemiBold" Foreground="#0F172A" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Name}" FontSize="20" FontWeight="SemiBold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis" />
                                             <TextBlock Text="{Binding QtyText}" FontSize="16" Foreground="#94A3B8" Margin="0,4,0,0" />
                                         </StackPanel>
-                                        <Border Grid.Column="1" BorderBrush="#E2E8F0" BorderThickness="0,0,1,0" Padding="14,0,18,0" Margin="10,0,14,0" VerticalAlignment="Center">
+                                        <Border Grid.Column="1" BorderBrush="#334155" BorderThickness="0,0,1,0" Padding="14,0,18,0" Margin="10,0,14,0" VerticalAlignment="Center">
                                             <StackPanel HorizontalAlignment="Right">
                                                 <TextBlock Text="{Binding OriginalPriceText}" Visibility="{Binding StrikethroughVisibility}"
-                                                           FontSize="15" Foreground="#94A3B8" TextDecorations="Strikethrough" HorizontalAlignment="Right" />
-                                                <TextBlock Text="{Binding ActualPriceText}" FontSize="18" Foreground="#475569" HorizontalAlignment="Right" />
+                                                           FontSize="15" Foreground="#64748B" TextDecorations="Strikethrough" HorizontalAlignment="Right" />
+                                                <TextBlock Text="{Binding ActualPriceText}" FontSize="18" Foreground="#CBD5E1" HorizontalAlignment="Right" />
                                             </StackPanel>
                                         </Border>
-                                        <TextBlock Grid.Column="2" Text="{Binding SubTotalText}" FontSize="22" FontWeight="Bold" Foreground="#DC2626"
+                                        <TextBlock Grid.Column="2" Text="{Binding SubTotalText}" FontSize="22" FontWeight="Bold" Foreground="#FB7185"
                                                    VerticalAlignment="Center" HorizontalAlignment="Right" />
                                     </Grid>
                                 </Border>
@@ -74,12 +74,12 @@
                 </ScrollViewer>
             </DockPanel>
 
-            <!-- 右侧：订单总计（加购态）或 请支付 + 默认收款码（结算态） -->
-            <Border Grid.Column="1" BorderBrush="#E2E8F0" BorderThickness="1,0,0,0" Background="White" Padding="28">
+            <!-- 右侧：订单总计（加购态）或 请支付 + 默认收款码（结算态，二维码保留白底静区） -->
+            <Border Grid.Column="1" BorderBrush="#1E293B" BorderThickness="1,0,0,0" Background="#0B1120" Padding="28">
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <TextBlock x:Name="LiveRightTitleText" Text="订单总计" FontSize="24" Foreground="#64748B" HorizontalAlignment="Center" />
-                    <TextBlock x:Name="LiveRightAmountText" Text="¥0.00" FontSize="56" FontWeight="Bold" Foreground="#DC2626" HorizontalAlignment="Center" Margin="0,8,0,12" />
-                    <TextBlock x:Name="LivePromoText" Text="" FontSize="18" Foreground="#D97706" HorizontalAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,16" Visibility="Collapsed" />
+                    <TextBlock x:Name="LiveRightTitleText" Text="订单总计" FontSize="24" Foreground="#94A3B8" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="LiveRightAmountText" Text="¥0.00" FontSize="56" FontWeight="Bold" Foreground="#34D399" HorizontalAlignment="Center" Margin="0,8,0,12" />
+                    <TextBlock x:Name="LivePromoText" Text="" FontSize="18" Foreground="#FBBF24" HorizontalAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,16" Visibility="Collapsed" />
 
                     <StackPanel x:Name="LivePayQrSection" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,8,0,0">
                         <ItemsControl x:Name="PayQrList" HorizontalAlignment="Center">
@@ -91,10 +91,10 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel Margin="12" Width="190" HorizontalAlignment="Center">
-                                        <Border BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="8" Background="White">
+                                        <Border BorderBrush="#334155" BorderThickness="1" CornerRadius="10" Padding="10" Background="White">
                                             <Image Source="{Binding Thumbnail}" Height="170" Width="170" Stretch="Uniform" />
                                         </Border>
-                                        <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" Foreground="#334155" HorizontalAlignment="Center" Margin="0,8,0,0" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" Foreground="#E2E8F0" HorizontalAlignment="Center" Margin="0,8,0,0" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
