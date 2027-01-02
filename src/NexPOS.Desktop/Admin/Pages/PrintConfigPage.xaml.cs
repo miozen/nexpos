@@ -161,6 +161,7 @@ public partial class PrintConfigPage : UserControl, IAdminPage
 
     private void OnFieldChanged(object sender, TextChangedEventArgs e)
     {
+        if (!IsLoaded) return;
         UpdatePreview();
     }
 
@@ -170,6 +171,12 @@ public partial class PrintConfigPage : UserControl, IAdminPage
 
     private void UpdatePreview()
     {
+        if (PreviewHeaderText is null || HeaderBox is null || WelcomeBox is null ||
+            PhoneBox is null || AddressBox is null || FooterBox is null)
+        {
+            return;
+        }
+
         PreviewHeaderText.Text = string.IsNullOrWhiteSpace(HeaderBox.Text) ? "未设置店铺名称" : HeaderBox.Text.Trim();
         PreviewWelcomeText.Text = WelcomeBox.Text.Trim();
         PreviewWelcomeText.Visibility = string.IsNullOrWhiteSpace(WelcomeBox.Text) ? Visibility.Collapsed : Visibility.Visible;

@@ -245,6 +245,14 @@ public sealed class R30GlobalUiFrameworkTests
         Assert.Equal("新增满减券规则", ruleWin.Title);
         var batchWin = new NexPOS.Desktop.Marketing.BatchIssueVoucherWindow(null!, null!, session);
         Assert.Equal("批量发放满减券", batchWin.Title);
+
+        // UAT 回归断言：打印配置页、客显配置页、真实客显副屏窗口构造不得触发 InitializeComponent 空引用
+        var printPage = new NexPOS.Desktop.Admin.Pages.PrintConfigPage(null!, null!, session);
+        Assert.Equal(NexPOS.Desktop.Admin.AdminMenuTreeBuilder.KeySysPrintConfig, printPage.PageKey);
+        var displayPage = new NexPOS.Desktop.Admin.Pages.CustomerDisplayConfigPage(null!, session, new NexPOS.Desktop.Pos.PosDisplayState());
+        Assert.Equal(NexPOS.Desktop.Admin.AdminMenuTreeBuilder.KeySysCustomerDisplay, displayPage.PageKey);
+        var customerWin = new NexPOS.Desktop.CustomerDisplayWindow(new NexPOS.Desktop.Pos.PosDisplayState(), isManualPreview: false);
+        Assert.False(customerWin.ShowInTaskbar);
     });
 
     private static void RunOnSta(Action action)
