@@ -84,11 +84,11 @@ public static class ReceiptBuilder
         }
         WriteLine(ms, gbk, Separator);
 
-        // 段4：价款汇总区（左右分栏，与实际付款方式分开）
+        // 段4：价款汇总区（两列均左对齐：左列占16字节，右列从第17字节起上下对齐）
         var totalQty = model.Lines.Sum(x => x.Quantity);
         var totalDiscount = model.PrivilegeAmount + model.CouponDeduct + model.VoucherDeduct;
-        WriteLine(ms, gbk, FormatTwoColumns(gbk, $"总价: {Money(model.RetailAmount)}", $"件数: {totalQty:0.###}"));
-        WriteLine(ms, gbk, FormatTwoColumns(gbk, $"优惠: {Money(totalDiscount)}", $"抹零: {Money(model.ManualDeduct)}"));
+        WriteLine(ms, gbk, FormatColumns(gbk, ($"总价: {Money(model.RetailAmount)}", 16, false), ($"件数: {totalQty:0.###}", 16, false)));
+        WriteLine(ms, gbk, FormatColumns(gbk, ($"优惠: {Money(totalDiscount)}", 16, false), ($"抹零: {Money(model.ManualDeduct)}", 16, false)));
 
         // 段5：应收（正常字号加粗，不再放大）
         ms.Write(AlignLeft);
@@ -145,10 +145,13 @@ public static class ReceiptBuilder
             WriteLine(ms, gbk, $"门店地址: {model.Address}");
         }
 
-        // 段10：脚注 + 可配置走纸行数 + 切纸
-        WriteLine(ms, gbk, string.Empty);
-        ms.Write(AlignCenter);
-        WriteLine(ms, gbk, string.IsNullOrWhiteSpace(model.FooterText) ? "谢谢惠顾，欢迎再次光临！" : model.FooterText);
+        // 段10：脚注（显式配置，留空则不打印）+ 可配置走纸行数 + 切纸
+        if (!string.IsNullOrWhiteSpace(model.FooterText))
+        {
+            WriteLine(ms, gbk, string.Empty);
+            ms.Write(AlignCenter);
+            WriteLine(ms, gbk, model.FooterText.Trim());
+        }
         var feedLines = Math.Clamp(model.FeedLines, 0, 10);
         for (var i = 0; i < feedLines; i++)
         {

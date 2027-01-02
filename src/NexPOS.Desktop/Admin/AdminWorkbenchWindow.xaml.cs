@@ -56,6 +56,7 @@ public partial class AdminWorkbenchWindow : Window
     private AdminMenuNode? _currentNode;
     private bool _isSidebarCollapsed;
     private bool _suppressNavChange;
+    private bool _isConfirmingNav;
 
     public AdminWorkbenchWindow(
         AuthenticationService authService,
@@ -218,7 +219,7 @@ public partial class AdminWorkbenchWindow : Window
 
     private void OnNavSelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
-        if (_suppressNavChange || e.NewValue is not AdminMenuNode node)
+        if (_suppressNavChange || _isConfirmingNav || e.NewValue is not AdminMenuNode node)
         {
             return;
         }
@@ -257,12 +258,22 @@ public partial class AdminWorkbenchWindow : Window
         {
             if (_currentPage.HasUnsavedChanges)
             {
-                var confirmed = NebulaConfirmDialog.Confirm(
-                    this,
-                    "离开页面确认",
-                    _currentPage.UnsavedChangesMessage,
-                    confirmText: "确认离开",
-                    isDanger: true);
+                _isConfirmingNav = true;
+                bool confirmed;
+                try
+                {
+                    confirmed = NebulaConfirmDialog.Confirm(
+                        this,
+                        "离开页面确认",
+                        _currentPage.UnsavedChangesMessage,
+                        confirmText: "确认离开",
+                        isDanger: true);
+                }
+                finally
+                {
+                    _isConfirmingNav = false;
+                }
+
                 if (!confirmed)
                 {
                     return false;
@@ -294,11 +305,30 @@ public partial class AdminWorkbenchWindow : Window
             return;
         }
 
+        // 模态确认弹窗关闭后 WPF 会将键盘焦点回弹至刚点击的新 TreeViewItem，
+        // 触发其自动 IsSelected=true 并再次引发 SelectedItemChanged 形成死循环。
+        // 保持 _suppressNavChange 直到 Input 队列中焦点回弹完成后再恢复，并将焦点移回当前内容区。
         _suppressNavChange = true;
         AdminMenuTreeBuilder.ClearSelection(_menuTree);
         _currentNode.IsSelected = true;
         AdminMenuTreeBuilder.MarkActiveRail(_menuTree, _currentNode);
-        _suppressNavChange = false;
+
+        if (PageHost.Content is UIElement contentElement)
+        {
+            contentElement.Focusable = true;
+            System.Windows.Input.Keyboard.Focus(contentElement);
+        }
+
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_currentNode is not null)
+            {
+                AdminMenuTreeBuilder.ClearSelection(_menuTree);
+                _currentNode.IsSelected = true;
+                AdminMenuTreeBuilder.MarkActiveRail(_menuTree, _currentNode);
+            }
+            _suppressNavChange = false;
+        }), System.Windows.Threading.DispatcherPriority.Background);
     }
 
     private IAdminPage CreatePage(AdminMenuNode node)

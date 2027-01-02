@@ -8,7 +8,7 @@ namespace NexPOS.Domain.System;
 public sealed class StoreProfile
 {
     public const string DefaultStoreCode = "store-01";
-    public const string DefaultStoreName = "万象门店";
+    public const string DefaultStoreName = "绿叶超市蒙山店";
 
     public long Id { get; private set; }
     public string StoreCode { get; private set; } = DefaultStoreCode;

@@ -265,6 +265,7 @@ public partial class CustomerDisplayWindow : Window
             bmp.BeginInit();
             bmp.CacheOption = BitmapCacheOption.OnLoad;
             bmp.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+            bmp.DecodePixelWidth = 1920;
             bmp.UriSource = new Uri(full, UriKind.Absolute);
             bmp.EndInit();
             bmp.Freeze();

@@ -8,7 +8,7 @@ public sealed class PrintConfig
     public const long SingletonId = 1;
 
     public long Id { get; private set; }
-    public string Header { get; private set; } = "万象收银系统";
+    public string Header { get; private set; } = "绿叶超市蒙山店";
     public string? Phone { get; private set; }
     public string? Address { get; private set; }
     public string? WelcomeText { get; private set; }
@@ -27,7 +27,8 @@ public sealed class PrintConfig
         return new PrintConfig
         {
             Id = SingletonId,
-            Header = "万象收银系统",
+            Header = "绿叶超市蒙山店",
+            FooterText = "谢谢惠顾，欢迎再次光临！",
             AutoPrint = true,
             OpenCashDrawer = false,
             FeedLines = 4,

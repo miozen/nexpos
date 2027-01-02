@@ -13,7 +13,7 @@ public sealed class StoreProfileAndExceptionTests
         var profile = StoreProfile.CreateDefault(now);
 
         Assert.Equal("store-01", profile.StoreCode);
-        Assert.Equal("万象门店", profile.StoreName);
+        Assert.Equal("绿叶超市蒙山店", profile.StoreName);
         Assert.Equal(0.00m, profile.CashFloatAmount);
         Assert.Equal(5.000m, profile.DefaultLowStockThreshold);
         Assert.Equal(now, profile.CreatedAtUtc);

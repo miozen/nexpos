@@ -4,7 +4,7 @@
         Title="NexPOS — 客显副屏"
         ShowInTaskbar="False"
         Background="#0B1120"
-        FontFamily="{StaticResource DefaultFont}">
+        FontFamily="{DynamicResource DefaultFont}">
     <Grid>
         <!-- 休眠态（总开关关闭时） -->
         <StackPanel x:Name="SleepPanel" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center">

@@ -26,12 +26,14 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
     private readonly List<string> _library = [];
     private readonly List<string> _playlist = [];
     private readonly ObservableCollection<QrCardItem> _qrItems = [];
+    private readonly Dictionary<string, BitmapImage?> _bitmapCache = new(StringComparer.OrdinalIgnoreCase);
     private string _paymentCodesCompat = "CASH,BALANCE,AGGREGATE";
     private string _previewMode = "auto";
     private int _currentSlideIndex;
     private string? _savedSnapshot;
     private bool _loading;
     private bool _isSaving;
+    private bool _marqueeRunning;
 
     public CustomerDisplayConfigPage(
         CustomerDisplayConfigService service,
@@ -73,6 +75,7 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
     {
         _carouselTimer.Stop();
         _carouselTimer.Tick -= OnCarouselTick;
+        _marqueeRunning = false;
         PreviewWelcomeText.BeginAnimation(Canvas.LeftProperty, null);
         if (_displayState is not null)
         {
@@ -104,6 +107,34 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
             _playlist.Clear();
             if (view.Playlist is not null) _playlist.AddRange(view.Playlist);
 
+            // 在后台线程预解码全部缩略图与首张预览图，避免进入页面时阻塞 UI 线程导致卡顿
+            var allPaths = _library
+                .Concat(_playlist)
+                .Concat(view.PaymentQrCodes?.Select(x => x.ImagePath) ?? [])
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var firstSlide = _playlist.FirstOrDefault();
+
+            var preloaded = await Task.Run(() =>
+            {
+                var map = new Dictionary<string, BitmapImage?>(StringComparer.OrdinalIgnoreCase);
+                foreach (var p in allPaths)
+                {
+                    map[$"{p}|240"] = DecodeBitmap(p, 240);
+                }
+                if (!string.IsNullOrWhiteSpace(firstSlide))
+                {
+                    map[$"{firstSlide}|640"] = DecodeBitmap(firstSlide, 640);
+                }
+                return map;
+            });
+
+            foreach (var kv in preloaded)
+            {
+                _bitmapCache[kv.Key] = kv.Value;
+            }
+
             _qrItems.Clear();
             if (view.PaymentQrCodes is not null)
             {
@@ -114,7 +145,7 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
                         Name = qr.Name,
                         ImagePath = qr.ImagePath,
                         IsDefault = qr.IsDefault,
-                        Thumbnail = LoadBitmap(qr.ImagePath)
+                        Thumbnail = LoadBitmap(qr.ImagePath, 240)
                     });
                 }
             }
@@ -273,7 +304,7 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
             }
 
             card.ImagePath = relPath;
-            card.Thumbnail = LoadBitmap(relPath);
+            card.Thumbnail = LoadBitmap(relPath, 240);
             UpdatePreview();
             FeedbackBar.Show(FeedbackLevel.Success, "收款码图片已上传。");
         }
@@ -296,17 +327,31 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
     {
         PlaylistCountText.Text = $"共 {_playlist.Count} 张";
         PlaylistEmptyText.Visibility = _playlist.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        PlaylistItems.ItemsSource = _playlist.Select((p, idx) => new PlaylistCardItem(idx + 1, p, LoadBitmap(p))).ToList();
+        PlaylistItems.ItemsSource = _playlist.Select((p, idx) => new PlaylistCardItem(idx + 1, p, LoadBitmap(p, 240))).ToList();
 
         LibraryEmptyText.Visibility = _library.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         LibraryItems.ItemsSource = _library.Select(p =>
         {
             var inPlay = _playlist.Contains(p);
-            return new LibraryCardItem(p, LoadBitmap(p), inPlay ? "已在排期" : "加入轮播", !inPlay);
+            return new LibraryCardItem(p, LoadBitmap(p, 240), inPlay ? "已在排期" : "加入轮播", !inPlay);
         }).ToList();
     }
 
-    private BitmapImage? LoadBitmap(string? relPath)
+    private BitmapImage? LoadBitmap(string? relPath, int decodePixelWidth = 640)
+    {
+        if (string.IsNullOrWhiteSpace(relPath)) return null;
+        var cacheKey = $"{relPath}|{decodePixelWidth}";
+        if (_bitmapCache.TryGetValue(cacheKey, out var cached))
+        {
+            return cached;
+        }
+
+        var bmp = DecodeBitmap(relPath, decodePixelWidth);
+        _bitmapCache[cacheKey] = bmp;
+        return bmp;
+    }
+
+    private BitmapImage? DecodeBitmap(string? relPath, int decodePixelWidth)
     {
         if (string.IsNullOrWhiteSpace(relPath)) return null;
         try
@@ -317,6 +362,10 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
             bmp.BeginInit();
             bmp.CacheOption = BitmapCacheOption.OnLoad;
             bmp.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+            if (decodePixelWidth > 0)
+            {
+                bmp.DecodePixelWidth = decodePixelWidth;
+            }
             bmp.UriSource = new Uri(full, UriKind.Absolute);
             bmp.EndInit();
             bmp.Freeze();
@@ -403,7 +452,7 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
                 PreviewWelcomeText.Text = welcome;
                 StartMarqueeAnimation();
             }
-            else if (PreviewWelcomeText.GetAnimationBaseValue(Canvas.LeftProperty) is double d && double.IsNaN(d))
+            else if (!_marqueeRunning)
             {
                 StartMarqueeAnimation();
             }
@@ -493,6 +542,7 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
             Duration = TimeSpan.FromSeconds(durationSec),
             RepeatBehavior = RepeatBehavior.Forever
         };
+        _marqueeRunning = true;
         PreviewWelcomeText.BeginAnimation(Canvas.LeftProperty, anim);
     }
 

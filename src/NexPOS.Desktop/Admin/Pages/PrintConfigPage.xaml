@@ -148,14 +148,22 @@
                             </Grid>
                             <TextBlock Text="--------------------------------" FontSize="11" Foreground="{StaticResource TextMutedBrush}" FontFamily="Consolas" />
 
-                            <DockPanel Margin="0,2" LastChildFill="False">
-                                <TextBlock DockPanel.Dock="Left" Text="总价: 127.8" FontSize="11" />
-                                <TextBlock DockPanel.Dock="Right" Text="件数: 3" FontSize="11" />
-                            </DockPanel>
-                            <DockPanel Margin="0,2" LastChildFill="False">
-                                <TextBlock DockPanel.Dock="Left" Text="优惠: 20.0" FontSize="11" />
-                                <TextBlock DockPanel.Dock="Right" Text="抹零: 0.0" FontSize="11" />
-                            </DockPanel>
+                            <Grid Margin="0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="总价: 127.80" FontSize="11" />
+                                <TextBlock Grid.Column="1" Text="件数: 3" FontSize="11" />
+                            </Grid>
+                            <Grid Margin="0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="优惠: 20.00" FontSize="11" />
+                                <TextBlock Grid.Column="1" Text="抹零: 0.00" FontSize="11" />
+                            </Grid>
                             <TextBlock Text="应收: 107.80" FontSize="12" FontWeight="Bold" Margin="0,4,0,4" />
                             <TextBlock Text="--------------------------------" FontSize="11" Foreground="{StaticResource TextMutedBrush}" FontFamily="Consolas" />
 

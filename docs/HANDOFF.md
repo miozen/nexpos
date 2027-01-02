@@ -2,7 +2,7 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2027-01-02（完成真机 UAT 五项专项修复：副屏三态轮播与任务栏隐藏、收款二维码上传即时刷新、旧版导入北京时间转 UTC 时区修复、登录与前后台默认最大化全屏、58mm 小票 5 列样本排版重构与后台可配走纸行数 `feed_lines` 增量迁移 `20270102123000_PrintConfigFeedLines`，Release 0 警告 0 错误、236/236 全绿）
+**快照时间**：2027-01-02（完成真机 UAT 全量打磨与人工验收通过：副屏三态轮播/任务栏隐藏/冷启动 `DynamicResource` 修复、收款二维码上传即时刷新、客显配置页图片后台异步预解码防卡顿与跑马灯防轮播重置、旧版导入北京时间转 UTC 时区修复、登录与前后台默认最大化全屏、58mm 小票 5 列样本排版/件数抹零左对齐/显式底部留言/后台可配走纸行数 `feed_lines` 增量迁移 `20270102123000_PrintConfigFeedLines`、默认店铺与门店名更新为「绿叶超市蒙山店」、全后台 8 页未保存离开弹窗点击「取消」死循环根治，以及确立 **D-048 本地自包含先验后推规范**；Release 0 警告 0 错误、236/236 全绿）
 **当前阶段**：`READY_FOR_FIELD_PERIPHERAL_AND_RELEASE` — 全栈功能、核心资金生命线审计、三大架构拆分批次与品牌统一命名均已收口；下一步聚焦**实机外设联调**、**真网云同步/云备份冒烟**及 **`dev → main` 合并发布**
 **当前分支与提交**：
 - 分支：`dev`（以 `git log -1 --format=%H` 为准，已推送 `origin/dev`，`main` 仍保持基线待最终验收后合并）。
@@ -13,7 +13,7 @@
 - Release 编译：**0 警告 0 错误**（`dotnet build NexPOS.sln -c Release`）；
 - 全量常规测试：**236 / 236 通过**（`Domain.Tests` 72、`IntegrationTests` 100 含 `S4RemediationRegressionTests`、`StabilityAuditRegressionTests` 与 `LifelineAuditRegressionTests`、`Desktop.Tests` 64，`--filter "Category!=RealBackup"`）；
 - 宿主机真实备份迁移测试：**1 / 1 通过**（`--filter "Category=RealBackup"`，依赖本机或外部旧版 8.58MB V1.0.14 备份样本）；
-- 全局决策已更新至 **D-047**（[DECISIONS.md](DECISIONS.md)）；业务一致性审查台账已闭环归档至 [CONSISTENCY_DEFECT_LEDGER.md](CONSISTENCY_DEFECT_LEDGER.md)（3/3 P0 与 20/20 P1 100% 清零）。
+- 全局决策已更新至 **D-048**（[DECISIONS.md](DECISIONS.md)，含本地自包含先验后推规范与标准人工验收命令 `& "D:\30_Data\NexPOS-Build\publish-win-x64\NexPOS.exe" --data-dir "D:\30_Data\NexPOS-Build\uat-manual" --seed-uat`）；业务一致性审查台账已闭环归档至 [CONSISTENCY_DEFECT_LEDGER.md](CONSISTENCY_DEFECT_LEDGER.md)（3/3 P0 与 20/20 P1 100% 清零）。
 
 ### 接力电脑环境清单（跨机无缝接力必看）
 

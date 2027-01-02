@@ -184,6 +184,7 @@ public partial class PrintConfigPage : UserControl, IAdminPage
         PreviewPhoneText.Visibility = string.IsNullOrWhiteSpace(PhoneBox.Text) ? Visibility.Collapsed : Visibility.Visible;
         PreviewAddressText.Text = $"门店地址: {AddressBox.Text.Trim()}";
         PreviewAddressText.Visibility = string.IsNullOrWhiteSpace(AddressBox.Text) ? Visibility.Collapsed : Visibility.Visible;
-        PreviewFooterText.Text = string.IsNullOrWhiteSpace(FooterBox.Text) ? "谢谢惠顾，欢迎再次光临！" : FooterBox.Text.Trim();
+        PreviewFooterText.Text = FooterBox.Text.Trim();
+        PreviewFooterText.Visibility = string.IsNullOrWhiteSpace(FooterBox.Text) ? Visibility.Collapsed : Visibility.Visible;
     }
 }
