@@ -62,13 +62,15 @@ public partial class PosCheckoutWindow
     private void AddToCart(GoodsListItem item)
     {
         var existing = _cart.FirstOrDefault(x => x.GoodsId == item.Id);
+        CartRow targetRow;
         if (existing is not null)
         {
             existing.Quantity += 1m;
+            targetRow = existing;
         }
         else
         {
-            _cart.Add(new CartRow
+            targetRow = new CartRow
             {
                 GoodsId = item.Id,
                 GoodsName = item.Name,
@@ -83,10 +85,20 @@ public partial class PosCheckoutWindow
                 Stock = item.Stock,
                 IsCombo = item.IsCombo,
                 IsDiscountParticipable = item.IsDiscountParticipable
-            });
+            };
+            _cart.Add(targetRow);
         }
 
-        CartGrid.SelectedIndex = _cart.Count - 1;
+        var targetIndex = _cart.IndexOf(targetRow);
+        _displayState.ActiveLineIndex = targetIndex;
+        CartGrid.SelectedItem = targetRow;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_cart.Contains(targetRow))
+            {
+                CartGrid.ScrollIntoView(targetRow);
+            }
+        }), DispatcherPriority.Loaded);
         RefreshCart();
         ScheduleTrial();
         ScanBox.Clear();

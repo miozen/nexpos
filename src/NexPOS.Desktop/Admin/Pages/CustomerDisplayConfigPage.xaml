@@ -222,46 +222,45 @@
                                         </Border>
                                     </Grid>
 
-                                    <!-- 加购态 & 结算态（16:9 横屏左右分屏深色主题：与真实副屏 1:1 统一） -->
+                                    <!-- 加购态 & 结算态（16:9 横屏 60:40 分屏深色主题 + 单行紧凑卡片：与真实副屏 1:1 统一） -->
                                     <Grid x:Name="SplitLivePanel" Visibility="Collapsed" Background="#0B1120">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="52*" />
-                                            <ColumnDefinition Width="48*" />
+                                            <ColumnDefinition Width="60*" />
+                                            <ColumnDefinition Width="40*" />
                                         </Grid.ColumnDefinitions>
 
-                                        <!-- 左侧：深海蓝抬头清单 + 会员脱敏角标 + 深岩蓝商品卡片列表 -->
+                                        <!-- 左侧：深海蓝抬头清单 + 会员脱敏角标 + 单行紧凑商品卡片列表 -->
                                         <DockPanel Grid.Column="0" Background="#0F172A">
-                                            <Border DockPanel.Dock="Top" Background="#1E3A8A" Padding="10,7">
+                                            <Border DockPanel.Dock="Top" Background="#1E3A8A" Padding="9,6">
                                                 <DockPanel LastChildFill="False">
-                                                    <TextBlock x:Name="LiveCartTitleText" DockPanel.Dock="Left" Text="清单 (1)" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC" VerticalAlignment="Center" />
+                                                    <TextBlock x:Name="LiveCartTitleText" DockPanel.Dock="Left" Text="清单 (1)" FontSize="11.5" FontWeight="Bold" Foreground="#F8FAFC" VerticalAlignment="Center" />
                                                     <Border x:Name="LiveMemberBadge" DockPanel.Dock="Right" Background="#FACC15" CornerRadius="4" Padding="6,1">
-                                                        <TextBlock x:Name="LiveMemberBadgeText" Text="绿**" FontSize="10" FontWeight="Bold" Foreground="#0F172A" />
+                                                        <TextBlock x:Name="LiveMemberBadgeText" Text="绿**" FontSize="9.5" FontWeight="Bold" Foreground="#0F172A" />
                                                     </Border>
                                                 </DockPanel>
                                             </Border>
-                                            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="7">
+                                            <ScrollViewer x:Name="PreviewCartScrollViewer" VerticalScrollBarVisibility="Auto" Padding="6,5">
                                                 <ItemsControl x:Name="LiveCartLinesList">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
-                                                            <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,0,6">
+                                                            <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="5" Padding="7,4" Margin="0,0,0,4">
                                                                 <Grid>
                                                                     <Grid.ColumnDefinitions>
                                                                         <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="28" />
                                                                         <ColumnDefinition Width="Auto" />
-                                                                        <ColumnDefinition Width="58" />
+                                                                        <ColumnDefinition Width="50" />
                                                                     </Grid.ColumnDefinitions>
-                                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                                                        <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis" />
-                                                                        <TextBlock Text="{Binding QtyText}" FontSize="10" Foreground="#94A3B8" Margin="0,2,0,0" />
+                                                                    <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="10.5" FontWeight="SemiBold" Foreground="#F8FAFC"
+                                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                                                    <TextBlock Grid.Column="1" Text="{Binding QtyText}" FontSize="9.5" Foreground="#94A3B8"
+                                                                               VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,4,0">
+                                                                        <TextBlock Text="{Binding OriginalPriceText}" Visibility="{Binding StrikethroughVisibility}"
+                                                                                   FontSize="8.5" Foreground="#64748B" TextDecorations="Strikethrough" VerticalAlignment="Center" Margin="0,0,3,0" />
+                                                                        <TextBlock Text="{Binding ActualPriceText}" FontSize="9.5" Foreground="#CBD5E1" VerticalAlignment="Center" />
                                                                     </StackPanel>
-                                                                    <Border Grid.Column="1" BorderBrush="#334155" BorderThickness="0,0,1,0" Padding="6,0,8,0" Margin="4,0,6,0" VerticalAlignment="Center">
-                                                                        <StackPanel HorizontalAlignment="Right">
-                                                                            <TextBlock Text="{Binding OriginalPriceText}" Visibility="{Binding StrikethroughVisibility}"
-                                                                                       FontSize="9.5" Foreground="#64748B" TextDecorations="Strikethrough" HorizontalAlignment="Right" />
-                                                                            <TextBlock Text="{Binding ActualPriceText}" FontSize="10.5" Foreground="#CBD5E1" HorizontalAlignment="Right" />
-                                                                        </StackPanel>
-                                                                    </Border>
-                                                                    <TextBlock Grid.Column="2" Text="{Binding SubTotalText}" FontSize="11.5" FontWeight="Bold" Foreground="#FB7185"
+                                                                    <TextBlock Grid.Column="3" Text="{Binding SubTotalText}" FontSize="10.5" FontWeight="Bold" Foreground="#FB7185"
                                                                                VerticalAlignment="Center" HorizontalAlignment="Right" />
                                                                 </Grid>
                                                             </Border>
@@ -271,33 +270,35 @@
                                             </ScrollViewer>
                                         </DockPanel>
 
-                                        <!-- 右侧：订单总计（加购态）或 请支付 + 默认收款码（结算态，二维码保留白底静区） -->
-                                        <Border Grid.Column="1" BorderBrush="#1E293B" BorderThickness="1,0,0,0" Background="#0B1120" Padding="10">
-                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                                <TextBlock x:Name="LiveRightTitleText" Text="订单总计" FontSize="12" Foreground="#94A3B8" HorizontalAlignment="Center" />
-                                                <TextBlock x:Name="LiveRightAmountText" Text="¥9.50" FontSize="26" FontWeight="Bold" Foreground="#34D399" HorizontalAlignment="Center" Margin="0,3,0,8" />
+                                        <!-- 右侧：订单总计（加购态）或 请支付 + 默认收款码（结算态，多码自适应不裁切） -->
+                                        <Border Grid.Column="1" BorderBrush="#1E293B" BorderThickness="1,0,0,0" Background="#0B1120" Padding="8">
+                                            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="185">
+                                                    <TextBlock x:Name="LiveRightTitleText" Text="订单总计" FontSize="11.5" Foreground="#94A3B8" HorizontalAlignment="Center" />
+                                                    <TextBlock x:Name="LiveRightAmountText" Text="¥9.50" FontSize="24" FontWeight="Bold" Foreground="#34D399" HorizontalAlignment="Center" Margin="0,2,0,6" />
 
-                                                <StackPanel x:Name="LivePayQrSection" Visibility="Collapsed" HorizontalAlignment="Center">
-                                                    <ItemsControl x:Name="PreviewQrList" HorizontalAlignment="Center">
-                                                        <ItemsControl.ItemsPanel>
-                                                            <ItemsPanelTemplate>
-                                                                <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" />
-                                                            </ItemsPanelTemplate>
-                                                        </ItemsControl.ItemsPanel>
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate>
-                                                                <StackPanel Margin="4" Width="82" HorizontalAlignment="Center">
-                                                                    <Border BorderBrush="#334155" BorderThickness="1" CornerRadius="4" Padding="4" Background="White">
-                                                                        <Image Source="{Binding Thumbnail}" Height="68" Width="68" Stretch="Uniform" />
-                                                                    </Border>
-                                                                    <TextBlock Text="{Binding Name}" FontSize="10" Foreground="#E2E8F0" HorizontalAlignment="Center" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
-                                                                </StackPanel>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
-                                                    <TextBlock x:Name="PreviewQrEmptyHint" Text="请勾选「设为默认展示」的收款码" FontSize="11" Foreground="#94A3B8" HorizontalAlignment="Center" />
+                                                    <StackPanel x:Name="LivePayQrSection" Visibility="Collapsed" HorizontalAlignment="Center">
+                                                        <ItemsControl x:Name="PreviewQrList" HorizontalAlignment="Center">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <StackPanel Margin="3" Width="76" HorizontalAlignment="Center">
+                                                                        <Border BorderBrush="#334155" BorderThickness="1" CornerRadius="4" Padding="3" Background="White">
+                                                                            <Image Source="{Binding Thumbnail}" Height="64" Width="64" Stretch="Uniform" />
+                                                                        </Border>
+                                                                        <TextBlock Text="{Binding Name}" FontSize="9.5" Foreground="#E2E8F0" HorizontalAlignment="Center" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                                                    </StackPanel>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                        <TextBlock x:Name="PreviewQrEmptyHint" Text="请勾选「设为默认展示」的收款码" FontSize="10" Foreground="#94A3B8" HorizontalAlignment="Center" />
+                                                    </StackPanel>
                                                 </StackPanel>
-                                            </StackPanel>
+                                            </Viewbox>
                                         </Border>
                                     </Grid>
                                 </Grid>

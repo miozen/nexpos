@@ -154,6 +154,13 @@ public partial class PosCheckoutWindow : Window
         _suggestionTimer.Tick += OnSuggestionTimerTick;
 
         CartGrid.ItemsSource = _cart;
+        CartGrid.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
+        {
+            if (e.OriginalSource is ScrollViewer sv && sv.ScrollableHeight > 0.5)
+            {
+                _displayState.CartScrollRatio = Math.Clamp(sv.VerticalOffset / sv.ScrollableHeight, 0.0, 1.0);
+            }
+        }));
         Activated += (_, _) => _isModalOrAdminOpen = false;
         Closed += OnWindowClosed;
         Loaded += async (_, _) =>

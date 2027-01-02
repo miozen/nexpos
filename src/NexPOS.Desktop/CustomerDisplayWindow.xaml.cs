@@ -86,6 +86,22 @@ public partial class CustomerDisplayWindow : Window
             return;
         }
 
+        if (e.PropertyName == nameof(PosDisplayState.CartScrollRatio))
+        {
+            var ratio = _displayState.CartScrollRatio;
+            if (ratio is >= 0.0 and <= 1.0)
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (IsLoaded && SplitLivePanel.Visibility == Visibility.Visible && CartScrollViewer.ScrollableHeight > 0.5)
+                    {
+                        CartScrollViewer.ScrollToVerticalOffset(CartScrollViewer.ScrollableHeight * ratio);
+                    }
+                });
+            }
+            return;
+        }
+
         if (e.PropertyName == nameof(PosDisplayState.ConfigVersion))
         {
             await Dispatcher.InvokeAsync(async () =>
@@ -182,6 +198,21 @@ public partial class CustomerDisplayWindow : Window
             var lineViews = _displayState.CartLines.Select(x => new CartLineView(x)).ToList();
             LiveCartTitleText.Text = $"清单 ({lineViews.Count})";
             LiveCartLinesList.ItemsSource = lineViews;
+            var activeIdx = _displayState.ActiveLineIndex;
+            var count = lineViews.Count;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (count == 0) return;
+                if (activeIdx < 0 || activeIdx >= count - 1)
+                {
+                    CartScrollViewer.ScrollToEnd();
+                }
+                else
+                {
+                    var ratio = (double)activeIdx / Math.Max(1, count - 1);
+                    CartScrollViewer.ScrollToVerticalOffset(CartScrollViewer.ScrollableHeight * ratio);
+                }
+            }), DispatcherPriority.Loaded);
 
             if (!string.IsNullOrWhiteSpace(_displayState.MaskedMemberName))
             {

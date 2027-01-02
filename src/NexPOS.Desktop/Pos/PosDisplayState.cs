@@ -89,6 +89,14 @@ public sealed partial class PosDisplayState : ObservableObject
     [ObservableProperty]
     private IReadOnlyList<DisplayCartLineItem> _cartLines = [];
 
+    /// <summary>最近添加或修改数量的商品行索引（用于副屏自动滚动定位，-1 表示滚到底部）。</summary>
+    [ObservableProperty]
+    private int _activeLineIndex = -1;
+
+    /// <summary>主屏购物车手动滚动比例（0.0 ~ 1.0，-1 表示未接管；仅轻量同步副屏滚动条，不触发重绘）。</summary>
+    [ObservableProperty]
+    private double _cartScrollRatio = -1.0;
+
     /// <summary>客显配置版本号：后台保存配置时递增，通知真实副屏热更新海报/收款码/欢迎语。</summary>
     [ObservableProperty]
     private int _configVersion;

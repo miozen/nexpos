@@ -400,6 +400,22 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
             return;
         }
 
+        if (e.PropertyName == nameof(PosDisplayState.CartScrollRatio))
+        {
+            var ratio = _displayState?.CartScrollRatio ?? -1.0;
+            if (ratio is >= 0.0 and <= 1.0)
+            {
+                Dispatcher.InvokeAsync(() =>
+                {
+                    if (IsLoaded && SplitLivePanel.Visibility == Visibility.Visible && PreviewCartScrollViewer.ScrollableHeight > 0.5)
+                    {
+                        PreviewCartScrollViewer.ScrollToVerticalOffset(PreviewCartScrollViewer.ScrollableHeight * ratio);
+                    }
+                });
+            }
+            return;
+        }
+
         Dispatcher.InvokeAsync(UpdatePreview);
     }
 
@@ -502,6 +518,7 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
 
         LiveCartTitleText.Text = $"清单 ({lineViews.Count})";
         LiveCartLinesList.ItemsSource = lineViews;
+        Dispatcher.BeginInvoke(new Action(() => PreviewCartScrollViewer.ScrollToEnd()), DispatcherPriority.Loaded);
         if (!string.IsNullOrWhiteSpace(maskedMember))
         {
             LiveMemberBadge.Visibility = Visibility.Visible;
