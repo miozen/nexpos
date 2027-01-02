@@ -301,7 +301,7 @@ public sealed class OrderQueryService
                 order.OrderNo,
                 order.PaymentTime,
                 lines.Select(x => new ReceiptLineDto(
-                    x.GoodsName, x.Quantity, x.GoodsPrice, PosMath.RoundHalfUp(x.GoodsPrice * x.Quantity))).ToList(),
+                    x.GoodsName, x.Quantity, x.GoodsPrice, PosMath.RoundHalfUp(x.GoodsPrice * x.Quantity), x.SalePrice)).ToList(),
                 order.RetailAmount,
                 order.PrivilegeAmount,
                 order.ManualDiscountAmount,
@@ -313,7 +313,8 @@ public sealed class OrderQueryService
                 member?.Name ?? (order.MemberId > 0 ? order.MemberName : null),
                 member?.Balance,
                 member?.Coupon,
-                voucherCount);
+                voucherCount,
+                print.FeedLines);
         }, ct);
     }
 

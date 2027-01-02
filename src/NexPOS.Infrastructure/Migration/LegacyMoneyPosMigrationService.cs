@@ -599,7 +599,7 @@ public sealed class LegacyMoneyPosMigrationService : ILegacyMigrationService
             shopPhone = GetStrNull(r, "shop_phone");
             shopAddress = GetStrNull(r, "shop_address");
             Insert(conn, tx,
-                "INSERT INTO print_config (id, header, welcome_text, footer_text, phone, address, auto_print, open_cash_drawer, updated_at_utc) VALUES ($id,$h,$w,$f,$p,$a,$ap,$od,$ut)",
+                "INSERT INTO print_config (id, header, welcome_text, footer_text, phone, address, auto_print, open_cash_drawer, feed_lines, updated_at_utc) VALUES ($id,$h,$w,$f,$p,$a,$ap,$od,4,$ut)",
                 ("$id", GetLong(r, "id")),
                 ("$h", shopName),
                 ("$w", GetStrNull(r, "header_msg")),
@@ -1767,9 +1767,9 @@ public sealed class LegacyMoneyPosMigrationService : ILegacyMigrationService
             return null;
         }
 
-        if (DateTime.TryParse(v, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
+        if (DateTime.TryParse(v, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var dt))
         {
-            return dt.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture);
+            return dt.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture);
         }
 
         return v;

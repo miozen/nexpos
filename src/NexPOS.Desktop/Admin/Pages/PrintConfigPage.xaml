@@ -22,12 +22,21 @@
 
                     <!-- 硬件自动化开关 -->
                     <Border Background="{StaticResource AdminBackgroundBrush}" CornerRadius="8" Padding="14,10" Margin="0,0,0,14">
-                        <UniformGrid Columns="2">
-                            <CheckBox x:Name="AutoPrintCheck" Content="结账后自动打印小票" FontSize="13" FontWeight="SemiBold"
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <CheckBox Grid.Column="0" x:Name="AutoPrintCheck" Content="结账后自动打印小票" FontSize="13" FontWeight="SemiBold"
                                       Foreground="{StaticResource TextPrimaryBrush}" Checked="OnOptionChanged" Unchecked="OnOptionChanged" VerticalAlignment="Center" />
-                            <CheckBox x:Name="OpenDrawerCheck" Content="现金结账后自动弹开钱箱" FontSize="13" FontWeight="SemiBold"
+                            <CheckBox Grid.Column="1" x:Name="OpenDrawerCheck" Content="现金结账后自动弹开钱箱" FontSize="13" FontWeight="SemiBold"
                                       Foreground="{StaticResource TextPrimaryBrush}" Checked="OnOptionChanged" Unchecked="OnOptionChanged" VerticalAlignment="Center" />
-                        </UniformGrid>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="切纸前走纸(行)" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBox x:Name="FeedLinesBox" Style="{StaticResource AppTextBox}" Width="52" Text="4" TextAlignment="Center" TextChanged="OnFieldChanged" />
+                            </StackPanel>
+                        </Grid>
                     </Border>
 
                     <!-- 小票排版内容 -->
@@ -147,7 +156,7 @@
                                 <TextBlock DockPanel.Dock="Left" Text="优惠: 20.0" FontSize="11" />
                                 <TextBlock DockPanel.Dock="Right" Text="抹零: 0.0" FontSize="11" />
                             </DockPanel>
-                            <TextBlock Text="应收: 107.8" FontSize="15" FontWeight="Bold" Margin="0,6,0,4" />
+                            <TextBlock Text="应收: 107.80" FontSize="12" FontWeight="Bold" Margin="0,4,0,4" />
                             <TextBlock Text="--------------------------------" FontSize="11" Foreground="{StaticResource TextMutedBrush}" FontFamily="Consolas" />
 
                             <TextBlock Text="会员支付: 50.0" FontSize="11" Margin="0,1" />

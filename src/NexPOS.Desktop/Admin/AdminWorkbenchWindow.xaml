@@ -8,6 +8,7 @@
         Height="768"
         MinWidth="1120"
         MinHeight="680"
+        WindowState="Maximized"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource AdminBackgroundBrush}"
         FontFamily="{StaticResource DefaultFont}">

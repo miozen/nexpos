@@ -165,7 +165,7 @@ public sealed record OrderDetailView(
     IReadOnlyList<OrderAuditLogView>? Logs = null);
 
 /// <summary>小票明细行（Application 汇总，Desktop 编码为 ESC/POS）。</summary>
-public sealed record ReceiptLineDto(string Name, decimal Quantity, decimal Price, decimal SubTotal);
+public sealed record ReceiptLineDto(string Name, decimal Quantity, decimal Price, decimal SubTotal, decimal? OriginalPrice = null);
 
 /// <summary>小票支付行。</summary>
 public sealed record ReceiptPaymentDto(string Name, decimal Amount, decimal ChangeAllocated);
@@ -196,4 +196,5 @@ public sealed record ReceiptModelDto(
     string? MemberName = null,
     decimal? MemberBalance = null,
     decimal? MemberCouponBalance = null,
-    int VoucherCount = 0);
+    int VoucherCount = 0,
+    int FeedLines = 4);

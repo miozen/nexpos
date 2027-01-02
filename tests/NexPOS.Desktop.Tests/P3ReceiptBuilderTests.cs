@@ -69,15 +69,20 @@ public sealed class P3ReceiptBuilderTests
 
         Assert.Contains("万象收银系统", text);
         Assert.Contains("REQ2026120200010001", text);
+        Assert.Contains("原价", text);
         Assert.Contains("矿泉水", text);
         Assert.Contains("方便面", text);
+        Assert.Contains("总价:", text);
+        Assert.Contains("优惠: 8.00", text);
+        Assert.Contains("抹零:", text);
         Assert.Contains("应收: 10.00", text);
+        Assert.Contains("满减抵扣: 5.00", text);
         Assert.Contains("找零: 10.00", text);
-        Assert.Contains("会员优惠: -2.00", text);
-        Assert.Contains("满减抵扣: -5.00", text);
-        Assert.Contains("深圳市南山区测试路1号", text);
-        Assert.Contains("0755-12345678", text);
+        Assert.Contains("门店地址: 深圳市南山区测试路1号", text);
+        Assert.Contains("门店热线: 0755-12345678", text);
         Assert.Contains("谢谢惠顾", text);
+        // 默认 4 行走纸 + 切纸指令
+        Assert.EndsWith("\n\n\n\n\n", text[..^4]);
     }
 
     [Fact]

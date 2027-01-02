@@ -15,6 +15,7 @@ public sealed class PrintConfig
     public string? FooterText { get; private set; }
     public bool AutoPrint { get; private set; }
     public bool OpenCashDrawer { get; private set; }
+    public int FeedLines { get; private set; } = 4;
     public DateTime UpdatedAtUtc { get; private set; }
 
     private PrintConfig()
@@ -29,6 +30,7 @@ public sealed class PrintConfig
             Header = "万象收银系统",
             AutoPrint = true,
             OpenCashDrawer = false,
+            FeedLines = 4,
             UpdatedAtUtc = utcNow
         };
     }
@@ -41,11 +43,17 @@ public sealed class PrintConfig
         string? footerText,
         bool autoPrint,
         bool openCashDrawer,
-        DateTime utcNow)
+        DateTime utcNow,
+        int feedLines = 4)
     {
         if (string.IsNullOrWhiteSpace(header) || header.Trim().Length > 128)
         {
             throw new BusinessException(BizErrorCode.ValidationFailed, "小票抬头不能为空且不得超过 128 个字符。");
+        }
+
+        if (feedLines is < 0 or > 10)
+        {
+            throw new BusinessException(BizErrorCode.ValidationFailed, "切纸前走纸行数必须在 0 到 10 之间。");
         }
 
         Header = header.Trim();
@@ -55,6 +63,7 @@ public sealed class PrintConfig
         FooterText = Limit(footerText, 256);
         AutoPrint = autoPrint;
         OpenCashDrawer = openCashDrawer;
+        FeedLines = feedLines;
         UpdatedAtUtc = utcNow;
     }
 

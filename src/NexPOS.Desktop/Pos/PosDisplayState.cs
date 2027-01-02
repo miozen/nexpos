@@ -89,6 +89,12 @@ public sealed partial class PosDisplayState : ObservableObject
     [ObservableProperty]
     private IReadOnlyList<DisplayCartLineItem> _cartLines = [];
 
+    /// <summary>客显配置版本号：后台保存配置时递增，通知真实副屏热更新海报/收款码/欢迎语。</summary>
+    [ObservableProperty]
+    private int _configVersion;
+
+    public void NotifyConfigChanged() => ConfigVersion++;
+
     public static string MaskMemberName(string? name)
     {
         if (string.IsNullOrWhiteSpace(name)) return string.Empty;

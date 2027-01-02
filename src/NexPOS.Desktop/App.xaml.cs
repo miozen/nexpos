@@ -390,7 +390,8 @@ public partial class App : System.Windows.Application
 
         if (_customerWindow is null)
         {
-            _customerWindow = new CustomerDisplayWindow(displayState, isManualPreview: false);
+            var configService = _serviceProvider?.GetService<NexPOS.Application.System.CustomerDisplayConfigService>();
+            _customerWindow = new CustomerDisplayWindow(displayState, isManualPreview: false, configService);
             _customerWindow.Closed += (_, _) =>
             {
                 _customerWindow = null;
@@ -398,6 +399,7 @@ public partial class App : System.Windows.Application
             };
         }
 
+        _customerWindow.ShowInTaskbar = false;
         _customerWindow.WindowState = WindowState.Normal;
         _customerWindow.WindowStyle = WindowStyle.None;
         _customerWindow.ResizeMode = ResizeMode.NoResize;

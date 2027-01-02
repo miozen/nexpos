@@ -71,7 +71,8 @@ public sealed record PrintConfigView(
     string? WelcomeText,
     string? FooterText,
     bool AutoPrint,
-    bool OpenCashDrawer);
+    bool OpenCashDrawer,
+    int FeedLines = 4);
 
 public sealed record BusinessStrategyView(
     bool LowStockAlertEnabled,
@@ -137,7 +138,8 @@ public sealed record UpdatePrintConfigRequest(
     string? WelcomeText,
     string? FooterText,
     bool AutoPrint,
-    bool OpenCashDrawer);
+    bool OpenCashDrawer,
+    int FeedLines = 4);
 
 public sealed record UpdateBusinessStrategyRequest(
     bool LowStockAlertEnabled,

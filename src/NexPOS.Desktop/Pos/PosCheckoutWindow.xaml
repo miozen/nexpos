@@ -5,6 +5,7 @@
         Title="NexPOS — 收银台"
         Icon="{DynamicResource NexPosWindowIcon}"
         Width="1366" Height="768" MinWidth="1120" MinHeight="660"
+        WindowState="Maximized"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource AdminBackgroundBrush}"
         FontFamily="{StaticResource DefaultFont}">

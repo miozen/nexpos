@@ -242,6 +242,11 @@ internal static class SystemModelConfiguration
                 .HasColumnName("open_cash_drawer")
                 .HasColumnType("INTEGER")
                 .IsRequired();
+            entity.Property(x => x.FeedLines)
+                .HasColumnName("feed_lines")
+                .HasColumnType("INTEGER")
+                .HasDefaultValue(4)
+                .IsRequired();
             entity.Property(x => x.UpdatedAtUtc)
                 .HasColumnName("updated_at_utc")
                 .IsRequired();

@@ -44,6 +44,7 @@ public partial class PrintConfigPage : UserControl, IAdminPage
             var p = settings.Print;
             AutoPrintCheck.IsChecked = p.AutoPrint;
             OpenDrawerCheck.IsChecked = p.OpenCashDrawer;
+            FeedLinesBox.Text = p.FeedLines.ToString();
             HeaderBox.Text = p.Header;
             WelcomeBox.Text = p.WelcomeText ?? string.Empty;
             PhoneBox.Text = p.Phone ?? string.Empty;
@@ -65,6 +66,12 @@ public partial class PrintConfigPage : UserControl, IAdminPage
     private async void OnSaveClick(object sender, RoutedEventArgs e)
     {
         if (_isSaving) return;
+        if (!int.TryParse(FeedLinesBox.Text.Trim(), out var feedLines) || feedLines is < 0 or > 10)
+        {
+            FeedbackBar.Show(FeedbackLevel.Warning, "切纸前走纸行数必须为 0 到 10 之间的整数。");
+            return;
+        }
+
         _isSaving = true;
         if (sender is Button btn) btn.IsEnabled = false;
         try
@@ -78,7 +85,8 @@ public partial class PrintConfigPage : UserControl, IAdminPage
                     WelcomeBox.Text.Trim(),
                     FooterBox.Text.Trim(),
                     AutoPrintCheck.IsChecked == true,
-                    OpenDrawerCheck.IsChecked == true));
+                    OpenDrawerCheck.IsChecked == true,
+                    feedLines));
             }
 
             _savedSnapshot = CaptureFormSnapshot();
@@ -144,6 +152,7 @@ public partial class PrintConfigPage : UserControl, IAdminPage
         => string.Join("\u001F",
             AutoPrintCheck.IsChecked == true ? "1" : "0",
             OpenDrawerCheck.IsChecked == true ? "1" : "0",
+            FeedLinesBox.Text,
             HeaderBox.Text,
             WelcomeBox.Text,
             PhoneBox.Text,
@@ -164,10 +173,10 @@ public partial class PrintConfigPage : UserControl, IAdminPage
         PreviewHeaderText.Text = string.IsNullOrWhiteSpace(HeaderBox.Text) ? "未设置店铺名称" : HeaderBox.Text.Trim();
         PreviewWelcomeText.Text = WelcomeBox.Text.Trim();
         PreviewWelcomeText.Visibility = string.IsNullOrWhiteSpace(WelcomeBox.Text) ? Visibility.Collapsed : Visibility.Visible;
-        PreviewPhoneText.Text = $"电话: {PhoneBox.Text.Trim()}";
+        PreviewPhoneText.Text = $"门店热线: {PhoneBox.Text.Trim()}";
         PreviewPhoneText.Visibility = string.IsNullOrWhiteSpace(PhoneBox.Text) ? Visibility.Collapsed : Visibility.Visible;
-        PreviewAddressText.Text = $"地址: {AddressBox.Text.Trim()}";
+        PreviewAddressText.Text = $"门店地址: {AddressBox.Text.Trim()}";
         PreviewAddressText.Visibility = string.IsNullOrWhiteSpace(AddressBox.Text) ? Visibility.Collapsed : Visibility.Visible;
-        PreviewFooterText.Text = string.IsNullOrWhiteSpace(FooterBox.Text) ? "谢谢惠顾，欢迎下次光临！" : FooterBox.Text.Trim();
+        PreviewFooterText.Text = string.IsNullOrWhiteSpace(FooterBox.Text) ? "谢谢惠顾，欢迎再次光临！" : FooterBox.Text.Trim();
     }
 }

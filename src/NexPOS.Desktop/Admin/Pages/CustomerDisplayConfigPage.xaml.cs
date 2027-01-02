@@ -167,6 +167,7 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
             }
 
             _savedSnapshot = CaptureFormSnapshot();
+            _displayState?.NotifyConfigChanged();
             FeedbackBar.Show(FeedbackLevel.Success, "客显播控与结算收款码配置已保存生效。");
         }
         catch (BusinessException ex)
@@ -273,9 +274,6 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
 
             card.ImagePath = relPath;
             card.Thumbnail = LoadBitmap(relPath);
-            // 刷新绑定
-            var idx = _qrItems.IndexOf(card);
-            if (idx >= 0) _qrItems[idx] = card;
             UpdatePreview();
             FeedbackBar.Show(FeedbackLevel.Success, "收款码图片已上传。");
         }
@@ -318,6 +316,7 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
             var bmp = new BitmapImage();
             bmp.BeginInit();
             bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
             bmp.UriSource = new Uri(full, UriKind.Absolute);
             bmp.EndInit();
             bmp.Freeze();
@@ -553,11 +552,38 @@ public partial class CustomerDisplayConfigPage : UserControl, IAdminPage
         public Visibility StrikethroughVisibility => item.OriginalPrice > item.ActualPrice ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private sealed class QrCardItem
+    private sealed class QrCardItem : INotifyPropertyChanged
     {
-        public string Name { get; set; } = string.Empty;
-        public string ImagePath { get; set; } = string.Empty;
-        public bool IsDefault { get; set; }
-        public BitmapImage? Thumbnail { get; set; }
+        private string _name = string.Empty;
+        private string _imagePath = string.Empty;
+        private bool _isDefault;
+        private BitmapImage? _thumbnail;
+
+        public string Name
+        {
+            get => _name;
+            set { if (_name != value) { _name = value; OnPropertyChanged(nameof(Name)); } }
+        }
+
+        public string ImagePath
+        {
+            get => _imagePath;
+            set { if (_imagePath != value) { _imagePath = value; OnPropertyChanged(nameof(ImagePath)); } }
+        }
+
+        public bool IsDefault
+        {
+            get => _isDefault;
+            set { if (_isDefault != value) { _isDefault = value; OnPropertyChanged(nameof(IsDefault)); } }
+        }
+
+        public BitmapImage? Thumbnail
+        {
+            get => _thumbnail;
+            set { if (!ReferenceEquals(_thumbnail, value)) { _thumbnail = value; OnPropertyChanged(nameof(Thumbnail)); } }
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+        private void OnPropertyChanged(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
 }

@@ -8,6 +8,7 @@
         Height="620"
         MinWidth="680"
         MinHeight="500"
+        WindowState="Maximized"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource BrandGradientBrush}"
         FontFamily="{StaticResource DefaultFont}">

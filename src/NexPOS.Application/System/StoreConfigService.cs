@@ -61,7 +61,8 @@ public sealed class StoreConfigService
                     print.WelcomeText,
                     print.FooterText,
                     print.AutoPrint,
-                    print.OpenCashDrawer),
+                    print.OpenCashDrawer,
+                    print.FeedLines),
                 new BusinessStrategyView(
                     strategy.LowStockAlertEnabled,
                     strategy.DailyBackupTime,
@@ -127,7 +128,8 @@ public sealed class StoreConfigService
                 request.FooterText,
                 request.AutoPrint,
                 request.OpenCashDrawer,
-                now);
+                now,
+                request.FeedLines);
             await session.SaveChangesAsync(token);
             _logger.LogInformation("小票打印配置已更新。");
         }, ct);

@@ -2860,6 +2860,12 @@ namespace NexPOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("auto_print");
 
+                    b.Property<int>("FeedLines")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(4)
+                        .HasColumnName("feed_lines");
+
                     b.Property<string>("FooterText")
                         .HasMaxLength(256)
                         .HasColumnType("TEXT")

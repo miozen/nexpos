@@ -61,47 +61,44 @@ public static class ReceiptBuilder
             WriteLine(ms, gbk, model.WelcomeText);
         }
         ms.Write(AlignLeft);
+        var displayTime = model.PaymentTime.Kind == DateTimeKind.Utc
+            ? model.PaymentTime.ToLocalTime()
+            : model.PaymentTime;
         WriteLine(ms, gbk, $"单号: {model.OrderNo}");
-        WriteLine(ms, gbk, $"时间: {model.PaymentTime:yyyy-MM-dd HH:mm:ss}");
+        WriteLine(ms, gbk, $"时间: {displayTime:yyyy-MM-dd HH:mm:ss}");
         WriteLine(ms, gbk, Separator);
 
-        // 段3：明细逐行
+        // 段3：5 列商品表头 + 明细（商品名独占一行，数据行按 58mm 32字节精确对齐）
+        WriteLine(ms, gbk, FormatColumns(gbk, ("原价", 6, false), ("现价", 6, false), ("数量", 5, false), ("优惠", 7, false), ("小计", 8, true)));
         foreach (var line in model.Lines)
         {
-            WriteLine(ms, gbk, $"{line.Name}  {line.Quantity:0.###} x {Money(line.Price)} = {Money(line.SubTotal)}");
+            var origPrice = line.OriginalPrice ?? line.Price;
+            var lineDiscount = Math.Max(0m, (origPrice - line.Price) * line.Quantity);
+            WriteLine(ms, gbk, line.Name);
+            WriteLine(ms, gbk, FormatColumns(gbk,
+                (Money(origPrice), 6, false),
+                (Money(line.Price), 6, false),
+                ($"x{line.Quantity:0.###}", 5, false),
+                (Money(lineDiscount), 7, false),
+                (Money(line.SubTotal), 8, true)));
         }
         WriteLine(ms, gbk, Separator);
 
-        // 段4：总价/件数/优惠/抹零
-        WriteLine(ms, gbk, $"原价合计: {Money(model.RetailAmount)}");
-        WriteLine(ms, gbk, $"件数: {model.Lines.Sum(x => x.Quantity):0.###}");
-        if (model.PrivilegeAmount > 0m)
-        {
-            WriteLine(ms, gbk, $"会员优惠: -{Money(model.PrivilegeAmount)}");
-        }
-        if (model.CouponDeduct > 0m)
-        {
-            WriteLine(ms, gbk, $"会员扣券: -{Money(model.CouponDeduct)}");
-        }
-        if (model.VoucherDeduct > 0m)
-        {
-            WriteLine(ms, gbk, $"满减抵扣: -{Money(model.VoucherDeduct)}");
-        }
-        if (model.ManualDeduct > 0m)
-        {
-            WriteLine(ms, gbk, $"整单抹零: -{Money(model.ManualDeduct)}");
-        }
+        // 段4：价款汇总区（左右分栏，与实际付款方式分开）
+        var totalQty = model.Lines.Sum(x => x.Quantity);
+        var totalDiscount = model.PrivilegeAmount + model.CouponDeduct + model.VoucherDeduct;
+        WriteLine(ms, gbk, FormatTwoColumns(gbk, $"总价: {Money(model.RetailAmount)}", $"件数: {totalQty:0.###}"));
+        WriteLine(ms, gbk, FormatTwoColumns(gbk, $"优惠: {Money(totalDiscount)}", $"抹零: {Money(model.ManualDeduct)}"));
 
-        // 段5：应收（粗体大字）
-        ms.Write(AlignCenter);
-        ms.Write(BoldOn);
-        ms.Write(FontLarge);
-        WriteLine(ms, gbk, $"应收: {Money(model.FinalPayAmount)}");
-        ms.Write(FontNormal);
-        ms.Write(BoldOff);
-
-        // 段6：支付行与资产抵扣明细（1:1 复刻原版）
+        // 段5：应收（正常字号加粗，不再放大）
         ms.Write(AlignLeft);
+        ms.Write(FontNormal);
+        ms.Write(BoldOn);
+        WriteLine(ms, gbk, $"应收: {Money(model.FinalPayAmount)}");
+        ms.Write(BoldOff);
+        WriteLine(ms, gbk, Separator);
+
+        // 段6：实际付款方式与资产抵扣明细
         foreach (var pay in model.Payments)
         {
             WriteLine(ms, gbk, $"{pay.Name}: {Money(pay.Amount)}");
@@ -122,7 +119,7 @@ public static class ReceiptBuilder
             WriteLine(ms, gbk, $"找零: {Money(model.ChangeAmount)}");
         }
 
-        // 段7.5：会员资产余额信息（1:1 复刻原版）
+        // 段7.5：会员资产余额信息
         if (!string.IsNullOrWhiteSpace(model.MemberName))
         {
             WriteLine(ms, gbk, Separator);
@@ -137,21 +134,26 @@ public static class ReceiptBuilder
             }
         }
 
-        // 段8/9：门店信息（地址/电话）
+        // 段8/9：门店信息（热线/地址）
         WriteLine(ms, gbk, Separator);
-        if (!string.IsNullOrWhiteSpace(model.Address))
-        {
-            WriteLine(ms, gbk, $"地址: {model.Address}");
-        }
         if (!string.IsNullOrWhiteSpace(model.Phone))
         {
-            WriteLine(ms, gbk, $"电话: {model.Phone}");
+            WriteLine(ms, gbk, $"门店热线: {model.Phone}");
+        }
+        if (!string.IsNullOrWhiteSpace(model.Address))
+        {
+            WriteLine(ms, gbk, $"门店地址: {model.Address}");
         }
 
-        // 段10：脚注
-        ms.Write(AlignCenter);
-        WriteLine(ms, gbk, string.IsNullOrWhiteSpace(model.FooterText) ? "谢谢惠顾，欢迎下次光临！" : model.FooterText);
+        // 段10：脚注 + 可配置走纸行数 + 切纸
         WriteLine(ms, gbk, string.Empty);
+        ms.Write(AlignCenter);
+        WriteLine(ms, gbk, string.IsNullOrWhiteSpace(model.FooterText) ? "谢谢惠顾，欢迎再次光临！" : model.FooterText);
+        var feedLines = Math.Clamp(model.FeedLines, 0, 10);
+        for (var i = 0; i < feedLines; i++)
+        {
+            WriteLine(ms, gbk, string.Empty);
+        }
         ms.Write(CutPaper);
         return ms.ToArray();
     }
@@ -218,6 +220,33 @@ public static class ReceiptBuilder
     }
 
     private static string Money(decimal value) => value.ToString("F2", CultureInfo.InvariantCulture);
+
+    private static string FormatColumns(Encoding gbk, params (string Text, int Width, bool RightAlign)[] cols)
+    {
+        var sb = new StringBuilder(36);
+        foreach (var (text, width, rightAlign) in cols)
+        {
+            var byteLen = gbk.GetByteCount(text);
+            var pad = Math.Max(0, width - byteLen);
+            if (rightAlign)
+            {
+                sb.Append(' ', pad).Append(text);
+            }
+            else
+            {
+                sb.Append(text).Append(' ', pad);
+            }
+        }
+        return sb.ToString();
+    }
+
+    private static string FormatTwoColumns(Encoding gbk, string left, string right, int totalWidth = 32)
+    {
+        var leftBytes = gbk.GetByteCount(left);
+        var rightBytes = gbk.GetByteCount(right);
+        var pad = Math.Max(1, totalWidth - leftBytes - rightBytes);
+        return left + new string(' ', pad) + right;
+    }
 
     private static void WriteLine(Stream stream, Encoding encoding, string text)
     {

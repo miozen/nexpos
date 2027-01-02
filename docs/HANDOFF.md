@@ -2,7 +2,7 @@
 
 > 简明快照，不复制完整汇报。最新迁移决策与路线见 `docs/NexPOS-MIGRATION-DECISIONS.md`，R0/R1 资产盘点见 `docs/R0_R1_REPORT.md`，架构与迁移契约见 `docs/ARCHITECTURE.md` / `docs/MIGRATION_CONTRACT.md`。
 
-**快照时间**：2027-01-01（完成全仓库查漏补缺 Batch 1 & 2、核心资金生命线专项审查 L-01 ~ L-14 + D-047 精确小数盘点、**大文件模块化拆分全三批（Application 三大服务门面化 + Infrastructure `NexPosDbContext`/`EfPersistenceSession` 按域拆分 + Desktop `PosCheckoutWindow`/`MemberBenefitPage` 分部化）**及 **核心类名 `Wanxiang*` → `NexPos*` 彻底改名**，零新迁移、EF 模型零漂移、236/236 全绿）
+**快照时间**：2027-01-02（完成真机 UAT 五项专项修复：副屏三态轮播与任务栏隐藏、收款二维码上传即时刷新、旧版导入北京时间转 UTC 时区修复、登录与前后台默认最大化全屏、58mm 小票 5 列样本排版重构与后台可配走纸行数 `feed_lines` 增量迁移 `20270102123000_PrintConfigFeedLines`，Release 0 警告 0 错误、236/236 全绿）
 **当前阶段**：`READY_FOR_FIELD_PERIPHERAL_AND_RELEASE` — 全栈功能、核心资金生命线审计、三大架构拆分批次与品牌统一命名均已收口；下一步聚焦**实机外设联调**、**真网云同步/云备份冒烟**及 **`dev → main` 合并发布**
 **当前分支与提交**：
 - 分支：`dev`（以 `git log -1 --format=%H` 为准，已推送 `origin/dev`，`main` 仍保持基线待最终验收后合并）。
