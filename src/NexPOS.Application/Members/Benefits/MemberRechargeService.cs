@@ -79,9 +79,10 @@ internal sealed class MemberRechargeService(
                 }
 
                 var now = DateTime.UtcNow;
-                var bizDate = DateTime.Now.ToString("yyyyMMdd");
+                var localNow = DateTime.Now;
+                var bizDate = localNow.ToString("yyyyMMdd");
                 var seq = await db.NextDocumentSequenceAsync("RC", bizDate, now, token);
-                var orderNo = $"RC{bizDate}{seq:D4}";
+                var orderNo = NexPOS.Domain.Pos.DocumentSequence.ComposeOrderNo("RC", localNow, seq);
 
                 decimal orderAmount;
                 decimal orderGiftCoupon = 0m;

@@ -14,6 +14,7 @@ public partial class MemberRechargeWindow : Window
     private readonly MemberAssetBenefitService _assetService;
     private readonly CurrentUserSession _session;
     private readonly long _memberId;
+    private readonly bool _useCashierSession;
     private bool _ready;
 
     public MemberRechargeResult? Result { get; private set; }
@@ -26,13 +27,15 @@ public partial class MemberRechargeWindow : Window
         string memberPhone,
         decimal balance,
         decimal coupon,
-        int voucherCount)
+        int voucherCount,
+        bool useCashierSession = false)
     {
         InitializeComponent();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; DialogResult = false; } };
         _assetService = assetService;
         _session = session;
         _memberId = memberId;
+        _useCashierSession = useCashierSession;
 
         MemberTitleText.Text = memberName;
         MemberSubText.Text = string.IsNullOrWhiteSpace(memberPhone) ? "无手机号" : memberPhone;
@@ -129,10 +132,28 @@ public partial class MemberRechargeWindow : Window
         try
         {
             MemberRechargeRequest req;
-            var op = _session.Current?.Username ?? _session.AdminUser?.Username ?? "admin";
+            var useAdmin = !_useCashierSession && _session.IsAdminSessionActive;
+            var op = useAdmin
+                ? (_session.AdminUser?.Username ?? _session.Current?.Username ?? "admin")
+                : (_session.Current?.Username ?? _session.AdminUser?.Username ?? "admin");
             switch (RechargeTabControl.SelectedIndex)
             {
                 case 0:
+                    if (!decimal.TryParse(CpnAmountBox.Text.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var cpnAmt) || cpnAmt == 0m)
+                    {
+                        ErrorText.Text = "请输入有效的非零会员券变动额。";
+                        return;
+                    }
+
+                    decimal.TryParse(CpnRealAmountBox.Text.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var cpnReal);
+                    req = new MemberRechargeRequest(
+                        _memberId, RechargeOrder.TypeCoupon, cpnAmt,
+                        RealAmount: cpnAmt > 0m ? cpnReal : 0m,
+                        Remark: CpnRemarkBox.Text.Trim(),
+                        OperatorName: op);
+                    break;
+
+                case 1:
                     if (!decimal.TryParse(BalAmountBox.Text.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var balAmt) || balAmt == 0m)
                     {
                         ErrorText.Text = "请输入有效的非零余额变动金额。";
@@ -146,21 +167,6 @@ public partial class MemberRechargeWindow : Window
                         GiftCoupon: balAmt > 0m ? balGift : 0m,
                         RealAmount: balAmt > 0m ? balReal : 0m,
                         Remark: BalRemarkBox.Text.Trim(),
-                        OperatorName: op);
-                    break;
-
-                case 1:
-                    if (!decimal.TryParse(CpnAmountBox.Text.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var cpnAmt) || cpnAmt == 0m)
-                    {
-                        ErrorText.Text = "请输入有效的非零会员券变动额。";
-                        return;
-                    }
-
-                    decimal.TryParse(CpnRealAmountBox.Text.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var cpnReal);
-                    req = new MemberRechargeRequest(
-                        _memberId, RechargeOrder.TypeCoupon, cpnAmt,
-                        RealAmount: cpnAmt > 0m ? cpnReal : 0m,
-                        Remark: CpnRemarkBox.Text.Trim(),
                         OperatorName: op);
                     break;
 
@@ -188,7 +194,7 @@ public partial class MemberRechargeWindow : Window
                     break;
             }
 
-            using (_session.BeginAdminScope())
+            using (useAdmin ? _session.BeginAdminScope() : null)
             {
                 Result = await _assetService.RechargeAsync(req);
             }

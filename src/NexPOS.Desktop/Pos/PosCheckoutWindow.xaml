@@ -487,15 +487,15 @@
                                         </TextBlock>
                                     </Grid>
                                 </Border>
-                                <Popup x:Name="ScanSuggestions" Placement="Top" HorizontalOffset="0" VerticalOffset="-6"
+                                <Popup x:Name="ScanSuggestions" Placement="Custom"
                                        PlacementTarget="{Binding ElementName=ScanBarBorder}"
-                                       StaysOpen="True" AllowsTransparency="True" MaxHeight="310">
-                                    <Border Width="540" Background="White" BorderBrush="#CBD5E1" BorderThickness="1"
-                                            CornerRadius="8" Padding="6" Margin="0,0,8,8">
+                                       StaysOpen="True" AllowsTransparency="True" MaxHeight="320">
+                                    <Border Width="{Binding ActualWidth, ElementName=ScanBarBorder}" Background="White" BorderBrush="#CBD5E1" BorderThickness="1"
+                                            CornerRadius="8" Padding="6" Margin="0,0,0,6">
                                         <Border.Effect>
                                             <DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.16" Color="#0F172A" />
                                         </Border.Effect>
-                                        <ListBox x:Name="SuggestionList" MaxHeight="290" BorderThickness="0"
+                                        <ListBox x:Name="SuggestionList" MaxHeight="300" BorderThickness="0"
                                                  Background="Transparent" HorizontalContentAlignment="Stretch"
                                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                                  PreviewMouseLeftButtonUp="OnSuggestionClick"
@@ -525,23 +525,28 @@
                                             </ListBox.ItemContainerStyle>
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate>
-                                                    <DockPanel LastChildFill="True">
-                                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                            <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}"
+                                                                       Foreground="#1E293B" FontWeight="Bold" FontSize="13.5"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding BarcodeBracket}" Foreground="#94A3B8" FontSize="11.5"
+                                                                       Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                                             <TextBlock Text="{Binding PriceText}" Foreground="#EF4444" FontWeight="Bold" FontSize="13.5"
-                                                                       VerticalAlignment="Center" Margin="0,0,10,0" />
-                                                            <Border CornerRadius="4" Width="66" Padding="4,2" BorderThickness="1"
+                                                                       VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                            <Border CornerRadius="4" MinWidth="58" Padding="6,2" BorderThickness="1"
                                                                     Background="{Binding StockBadgeBg}" BorderBrush="{Binding StockBadgeBorder}">
                                                                 <TextBlock Text="{Binding StockBadgeText}" Foreground="{Binding StockBadgeFg}"
                                                                            FontSize="11.5" FontWeight="Bold" HorizontalAlignment="Center" />
                                                             </Border>
                                                         </StackPanel>
-                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Name}" Foreground="#1E293B" FontWeight="Bold" FontSize="13.5"
-                                                                       TextTrimming="CharacterEllipsis" MaxWidth="260" VerticalAlignment="Center" />
-                                                            <TextBlock Text="{Binding BarcodeBracket}" Foreground="#94A3B8" FontSize="12"
-                                                                       Margin="6,0,0,0" VerticalAlignment="Center" />
-                                                        </StackPanel>
-                                                    </DockPanel>
+                                                    </Grid>
                                                 </DataTemplate>
                                             </ListBox.ItemTemplate>
                                         </ListBox>

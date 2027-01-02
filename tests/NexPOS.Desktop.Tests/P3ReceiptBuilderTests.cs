@@ -86,6 +86,31 @@ public sealed class P3ReceiptBuilderTests
     }
 
     [Fact]
+    public void Build_HighPriceFourDigits_NeverOverlapsOrExceeds32GbkBytes()
+    {
+        var model = BuildModel() with
+        {
+            Lines =
+            [
+                new ReceiptLineDto("高端护肤礼盒", 2m, 1290.5m, 2581m, 1590m),
+                new ReceiptLineDto("极值小数商品", 1m, 1590.99m, 1590.99m, 1590.99m)
+            ]
+        };
+
+        var bytes = ReceiptBuilder.Build(model, openDrawerForCashPayment: false);
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var gbk = Encoding.GetEncoding("GBK");
+        var text = gbk.GetString(bytes);
+
+        Assert.Contains("1590   1290.5", text);
+        Assert.Contains("1590.99 1590.99", text);
+        // 验证两个商品的数据行均不超过 58mm 热敏纸 32 字节宽度
+        var dataLines = text.Split('\n').Where(l => l.Contains("1590")).ToList();
+        Assert.Equal(2, dataLines.Count);
+        Assert.All(dataLines, line => Assert.True(gbk.GetByteCount(line) <= 32, $"行超 32 字节：{line} ({gbk.GetByteCount(line)})"));
+    }
+
+    [Fact]
     public void Build_EndsWithCutPaperCommand()
     {
         var bytes = ReceiptBuilder.Build(BuildModel(), openDrawerForCashPayment: false);

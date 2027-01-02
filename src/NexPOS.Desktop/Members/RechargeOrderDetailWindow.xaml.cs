@@ -80,7 +80,7 @@ public partial class RechargeOrderDetailWindow : Window
         VoidButton.IsEnabled = false;
         try
         {
-            using (_session.BeginAdminScope())
+            using (_session.IsAdminSessionActive ? _session.BeginAdminScope() : null)
             {
                 await _assetService.VoidRechargeAsync(_orderNo, VoidReasonBox.Text.Trim(), _session.AdminUser?.Username);
             }

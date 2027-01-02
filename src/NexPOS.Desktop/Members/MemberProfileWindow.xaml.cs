@@ -224,8 +224,8 @@ public partial class MemberProfileWindow : Window
             var canOpen = IsLinkableOrderNo(no);
             return new ProfileLogRow(
                 TimeText: v.CreateTime.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
-                TypeText: TranslateType(v.Type),
-                OperateText: TranslateOperate(v.OperateType),
+                TypeText: MemberAssetLabels.FormatAssetType(v.Type),
+                OperateText: MemberAssetLabels.FormatOperateType(v.OperateType),
                 Amount: v.Amount,
                 AfterAmount: v.AfterAmount,
                 OrderNo: no,
@@ -245,27 +245,5 @@ public partial class MemberProfileWindow : Window
                    || no.StartsWith("MTR", StringComparison.OrdinalIgnoreCase)
                    || (no.Length >= 12 && char.IsDigit(no[0]));
         }
-
-        private static string TranslateType(string? t) => (t ?? string.Empty).ToUpperInvariant() switch
-        {
-            "BALANCE" => "余额",
-            "COUPON" => "会员券",
-            "VOUCHER" => "满减券",
-            _ => t ?? string.Empty
-        };
-
-        private static string TranslateOperate(string? op) => (op ?? string.Empty).ToUpperInvariant() switch
-        {
-            "RECHARGE" => "充值",
-            "GIFT" => "充值赠送",
-            "CONSUME" => "消费",
-            "REFUND" => "退款",
-            "VOID" => "红冲",
-            "ADJUST" => "扣减",
-            "ISSUE" => "发券",
-            "IMPORT" => "导入",
-            "MERGE" => "合并",
-            _ => op ?? string.Empty
-        };
     }
 }

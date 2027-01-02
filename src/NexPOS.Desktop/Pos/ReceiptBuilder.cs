@@ -47,13 +47,14 @@ public static class ReceiptBuilder
             ms.Write(OpenCashDrawer);
         }
 
-        // 段1：店名抬头（居中 + 粗体 + 大字）
+        // 段1：店名抬头（居中 + 粗体 + 大字 + 空行留白，避免与下方单号贴太近）
         ms.Write(AlignCenter);
         ms.Write(BoldOn);
         ms.Write(FontLarge);
         WriteLine(ms, gbk, model.Header);
         ms.Write(FontNormal);
         ms.Write(BoldOff);
+        WriteLine(ms, gbk, string.Empty);
 
         // 段2：欢迎语 + 单号时间
         if (!string.IsNullOrWhiteSpace(model.WelcomeText))
@@ -68,19 +69,19 @@ public static class ReceiptBuilder
         WriteLine(ms, gbk, $"时间: {displayTime:yyyy-MM-dd HH:mm:ss}");
         WriteLine(ms, gbk, Separator);
 
-        // 段3：5 列商品表头 + 明细（商品名独占一行，数据行按 58mm 32字节精确对齐）
-        WriteLine(ms, gbk, FormatColumns(gbk, ("原价", 6, false), ("现价", 6, false), ("数量", 5, false), ("优惠", 7, false), ("小计", 8, true)));
+        // 段3：5 列商品表头 + 明细（方案 A：智能去尾零 + 7/7/4/6/8 列宽 + 动态借位防粘连，保证 58mm ≤ 32 字节不折行）
+        WriteLine(ms, gbk, FormatColumns(gbk, ("原价", 7, false), ("现价", 7, false), ("数量", 4, false), ("优惠", 6, false), ("小计", 8, true)));
         foreach (var line in model.Lines)
         {
             var origPrice = line.OriginalPrice ?? line.Price;
             var lineDiscount = Math.Max(0m, (origPrice - line.Price) * line.Quantity);
             WriteLine(ms, gbk, line.Name);
-            WriteLine(ms, gbk, FormatColumns(gbk,
-                (Money(origPrice), 6, false),
-                (Money(line.Price), 6, false),
-                ($"x{line.Quantity:0.###}", 5, false),
-                (Money(lineDiscount), 7, false),
-                (Money(line.SubTotal), 8, true)));
+            WriteLine(ms, gbk, FormatColumnsAdaptive(gbk,
+                (CompactMoney(origPrice), 7, false),
+                (CompactMoney(line.Price), 7, false),
+                ($"x{line.Quantity:0.###}", 4, false),
+                (CompactMoney(lineDiscount), 6, false),
+                (CompactMoney(line.SubTotal), 8, true)));
         }
         WriteLine(ms, gbk, Separator);
 
@@ -223,6 +224,61 @@ public static class ReceiptBuilder
     }
 
     private static string Money(decimal value) => value.ToString("F2", CultureInfo.InvariantCulture);
+
+    /// <summary>明细区紧凑金额：整数去 .00，一位小数去末 0，两位小数完整保留。</summary>
+    private static string CompactMoney(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// 58mm（32 字节）自适应 5 列对齐：
+    /// 优先按预设列宽对齐；若某列撑满列宽导致右侧无空隙，则强制保留至少 1 格空格并向后续宽裕列借位压缩，
+    /// 确保高价 4~5 位数商品既不粘连也不超 32 字节折行。
+    /// </summary>
+    private static string FormatColumnsAdaptive(Encoding gbk, params (string Text, int Width, bool RightAlign)[] cols)
+    {
+        var totalWidth = cols.Sum(c => c.Width);
+        var lengths = cols.Select(c => gbk.GetByteCount(c.Text)).ToArray();
+
+        // 计算每列实际需占宽（非最后一列至少留 1 格间隙，即 len + 1）
+        var desired = new int[cols.Length];
+        for (var i = 0; i < cols.Length; i++)
+        {
+            var minRequired = i < cols.Length - 1 ? lengths[i] + 1 : lengths[i];
+            desired[i] = Math.Max(cols[i].Width, minRequired);
+        }
+
+        // 若总宽超出 32 字节，从宽裕列（desired > minRequired）逐格回收多余空白
+        var overflow = desired.Sum() - totalWidth;
+        while (overflow > 0)
+        {
+            var shrunk = false;
+            for (var i = 0; i < cols.Length && overflow > 0; i++)
+            {
+                var minRequired = i < cols.Length - 1 ? lengths[i] + 1 : lengths[i];
+                if (desired[i] > minRequired)
+                {
+                    desired[i]--;
+                    overflow--;
+                    shrunk = true;
+                }
+            }
+            if (!shrunk) break;
+        }
+
+        var sb = new StringBuilder(36);
+        for (var i = 0; i < cols.Length; i++)
+        {
+            var pad = Math.Max(0, desired[i] - lengths[i]);
+            if (cols[i].RightAlign)
+            {
+                sb.Append(' ', pad).Append(cols[i].Text);
+            }
+            else
+            {
+                sb.Append(cols[i].Text).Append(' ', pad);
+            }
+        }
+        return sb.ToString();
+    }
 
     private static string FormatColumns(Encoding gbk, params (string Text, int Width, bool RightAlign)[] cols)
     {

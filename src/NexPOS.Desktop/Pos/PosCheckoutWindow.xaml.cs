@@ -117,6 +117,11 @@ public partial class PosCheckoutWindow : Window
         InitializeComponent();
         PosVersionText.Text = Shell.AppVersionInfo.DisplayBadge;
         PosVersionBadge.ToolTip = Shell.AppVersionInfo.FullDisplayText;
+        // 固定左对齐贴在搜索框正上方 6px，免疫不同电脑/触摸屏 Windows MenuDropAlignment 导致的左右偏移
+        ScanSuggestions.CustomPopupPlacementCallback = (popupSize, _, _) =>
+            [new System.Windows.Controls.Primitives.CustomPopupPlacement(
+                new Point(0, -popupSize.Height - 6),
+                System.Windows.Controls.Primitives.PopupPrimaryAxis.Vertical)];
 
         _cashier = cashier;
         _goodsService = goodsService;
@@ -297,7 +302,8 @@ public partial class PosCheckoutWindow : Window
             var dlg = new MemberRechargeWindow(
                 _assetService, _currentUser,
                 picked.Id, picked.Name, picked.Phone,
-                picked.Balance, picked.Coupon, picked.VoucherCount)
+                picked.Balance, picked.Coupon, picked.VoucherCount,
+                useCashierSession: true)
             {
                 Owner = this
             };

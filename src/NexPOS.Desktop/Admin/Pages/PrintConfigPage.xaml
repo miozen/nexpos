@@ -91,9 +91,9 @@
                     <Border Background="White" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="4"
                             Width="276" HorizontalAlignment="Center" Padding="16,18" Margin="0,0,0,12">
                         <StackPanel>
-                            <TextBlock x:Name="PreviewHeaderText" Text="NexPOS" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+                            <TextBlock x:Name="PreviewHeaderText" Text="绿叶超市蒙山店" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,10" />
                             <TextBlock x:Name="PreviewWelcomeText" Text="欢迎光临，祝您购物愉快！" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"
-                                       HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,4,0,8" />
+                                       HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,8" />
 
                             <TextBlock Text="单号: ORD2026031910001" FontSize="11" FontFamily="Consolas, Microsoft YaHei UI" />
                             <TextBlock Text="时间: 2026-03-19 12:00:00" FontSize="11" FontFamily="Consolas, Microsoft YaHei UI" Margin="0,2,0,4" />

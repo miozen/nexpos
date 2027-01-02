@@ -48,12 +48,13 @@ internal static class MemberAssetLabels
     {
         "RECHARGE" => "充值",
         "GIFT" => "充值赠送",
-        "ISSUE" => "活动发放",
+        "ISSUE" => "活动发券",
         "CONSUME" => "消费",
         "REFUND" => "退款",
-        "VOID" or "REVERSAL" => "红冲",
-        "ADJUST" => "负数扣减",
+        "VOID" or "REVERSAL" or "REVOCATION" => "红冲",
+        "ADJUST" or "DEDUCT" => "扣减",
         "IMPORT" => "系统导入",
+        "MERGE" => "会员合并",
         "MERGE_IN" => "合并转入",
         "MERGE_OUT" => "合并转出",
         _ => operateType ?? string.Empty

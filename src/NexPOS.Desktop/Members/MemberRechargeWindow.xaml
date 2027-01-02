@@ -39,8 +39,38 @@
             </Grid>
         </Border>
 
-        <!-- 三类业务 Tab（支持正数充值与 D-036 负数扣减） -->
+        <!-- 三类业务 Tab（按使用频率：会员券 → 余额 → 满减券，支持正数充值与 D-036 负数扣减） -->
         <TabControl x:Name="RechargeTabControl" Grid.Row="1" BorderThickness="0" Background="Transparent">
+            <TabItem Header="会员券直充 / 扣减" Style="{StaticResource NebulaTabItem}">
+                <Border Style="{StaticResource SurfaceCard}" Padding="16,14" Margin="0,8,0,0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="96" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="会员券变动额 *" Style="{StaticResource FieldLabelText}" />
+                        <TextBox x:Name="CpnAmountBox" Grid.Row="0" Grid.Column="1" Style="{StaticResource AppTextBox}" Text="0.00" TextChanged="OnCpnAmountChanged" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="实收金额" Style="{StaticResource FieldLabelText}" Margin="0,10,0,0" />
+                        <TextBox x:Name="CpnRealAmountBox" Grid.Row="1" Grid.Column="1" Style="{StaticResource AppTextBox}" Text="0.00" Margin="0,10,0,0" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="备注" Style="{StaticResource FieldLabelText}" Margin="0,10,0,0" />
+                        <TextBox x:Name="CpnRemarkBox" Grid.Row="2" Grid.Column="1" Style="{StaticResource AppTextBox}" Margin="0,10,0,0" />
+
+                        <TextBlock x:Name="CpnHintText" Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2"
+                                   Text="提示：正数为直充购券，输入负数（如 -20）可直接扣减会员券并保存流水。"
+                                   FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,12,0,0" />
+                    </Grid>
+                </Border>
+            </TabItem>
+
             <TabItem Header="余额充值 / 扣减" Style="{StaticResource NebulaTabItem}">
                 <Border Style="{StaticResource SurfaceCard}" Padding="16,14" Margin="0,8,0,0">
                     <Grid>
@@ -70,36 +100,6 @@
 
                         <TextBlock x:Name="BalHintText" Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2"
                                    Text="提示：正数为充值，输入负数（如 -50）可执行安全扣减并记录审计流水，扣减后余额不得低于 0。"
-                                   FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,12,0,0" />
-                    </Grid>
-                </Border>
-            </TabItem>
-
-            <TabItem Header="会员券直充 / 扣减" Style="{StaticResource NebulaTabItem}">
-                <Border Style="{StaticResource SurfaceCard}" Padding="16,14" Margin="0,8,0,0">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="96" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="会员券变动额 *" Style="{StaticResource FieldLabelText}" />
-                        <TextBox x:Name="CpnAmountBox" Grid.Row="0" Grid.Column="1" Style="{StaticResource AppTextBox}" Text="0.00" TextChanged="OnCpnAmountChanged" />
-
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="实收金额" Style="{StaticResource FieldLabelText}" Margin="0,10,0,0" />
-                        <TextBox x:Name="CpnRealAmountBox" Grid.Row="1" Grid.Column="1" Style="{StaticResource AppTextBox}" Text="0.00" Margin="0,10,0,0" />
-
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="备注" Style="{StaticResource FieldLabelText}" Margin="0,10,0,0" />
-                        <TextBox x:Name="CpnRemarkBox" Grid.Row="2" Grid.Column="1" Style="{StaticResource AppTextBox}" Margin="0,10,0,0" />
-
-                        <TextBlock x:Name="CpnHintText" Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2"
-                                   Text="提示：正数为直充购券，输入负数（如 -20）可直接扣减会员券并保存流水。"
                                    FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,12,0,0" />
                     </Grid>
                 </Border>

@@ -177,9 +177,10 @@ public sealed class MarketingCouponService
                 }
 
                 var now = DateTime.UtcNow;
-                var bizDate = DateTime.Now.ToString("yyyyMMdd");
+                var localNow = DateTime.Now;
+                var bizDate = localNow.ToString("yyyyMMdd");
                 var seq = await db.NextDocumentSequenceAsync("MI", bizDate, now, token);
-                var batchNo = $"MI{bizDate}{seq:D4}";
+                var batchNo = NexPOS.Domain.Pos.DocumentSequence.ComposeOrderNo("MI", localNow, seq);
 
                 var totalIssued = 0;
                 foreach (var member in activeMembers)
